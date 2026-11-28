@@ -874,7 +874,7 @@ def test_admin_messages_stream_every_exchange_on_the_real_time_feed(
     assert all(row["Timestamp"] is not None and row["Message"] is not None for row in rows)
 
 
-_ADMIN_PAGE = "https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/options.admin_messages.md"
+_ADMIN_PAGE = "https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/options.admin_messages.md"
 """The dataset page of the admin messages, whose table of the plans that include them every
 refusal of them links."""
 

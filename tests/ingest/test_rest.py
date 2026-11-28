@@ -2226,7 +2226,8 @@ def test_a_reactive_symbol_table_is_read_once_for_fetch(
         ValueError,
         match=r"^m\.indices\.snapshots\(\): No row of the symbol table is a ticker this dataset "
         r"takes, so the result would follow nothing\. The table holds 'SPX'\. Fix or delete those "
-        r"rows, or report them at https://github\.com/chipkent/deephaven-massive/issues if Massive "
+        r"rows, or report them at https://github\.com/deephaven-examples/deephaven-massive/issues "
+        r"if Massive "
         r"itself writes them\.$",
     ):
         fetch(session, INDEX_SNAPSHOTS, symbols=new_table([string_col("Symbol", ["SPX"])]))
@@ -4031,7 +4032,7 @@ def test_a_long_grouped_daily_download_of_a_paced_subscription_is_announced(
     ) in caplog.messages
 
 
-ISSUES = "https://github.com/chipkent/deephaven-massive/issues"
+ISSUES = "https://github.com/deephaven-examples/deephaven-massive/issues"
 """Where an unexpected bar stamp's WARNING asks for it to be reported."""
 
 

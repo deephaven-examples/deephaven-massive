@@ -56,9 +56,7 @@ TYPES = ("feat", "fix", "docs", "test", "refactor", "ci", "chore")
 MAX_LENGTH = 60
 
 #: Where the standard lives; every message links to it.
-STANDARD_URL = (
-    "https://github.com/chipkent/deephaven-massive/blob/main/docs/dev/pull-requests.md#title"
-)
+STANDARD_URL = "https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/dev/pull-requests.md#title"
 
 _HEADER = re.compile(r"(?P<type>[A-Za-z]+)(?:\((?P<scope>[^)]*)\))?(?P<bang>!?):(?P<rest>.*)")
 _PR_NUMBER = re.compile(r" \(#\d+\)$")

@@ -545,7 +545,7 @@ def test_a_defect_of_a_read_fails_the_table_naming_it(
     assert error == (
         "test.trades: the read of AAPL failed: ZeroDivisionError('oops'). This is a bug in "
         "deephaven-massive. Turn on dm.enable_debug_logging(), reproduce it, and report it with "
-        "the log and m.streams() at https://github.com/chipkent/deephaven-massive/issues."
+        "the log and m.streams() at https://github.com/deephaven-examples/deephaven-massive/issues."
     )
 
 

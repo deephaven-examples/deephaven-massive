@@ -359,7 +359,7 @@ def test_a_library_bug_message_ends_with_how_to_report_it() -> None:
     assert library_bug("it died.") == f"it died. {LIBRARY_BUG}"
     assert LIBRARY_BUG.startswith("This is a bug in deephaven-massive.")
     assert "dm.enable_debug_logging()" in LIBRARY_BUG
-    assert "https://github.com/chipkent/deephaven-massive/issues" in LIBRARY_BUG
+    assert "https://github.com/deephaven-examples/deephaven-massive/issues" in LIBRARY_BUG
 
 
 def test_a_user_defect_message_names_the_fix_and_asks_for_no_report() -> None:

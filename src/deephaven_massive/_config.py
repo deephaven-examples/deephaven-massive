@@ -208,7 +208,7 @@ class MassiveConfig:
 
     `MassiveConfig.from_file()` builds one from a settings file instead; see there. Every
     setting, with its settings-file spelling, its values, and its default, is on
-    https://github.com/chipkent/deephaven-massive/blob/main/docs/configuration.md.
+    https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/configuration.md.
 
     Attributes:
         api_key: The Massive API key. Defaults to the `MASSIVE_API_KEY` environment variable;
@@ -308,7 +308,7 @@ class MassiveConfig:
 
             Sessions with the same key and streaming settings share one connection whatever
             this setting. See
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/troubleshooting.md#live-table-messages.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/troubleshooting.md#live-table-messages.
         max_outage: Sets how many seconds a live table waits out an outage or Massive's rate
             limits before it fails. Defaults to 300 seconds.
 
@@ -325,7 +325,7 @@ class MassiveConfig:
             row in `m.problems()` says why.
 
             A failed table stays failed, so call the method again for a new one. See
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/troubleshooting.md#live-table-messages.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/troubleshooting.md#live-table-messages.
         flat_file_symbol_threshold: Sets how many symbols in a list make a `history()` call read
             Massive's flat files instead of a request per symbol, when both can serve it. Defaults
             to 50.
@@ -506,7 +506,7 @@ class MassiveConfig:
         so a ticker such as `ON` or `NO` stays text, and an enum word is taken only as spelled
         exactly (`raise`, not `Raise`). Every setting's spelling, values, and default, with an
         example file, are on
-        https://github.com/chipkent/deephaven-massive/blob/main/docs/configuration.md.
+        https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/configuration.md.
 
         Example:
             ::
@@ -1800,7 +1800,7 @@ _ENUM_IN_CODE: Final = re.compile(
 `raise`."""
 
 _DOCS_PAGE_URL: Final = re.compile(
-    r"https://github\.com/chipkent/deephaven-massive/blob/main/docs/([\w-]+\.md)#([\w-]+)"
+    r"https://github\.com/deephaven-examples/deephaven-massive/blob/main/docs/([\w-]+\.md)#([\w-]+)"
 )
 """A docstring's full link to a section of another page under `docs/`, which the console opens
 and the settings page, itself under `docs/`, writes as a relative link."""

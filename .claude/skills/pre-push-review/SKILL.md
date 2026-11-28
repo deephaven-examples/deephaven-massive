@@ -232,7 +232,7 @@ inline threads:
 
 ```bash
 gh api graphql -f query='query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){pullRequest(number:$n){reviewThreads(first:100){nodes{isResolved comments(last:1){totalCount nodes{author{login} url}}}}}}}' \
-  -F o=chipkent -F r=deephaven-massive -F n=<n> \
+  -F o=deephaven-examples -F r=deephaven-massive -F n=<n> \
   --jq '.data.repository.pullRequest.reviewThreads.nodes[] | .comments | "\(.totalCount) \(.nodes[0].author.login) \(.nodes[0].url)"'
 ```
 

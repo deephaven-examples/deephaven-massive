@@ -11,7 +11,7 @@ later (check with `java -version`; any current JDK works, such as one from
 
 ```bash
 python3 -m venv ~/dh-massive && source ~/dh-massive/bin/activate
-pip install deephaven-server "deephaven-massive @ git+https://github.com/chipkent/deephaven-massive.git"
+pip install deephaven-server "deephaven-massive @ git+https://github.com/deephaven-examples/deephaven-massive.git"
 export MASSIVE_API_KEY="your-api-key"    # from the keys page of Massive's dashboard
 deephaven server --port 10000 --jvm-args "-Xmx4g -Dauthentication.psk=choose-a-password"
 ```

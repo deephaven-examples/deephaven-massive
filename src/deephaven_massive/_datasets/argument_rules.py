@@ -129,7 +129,7 @@ ARGUMENT_RULES: Final = MappingProxyType(
             "cause from the session. By default every cause logs, except "
             "`refused_venues`, which raises. `help(dm.ErrorPolicy)` lists the causes. "
             "[Bad symbols and rows]("
-            "https://github.com/chipkent/deephaven-massive/blob/main/docs/configuration.md#on-error"
+            "https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/configuration.md#on-error"
             ") says what each value does.\n"
             "\n"
             "A live call whose policy changes any cause's setting gets its own stream in "

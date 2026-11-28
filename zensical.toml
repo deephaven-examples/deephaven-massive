@@ -5,9 +5,9 @@
 [project]
 site_name = "deephaven-massive"
 site_description = "Live and static Deephaven tables for Massive.com (formerly Polygon.io) market data."
-site_url = "https://chipkent.github.io/deephaven-massive/"
-repo_url = "https://github.com/chipkent/deephaven-massive"
-repo_name = "chipkent/deephaven-massive"
+site_url = "https://deephaven-examples.github.io/deephaven-massive/"
+repo_url = "https://github.com/deephaven-examples/deephaven-massive"
+repo_name = "deephaven-examples/deephaven-massive"
 # The site reads the pages where they are, from the repository root, so every relative link
 # works the same on GitHub and on the site. exclude_docs, in .gitignore syntax, publishes only
 # the pages below; a link from one of them to any other page fails the strict build.

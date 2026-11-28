@@ -123,7 +123,7 @@ source ~/dh-massive/bin/activate
 Look up the newest release of the library, then install it with Deephaven's server:
 
 ```bash
-REPO=chipkent/deephaven-massive
+REPO=deephaven-examples/deephaven-massive
 TAG=$(gh release list --repo $REPO --limit 1 --json tagName --jq '.[0].tagName')
 pip install deephaven-server \
   "deephaven-massive @ git+https://github.com/$REPO.git@$TAG"
@@ -132,7 +132,7 @@ pip install deephaven-server \
 If you use uv, install with `uv pip` instead:
 
 ```bash
-REPO=chipkent/deephaven-massive
+REPO=deephaven-examples/deephaven-massive
 TAG=$(gh release list --repo $REPO --limit 1 --json tagName --jq '.[0].tagName')
 uv pip install deephaven-server \
   "deephaven-massive @ git+https://github.com/$REPO.git@$TAG"

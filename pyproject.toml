@@ -93,9 +93,9 @@ orjson = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/chipkent/deephaven-massive"
-Repository = "https://github.com/chipkent/deephaven-massive"
-Issues = "https://github.com/chipkent/deephaven-massive/issues"
+Homepage = "https://github.com/deephaven-examples/deephaven-massive"
+Repository = "https://github.com/deephaven-examples/deephaven-massive"
+Issues = "https://github.com/deephaven-examples/deephaven-massive/issues"
 
 [dependency-groups]
 dev = [

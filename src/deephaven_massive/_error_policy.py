@@ -58,8 +58,9 @@ class ErrorPolicy:
     returns the rows of those that didn't fail, and `m.problems()` lists each that did. Under
     `RAISE`, a symbol's problem of that cause fails the whole call or table. Whatever the
     setting, a call fails when every symbol it names fails. A live stream judges runs of rows,
-    and https://github.com/chipkent/deephaven-massive/blob/main/docs/configuration.md#on-error lists
-    how each read and stream judges.
+    and
+    https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/configuration.md#on-error
+    lists how each read and stream judges.
 
     Set a session's policy with `dm.MassiveConfig(on_error=...)`. Set one call's policy with any
     dataset method's `on_error=` argument. Each cause takes the first setting it finds: the
@@ -451,7 +452,7 @@ def policy_hint(setting: OnError, cause: str, *causes: str, purpose: str | None 
 
     It names every cause the message's failure needs set, so a user who follows it does not
     fail again on the next cause. The settings-file form of the policy is in
-    https://github.com/chipkent/deephaven-massive/blob/main/docs/configuration.md#on-error,
+    https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/configuration.md#on-error,
     not here, so the sentence stays short.
 
     Args:

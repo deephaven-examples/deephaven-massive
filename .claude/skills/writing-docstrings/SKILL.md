@@ -77,7 +77,7 @@ its rule on the index and prints beside it only the dataset's own line from its 
 
 To change a shared rule, edit `argument_rules.py` and regenerate the pages. Any other citation,
 such as a README section or a troubleshooting section, uses the full URL too:
-`https://github.com/chipkent/deephaven-massive/blob/main/<page>#<anchor>`. `tests/test_docs.py`
+`https://github.com/deephaven-examples/deephaven-massive/blob/main/<page>#<anchor>`. `tests/test_docs.py`
 fails on a cited page or anchor that does not exist, and on a bare path instead of a URL.
 
 ## Where documentation lives

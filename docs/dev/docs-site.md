@@ -62,7 +62,7 @@ publicly on every plan except GitHub Enterprise Cloud. To turn publishing on:
    `PUBLISH_DOCS` with the value `true`.
 3. Publish the current `main`: under Actions, Docs site, choose Run workflow on `main`.
 
-The site is then at <https://chipkent.github.io/deephaven-massive/>, and each push to `main`
+The site is then at <https://deephaven-examples.github.io/deephaven-massive/>, and each push to `main`
 publishes it again. A custom domain also needs `site_url` in `zensical.toml` changed to match.
 
 To stop publishing, delete the variable or set it to anything but `true`. Later pushes skip
@@ -70,7 +70,7 @@ both jobs, and the site stays online as last published. To take the site offline
 it under Settings, Pages, or delete the Pages site:
 
 ```bash
-gh api --method DELETE repos/chipkent/deephaven-massive/pages
+gh api --method DELETE repos/deephaven-examples/deephaven-massive/pages
 ```
 
 Turning it back on after a deletion starts again from step 1.

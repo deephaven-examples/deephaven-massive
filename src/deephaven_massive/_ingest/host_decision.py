@@ -601,7 +601,7 @@ def refusal_note(spec: DatasetSpec) -> str:
 
     Returns:
         For example `"options.admin_messages streams only in real time. Its plans are listed at
-        https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/options.admin_messages.md."`,
+        https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/options.admin_messages.md."`,
         or `"Massive documents stocks.fmv only on its Business feed, business.massive.com. Its
         plans are listed at ..."`; `""` for a dataset whose pages document several hosts.
     """

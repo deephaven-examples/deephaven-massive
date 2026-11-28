@@ -98,7 +98,7 @@ Your keys are now in your shell's startup file, so every terminal you open has t
 
 ### Open your results issue
 
-Open an [issue](https://github.com/chipkent/deephaven-massive/issues/new) titled
+Open an [issue](https://github.com/deephaven-examples/deephaven-massive/issues/new) titled
 `Test results: <your name>`. You post your checklist and results there, and the maintainer asks
 for anything else in its comments.
 
@@ -111,9 +111,9 @@ at the newest release tag:
 
 ```bash
 cd ~/massive-test
-TAG=$(gh release list --repo chipkent/deephaven-massive --limit 1 --json tagName --jq '.[0].tagName')
+TAG=$(gh release list --repo deephaven-examples/deephaven-massive --limit 1 --json tagName --jq '.[0].tagName')
 echo $TAG
-git clone --branch "$TAG" https://github.com/chipkent/deephaven-massive.git
+git clone --branch "$TAG" https://github.com/deephaven-examples/deephaven-massive.git
 cd ~/massive-test/deephaven-massive
 uv sync
 ```
@@ -1266,7 +1266,7 @@ A report is an issue with a zip of your logs, your keys removed:
    You should see `wrote` and the zip's path, `~/massive-test/bug-report-<time>.zip`. The zip
    shows each of your keys as `***`. If a key still shows up in a file, the command writes
    nothing and names the files. Put that list of names, without the files, on the issue.
-4. Open an [issue](https://github.com/chipkent/deephaven-massive/issues/new), paste your report,
+4. Open an [issue](https://github.com/deephaven-examples/deephaven-massive/issues/new), paste your report,
    and attach the zip and the screenshots.
 
 The zip holds your report, the debug log, the server's output, and what the setup check, the

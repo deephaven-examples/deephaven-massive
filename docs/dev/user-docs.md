@@ -135,9 +135,9 @@ Each of these has a source. Check it again before you write:
   never changes:
 
   ```bash
-  TAG=$(gh release list --repo chipkent/deephaven-massive --limit 1 --json tagName --jq '.[0].tagName')
+  TAG=$(gh release list --repo deephaven-examples/deephaven-massive --limit 1 --json tagName --jq '.[0].tagName')
   pip install deephaven-server deephaven-plugin-ui deephaven-plugin-plotly-express \
-    "deephaven-massive @ git+https://github.com/chipkent/deephaven-massive.git@$TAG"
+    "deephaven-massive @ git+https://github.com/deephaven-examples/deephaven-massive.git@$TAG"
   ```
 
 - `deephaven-plugin-ui` (imported as `from deephaven import ui`) and
@@ -575,7 +575,7 @@ block, then what to notice and the one idea, and a bridge to the next. See
 - Give every cited section an explicit anchor, `<a id="install"></a>`, on the line before its
   heading. Keep the id when you reword the heading.
 - A docstring cites a page by its full URL,
-  `https://github.com/chipkent/deephaven-massive/blob/main/<page>#<anchor>`; a user page links
+  `https://github.com/deephaven-examples/deephaven-massive/blob/main/<page>#<anchor>`; a user page links
   another with a relative path. When you move or rename an anchor, rewrite its citations in the
   same PR; `tests/test_docs.py` fails on a missing one.
 

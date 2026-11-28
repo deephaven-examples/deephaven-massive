@@ -439,7 +439,7 @@ class StocksNamespace(Namespace):  # noqa: PLR0904 - a facade: one delegating me
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/stocks.trades.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/stocks.trades.md.
 
         Raises:
             TypeError: If `symbols` isn't one of the accepted forms, or `on_error` isn't a
@@ -477,7 +477,7 @@ class StocksNamespace(Namespace):  # noqa: PLR0904 - a facade: one delegating me
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/stocks.last_trade.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/stocks.last_trade.md.
 
         Raises:
             TypeError: If `symbols` isn't one of the accepted forms, or `on_error` isn't a
@@ -518,7 +518,7 @@ class StocksNamespace(Namespace):  # noqa: PLR0904 - a facade: one delegating me
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/stocks.quotes.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/stocks.quotes.md.
 
         Raises:
             TypeError: If `symbols` isn't one of the accepted forms, or `on_error` isn't a
@@ -555,7 +555,7 @@ class StocksNamespace(Namespace):  # noqa: PLR0904 - a facade: one delegating me
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/stocks.last_quote.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/stocks.last_quote.md.
 
         Raises:
             TypeError: If `symbols` isn't one of the accepted forms, or `on_error` isn't a
@@ -614,7 +614,7 @@ class StocksNamespace(Namespace):  # noqa: PLR0904 - a facade: one delegating me
             `history()` only, for any other bars. A type checker allows a stream method on the
             result only after `isinstance(q, StreamHistoryQuery)`. Its columns, plans, and
             methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/stocks.bars.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/stocks.bars.md.
 
         Raises:
             TypeError: If an argument has the wrong type.
@@ -660,7 +660,7 @@ class StocksNamespace(Namespace):  # noqa: PLR0904 - a facade: one delegating me
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/stocks.previous_day_bar.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/stocks.previous_day_bar.md.
 
         Raises:
             TypeError: If `adjusted` isn't a `bool`, or `symbols` isn't one of the accepted forms,
@@ -703,7 +703,7 @@ class StocksNamespace(Namespace):  # noqa: PLR0904 - a facade: one delegating me
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/stocks.luld.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/stocks.luld.md.
 
         Raises:
             TypeError: If `symbols` isn't one of the accepted forms, or `on_error` isn't a
@@ -738,7 +738,7 @@ class StocksNamespace(Namespace):  # noqa: PLR0904 - a facade: one delegating me
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/stocks.imbalances.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/stocks.imbalances.md.
 
         Raises:
             TypeError: If `symbols` isn't one of the accepted forms, or `on_error` isn't a
@@ -771,7 +771,7 @@ class StocksNamespace(Namespace):  # noqa: PLR0904 - a facade: one delegating me
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/stocks.fmv.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/stocks.fmv.md.
 
         Raises:
             TypeError: If `symbols` isn't one of the accepted forms, or `on_error` isn't a
@@ -811,7 +811,7 @@ class StocksNamespace(Namespace):  # noqa: PLR0904 - a facade: one delegating me
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/stocks.snapshots.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/stocks.snapshots.md.
 
         Raises:
             TypeError: If `include_otc` isn't a `bool`, or `symbols` isn't one of the accepted
@@ -856,7 +856,7 @@ class StocksNamespace(Namespace):  # noqa: PLR0904 - a facade: one delegating me
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/stocks.movers.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/stocks.movers.md.
 
         Raises:
             TypeError: If `direction` isn't a `dm.Direction`, or `include_otc` isn't a `bool`, or
@@ -903,7 +903,7 @@ class StocksNamespace(Namespace):  # noqa: PLR0904 - a facade: one delegating me
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/stocks.daily_open_close.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/stocks.daily_open_close.md.
 
         Raises:
             TypeError: If `symbols` or `date` is of another type, or `adjusted` isn't a `bool`, or
@@ -965,7 +965,7 @@ class StocksNamespace(Namespace):  # noqa: PLR0904 - a facade: one delegating me
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/stocks.dividends.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/stocks.dividends.md.
 
         Raises:
             TypeError: If an argument has the wrong type.
@@ -1029,7 +1029,7 @@ class StocksNamespace(Namespace):  # noqa: PLR0904 - a facade: one delegating me
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/stocks.splits.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/stocks.splits.md.
 
         Raises:
             TypeError: If an argument has the wrong type.
@@ -1091,7 +1091,7 @@ class StocksNamespace(Namespace):  # noqa: PLR0904 - a facade: one delegating me
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/stocks.ipos.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/stocks.ipos.md.
 
         Raises:
             TypeError: If an argument has the wrong type.
@@ -1152,7 +1152,7 @@ class StocksNamespace(Namespace):  # noqa: PLR0904 - a facade: one delegating me
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/stocks.short_interest.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/stocks.short_interest.md.
 
         Raises:
             TypeError: If an argument has the wrong type.
@@ -1214,7 +1214,7 @@ class StocksNamespace(Namespace):  # noqa: PLR0904 - a facade: one delegating me
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/stocks.short_volume.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/stocks.short_volume.md.
 
         Raises:
             TypeError: If an argument has the wrong type.
@@ -1273,7 +1273,7 @@ class StocksNamespace(Namespace):  # noqa: PLR0904 - a facade: one delegating me
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/stocks.share_float.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/stocks.share_float.md.
 
         Raises:
             TypeError: If an argument has the wrong type.

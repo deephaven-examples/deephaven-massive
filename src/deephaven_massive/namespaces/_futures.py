@@ -344,7 +344,7 @@ class FuturesNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/futures.trades.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/futures.trades.md.
 
         Raises:
             TypeError: If `symbols` is of another type, `venues` isn't a set of
@@ -394,7 +394,7 @@ class FuturesNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/futures.quotes.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/futures.quotes.md.
 
         Raises:
             TypeError: If `symbols` is of another type, `venues` isn't a set of
@@ -458,7 +458,7 @@ class FuturesNamespace(Namespace):
             `history()` only, for any other bars. A type checker allows a stream method on the
             result only after `isinstance(q, StreamHistoryQuery)`. Its columns, plans, and
             methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/futures.bars.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/futures.bars.md.
 
         Raises:
             TypeError: If an argument has the wrong type.
@@ -525,7 +525,7 @@ class FuturesNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/futures.snapshots.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/futures.snapshots.md.
 
         Raises:
             TypeError: If `sort` isn't a `str`, `order` isn't a `dm.Order`, or `product_code` isn't
@@ -599,7 +599,7 @@ class FuturesNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/futures.contracts.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/futures.contracts.md.
 
         Raises:
             TypeError: If `sort` isn't a `str`, `order` isn't a `dm.Order`, `product_code` isn't a
@@ -679,7 +679,7 @@ class FuturesNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/futures.products.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/futures.products.md.
 
         Raises:
             TypeError: If `sort` isn't a `str`, `order` isn't a `dm.Order`, `product_code` isn't a
@@ -731,7 +731,7 @@ class FuturesNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/futures.exchanges.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/futures.exchanges.md.
 
         Raises:
             TypeError: If `limit` isn't an `int`, or `on_error` isn't a `dm.ErrorPolicy`.
@@ -778,7 +778,7 @@ class FuturesNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/futures.market_status.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/futures.market_status.md.
 
         Raises:
             TypeError: If `product_code` isn't a `str`, a sequence of `str`, or a table, or `limit`
@@ -845,7 +845,7 @@ class FuturesNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/futures.schedules.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/futures.schedules.md.
 
         Raises:
             TypeError: If `sort` isn't a `str`, `order` isn't a `dm.Order`, or `product_code` isn't

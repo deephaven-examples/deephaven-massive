@@ -607,7 +607,7 @@ def test_adjusted_is_a_typed_bool(massive_session: dm.MassiveSession) -> None:
         match=whole(
             "stocks.bars passes adjusted in params, not as build_query(adjusted=). This is a bug "
             "in deephaven-massive. Turn on dm.enable_debug_logging(), reproduce it, and report it "
-            "with the log and m.streams() at https://github.com/chipkent/deephaven-massive/issues."
+            "with the log and m.streams() at https://github.com/deephaven-examples/deephaven-massive/issues."
         ),
     ):
         build_query(
@@ -1106,7 +1106,7 @@ def test_a_fixed_parameter_is_sent_and_reserved(massive_session: dm.MassiveSessi
         match=whole(
             "stocks.dividends takes frequency both typed and fixed. This is a bug in "
             "deephaven-massive. Turn on dm.enable_debug_logging(), reproduce it, and report it "
-            "with the log and m.streams() at https://github.com/chipkent/deephaven-massive/issues."
+            "with the log and m.streams() at https://github.com/deephaven-examples/deephaven-massive/issues."
         ),
     ):
         build(massive_session, fixed, params={"frequency": 2})

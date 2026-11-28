@@ -2,7 +2,7 @@
 
 ![A Deephaven dashboard: type a symbol, and its last price, live trades, today's news, a 90-minute chart, and a by-the-second chart switch to it.](docs/images/hero.webp)
 
-[![CI](https://github.com/chipkent/deephaven-massive/actions/workflows/ci.yml/badge.svg)](https://github.com/chipkent/deephaven-massive/actions/workflows/ci.yml)
+[![CI](https://github.com/deephaven-examples/deephaven-massive/actions/workflows/ci.yml/badge.svg)](https://github.com/deephaven-examples/deephaven-massive/actions/workflows/ci.yml)
 
 Market data from [Massive](https://massive.com) as live and historical
 [Deephaven](https://deephaven.io) tables, for traders and quants who work in Python.
@@ -75,9 +75,9 @@ With pip:
 ```bash
 python3 -m venv ~/dh-massive
 source ~/dh-massive/bin/activate
-TAG=$(gh release list --repo chipkent/deephaven-massive --limit 1 --json tagName --jq '.[0].tagName')
+TAG=$(gh release list --repo deephaven-examples/deephaven-massive --limit 1 --json tagName --jq '.[0].tagName')
 pip install deephaven-server deephaven-plugin-ui deephaven-plugin-plotly-express \
-  "deephaven-massive @ git+https://github.com/chipkent/deephaven-massive.git@$TAG"
+  "deephaven-massive @ git+https://github.com/deephaven-examples/deephaven-massive.git@$TAG"
 ```
 
 With [uv](https://docs.astral.sh/uv/getting-started/installation/):
@@ -85,9 +85,9 @@ With [uv](https://docs.astral.sh/uv/getting-started/installation/):
 ```bash
 uv venv --python ">=3.11" ~/dh-massive
 source ~/dh-massive/bin/activate
-TAG=$(gh release list --repo chipkent/deephaven-massive --limit 1 --json tagName --jq '.[0].tagName')
+TAG=$(gh release list --repo deephaven-examples/deephaven-massive --limit 1 --json tagName --jq '.[0].tagName')
 uv pip install deephaven-server deephaven-plugin-ui deephaven-plugin-plotly-express \
-  "deephaven-massive @ git+https://github.com/chipkent/deephaven-massive.git@$TAG"
+  "deephaven-massive @ git+https://github.com/deephaven-examples/deephaven-massive.git@$TAG"
 ```
 
 <a id="set-your-api-keys"></a>
@@ -802,5 +802,5 @@ setting, its values, and its default, with an example settings file.
 
 ## Contributing
 
-[CONTRIBUTING.md](https://github.com/chipkent/deephaven-massive/blob/main/CONTRIBUTING.md) explains how to set up a development checkout, run the
+[CONTRIBUTING.md](https://github.com/deephaven-examples/deephaven-massive/blob/main/CONTRIBUTING.md) explains how to set up a development checkout, run the
 checks, and propose a change.

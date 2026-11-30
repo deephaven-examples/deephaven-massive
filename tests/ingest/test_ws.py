@@ -651,6 +651,61 @@ def test_a_starting_symbol_deleted_before_the_replay_s_symbols_arrive_settles_th
     assert row["State"] == "RUNNING"
 
 
+def test_a_starting_symbol_acknowledged_before_the_replay_s_symbols_arrive_settles_the_check(
+    ws_session: WsSession,
+    fake_ws_server: FakeMassiveServer,
+    dh_to_pylist: ToPylist,
+    *,
+    monkeypatch: pytest.MonkeyPatch,
+    dh_input_table: Callable[..., InputTable],
+) -> None:
+    # The replay of AAPL and XYZ posts their change to the loop from the opening thread, and the
+    # opening thread posts the starting symbols once the replay is done. Massive acknowledges
+    # AAPL in between, so it serves the call. The socket then drops, and Massive refuses both
+    # on the new one: each refusal is the symbol's own, and the stream keeps running.
+    fake_ws_server.silent.add("T.XYZ")
+    watchlist = watchlist_of(dh_input_table, "AAPL", "XYZ")
+    start = SymbolWatch.start
+
+    def start_then_acknowledge(watch: SymbolWatch) -> None:
+        start(watch)
+        connection = ws_session.connection()
+
+        def acknowledged() -> object:
+            return "T.AAPL" in connection.subscriptions.acknowledged
+
+        wait_for(lambda: ws_session.on_loop(connection, acknowledged) is True)
+
+    monkeypatch.setattr(SymbolWatch, "start", start_then_acknowledge)
+    result = ws_session.query(TRADES, watchlist).append_only()
+    connection = ws_session.connection()
+    [row] = streams_of(ws_session, dh_to_pylist)
+    stream_id = row["StreamId"]
+    # Posted after the starting symbols, so it runs once they have arrived.
+    awaits = ws_session.on_loop(connection, lambda: connection._streams[stream_id].awaits_call_time)
+    assert awaits is False
+    fake_ws_server.silent.add("T.AAPL")
+    fake_ws_server.close()
+    fake_ws_server.wait_for(lambda s: len(s.connections) == 2)
+    ws_session.subscribed("T.AAPL", "T.XYZ")
+    ws_session.on_loop(
+        connection, lambda: connection._refused(("T.AAPL", "T.XYZ"), "not authorized")
+    )
+    listed = {
+        (stream_id, "AAPL", refused_text("T.AAPL"), False),
+        (stream_id, "XYZ", refused_text("T.XYZ"), False),
+    }
+    wait_for(
+        lambda: (
+            failed_after_flush(ws_session, result)
+            or set(refusals_of(ws_session, dh_to_pylist)) == listed
+        )
+    )
+    [row] = streams_of(ws_session, dh_to_pylist)
+    assert (row["State"], row["Error"]) == ("RUNNING", None)
+    assert not failed_after_flush(ws_session, result)
+
+
 @pytest.mark.parametrize(
     ("second_answer", "quoted"),
     [

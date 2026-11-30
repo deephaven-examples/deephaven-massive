@@ -119,9 +119,8 @@ library can't read one of them:
 rows. `m.problems()` lists the fifth, and the log warns once.
 
 To fail at the first bad symbol or row, set every cause to `raise`. A `fetch()` or
-`history()` with `wait=True` then raises. Without `wait=True`, or for a problem found after the
-call returns, the table fails, and `Error` in `m.streams()` says why. This read raises at the
-first bad row:
+`history()` with `wait=True` then raises. Otherwise the table fails, and `Error` in
+`m.streams()` says why. This read raises at the first bad row:
 
 ```python
 import deephaven_massive as dm
@@ -140,27 +139,30 @@ leaves unset follows the default.
 
 #### Symbols that fail
 
-In a `fetch()`, `history()`, `poll()`, or stream of several symbols, one symbol's failure is
-its own. By default, the other symbols keep their rows, and `m.problems()` lists the failed one
-with its cause. You can pass the symbols as a watchlist or in code, such as a list. A
-watchlist is a live table of symbols.
-
-Some symbols share a read: snapshots read several symbols in one request, and a `history()`
-of many symbols can read them all from the same flat files. Symbols that share a request fail
-together when it fails for any reason but a refusal, and symbols that share flat files fail
-together when a read of the files fails. When Massive refuses a shared request, the library
-sends it again in smaller parts to find the symbols Massive refuses, and only those fail.
+You pass the symbols of a `fetch()`, `history()`, `poll()`, or stream in code, such as a list,
+or as a watchlist, a live table of symbols. One symbol's failure is its own. By default, the
+other symbols keep their rows, and `m.problems()` lists the failed one with its cause.
 
 A symbol fails when:
 
-- Massive refuses it.
-- Its request keeps failing with a temporary error, such as HTTP 503: in a `fetch()` or
-  `history()` of symbols in code, once its retries run out, and in a `poll()` or a read of a
-  watchlist, once the failures outlast [`max_outage`](#setting-details).
-- The library can't read any row Massive sent for it, in a `poll()` or in a `fetch()` or
-  `history()` of a watchlist.
+| What happens | In a `fetch()` or `history()` of symbols in code | In a `poll()`, or a read of a watchlist |
+|---|---|---|
+| Massive refuses it | It fails. | It fails. |
+| Its request keeps failing with a temporary error, such as HTTP 503 | It fails once its retries run out. | It fails once the failures outlast [`max_outage`](#setting-details). |
+| The library can't read any row Massive sent for it | The whole table fails, as [Problems that fail the whole table](#read-failures) says. | It fails. |
 
-By default, a symbol Massive has no data for doesn't fail. It gets no rows.
+In a stream, a symbol fails when Massive refuses it. A symbol Massive has no data for doesn't
+fail by default. It gets no rows.
+
+Some symbols are read together, and they fail together:
+
+| Symbols read together | Fail together when |
+|---|---|
+| Symbols in one request, such as a snapshot's | The request fails for any reason but a refusal. |
+| Symbols of a `history()` read from the same flat files | A read of the files fails. |
+
+When Massive refuses a request for several symbols, the library sends it again in smaller
+parts, and only the symbols Massive refuses fail.
 
 A failed symbol isn't read again. To read it again:
 

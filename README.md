@@ -57,7 +57,7 @@ You need:
 
 ### Install the library
 
-This guide starts Deephaven on your computer, so install the library with its `server` option.
+To run Deephaven on your computer, install the library with its `server` option.
 The option adds Deephaven's server, which provides the `deephaven` command that
 [Start the server](#start-the-server) uses. Create a virtual environment and install
 with pip or uv.
@@ -78,15 +78,18 @@ source ~/dh-massive/bin/activate
 uv pip install "deephaven-massive[server]"
 ```
 
-If you already run a Deephaven server, such as Deephaven's Docker image, install the library
-without the option into that server's Python environment, as Deephaven's
-[Python packages guide](https://deephaven.io/core/docs/how-to-guides/install-and-use-python-packages/)
-shows. The server must be Deephaven 42.0 or later, since on an older one pip upgrades
-`deephaven-core` underneath it. You get no `deephaven` command, and you don't need one:
+To use a Deephaven server you already run, such as Deephaven's Docker image, install the
+library without the option into that server's Python environment. The server must be Deephaven
+42.0 or later. You get no `deephaven` command, and you don't need one:
 
 ```bash
 pip install deephaven-massive
 ```
+
+Deephaven's [Python packages guide](https://deephaven.io/core/docs/how-to-guides/install-and-use-python-packages/)
+shows how to install into a running Docker container or a custom image. That server reads your
+keys from its own environment, such as `docker run -e MASSIVE_API_KEY ...`, and you skip
+[Start the server](#start-the-server).
 
 Both installs include the deephaven.ui and Deephaven Express plugins that the tutorial's
 dashboards and charts use.
@@ -95,11 +98,14 @@ dashboards and charts use.
 
 ### Set your API keys
 
-Open your shell's startup file in a text editor: `~/.zshrc` on macOS, `~/.bashrc` on Linux.
-Paste the lines below at its end. The first is required. Leave out the two S3 lines if your
-[Massive plan](https://massive.com/pricing) doesn't include flat files. Copy
-each key from Massive's [keys page](https://massive.com/dashboard/keys) over its placeholder,
-and save the file:
+1. Open your shell's startup file in a text editor: `~/.zshrc` on macOS, `~/.bashrc` on Linux.
+2. Paste the lines below at its end. The first is required. Leave out the two S3 lines if your
+   [Massive plan](https://massive.com/pricing) doesn't include flat files.
+3. Copy each key from Massive's [keys page](https://massive.com/dashboard/keys) over its
+   placeholder.
+4. Save the file.
+
+The lines to paste:
 
 ```bash
 export MASSIVE_API_KEY="your-api-key"
@@ -183,7 +189,7 @@ it. The
 [dataset index](https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/README.md) lists each dataset's arguments and columns.
 
 `history()` returns `apple` at once and downloads its rows in the background, so the console
-stays free. Deephaven fills the table when the rows arrive. To wait for the rows instead, pass
+stays free. To wait for the rows instead, pass
 `wait=True`.
 
 Next, one query for every listed stock at once.
@@ -271,7 +277,8 @@ closes = dx.line(nvda, x="Date", y="Close")
 ```
 
 `closes` is a line chart of Nvidia's close on each trading day of the year. Deephaven Express
-charts any Deephaven table, so every table in this tutorial can be a chart, live ones included.
+charts any Deephaven table, so every table in this tutorial can be a chart. A chart of a live
+table updates with it.
 
 Next, a table that keeps changing.
 
@@ -292,11 +299,10 @@ headlines = m.reference.news(["AAPL", "NVDA", "TSLA"], limit=10).poll(300)
 latest = headlines.view(["PublishedUtc", "Symbol", "Title"]).sort_descending("PublishedUtc")
 ```
 
-`latest` starts with up to ten articles per stock, newest first. A new article arrives at the
-first poll after Massive lists it.
+`latest` starts with up to ten articles per stock, newest first.
 
-`poll()` returns a live table. At each poll it asks Massive again, and a news table adds only
-the articles it hasn't seen. `latest` updates with it.
+`poll()` returns a live table. At each poll it asks Massive again. A news table adds only the
+articles it hasn't seen. `latest` updates with it.
 
 The poll keeps running until you stop it. The [last example](#stop-live-tables) shows
 how.
@@ -336,8 +342,8 @@ watchlist.delete(new_table({"Symbol": ["MSFT"]}))
 
 At the next poll, Nvidia's row arrives and Microsoft's leaves, and the table keeps running.
 
-Wherever a dataset takes symbols, it also takes a table with a `Symbol` column, and it follows a
-live one as it changes.
+Every dataset that takes symbols also takes a table with a `Symbol` column. It follows a live
+table as its rows change.
 
 Next, a list from another source.
 
@@ -580,9 +586,16 @@ Next, options on the stocks you follow.
 
 **Plan:** Options Starter or higher
 
-Read Apple's calls of the nearest expiry, with their implied volatility and open interest. If the
-Option chain row of the [plans table](#plans) shows your options plan delayed, first add
-`options` to `delayed_subscriptions` in your settings file, as in `[stocks, options]`:
+Read Apple's calls of the nearest expiry, with their implied volatility and open interest. On a
+delayed options plan, first add `options` to the list in your settings file. This command
+writes the file for a plan whose stocks are delayed too. Write `[options]` alone if your stocks
+are real-time:
+
+```bash
+echo "delayed_subscriptions: [stocks, options]" > ~/massive/settings.yaml
+```
+
+Then run:
 
 ```python
 import deephaven_massive as dm
@@ -597,9 +610,7 @@ nearest_calls = nearest.view(
 ```
 
 `nearest_calls` has a row for each call of the nearest expiry. `calls` holds every expiry.
-`wait=True` keeps `calls` static, which avoids a
-[Deephaven crash](https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/troubleshooting.md#live-table-messages) when `where_in` filters a live
-table by a table made from it.
+`wait=True` reads the chain once, so `calls` is a static table to filter.
 
 A chain is a snapshot of every contract of one underlying. Its arguments, such as
 `contract_type`, narrow it.
@@ -708,7 +719,7 @@ see a change. Restart it from a new terminal ([Start the server](#start-the-serv
 | Variable | What you get | Default |
 |---|---|---|
 | `MASSIVE_API_KEY` | Access to Massive. Every session needs it, unless your code passes the key. | Unset |
-| `MASSIVE_S3_ACCESS_KEY_ID`, `MASSIVE_S3_SECRET_ACCESS_KEY` | A `history()` of the whole market, or of 50 or more symbols, that reads Massive's flat files instead of a request per symbol, on plans that include them. This covers trades, quotes, as-traded bars (`adjusted=False`), and index values. Set both or neither. | Unset |
+| `MASSIVE_S3_ACCESS_KEY_ID`, `MASSIVE_S3_SECRET_ACCESS_KEY` | A `history()` of the whole market, or of 50 or more symbols, from Massive's flat files on plans that include them. Flat files hold trades, quotes, as-traded 1-minute and daily bars (`adjusted=False`), and index values. Set both or neither. | Unset |
 | `DEEPHAVEN_MASSIVE_CONFIG_FILE` | Your settings file, read by `dm.MassiveConfig.from_file()` called with no path | Unset |
 | `DEEPHAVEN_MASSIVE_LOG` | The library's log at the level you name: `DEBUG`, `INFO`, `WARNING`, `ERROR`, or `CRITICAL` | Warnings and errors only, in the server's terminal |
 | `DEEPHAVEN_MASSIVE_LOG_FILE` | The log in this file instead of the terminal. Set alone, it logs at `DEBUG`. | Unset |
@@ -756,7 +767,7 @@ it out for the defaults. Three settings cover what a new user needs:
 |---|---|---|
 | `delayed_subscriptions` | A subscription's plan gets Massive's delayed feed | Live tables and snapshots accept the delayed data. |
 | `rest_requests_per_minute` | Massive limits a subscription's REST requests per minute | Its requests keep to your limit from the first one, with no pause to learn it. |
-| `on_error` | A bad symbol or row should fail the table, instead of the default, which skips it and logs a warning | The table fails, as [Bad symbols and rows](https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/configuration.md#on-error) describes for each kind of problem. |
+| `on_error` | A bad symbol or row should fail the table. By default the table skips it and logs a warning. | The table fails, as [Bad symbols and rows](https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/configuration.md#on-error) describes for each kind of problem. |
 
 This session streams stocks from Massive's delayed feed and keeps four other subscriptions to
 five requests a minute:

@@ -885,12 +885,7 @@ watched_contracts = m.futures.contracts(product_code=product_watchlist, limit=10
 You should see `stock_watchlist` with three stocks, `watched_bars` with a row per stock, and
 `watched_dividends` with each stock's dividends. `product_watchlist` has one row, and
 `watched_contracts` has up to 10 ES contracts. Then edit the watchlists, in their panels or in
-code. These lines, run in the same console, make the first and fourth edits:
-
-```python
-stock_watchlist.add(new_table({"Symbol": ["AAPL"]}))
-product_watchlist.add(new_table({"ProductCode": ["NQ"]}))
-```
+code, and check each result:
 
 1. In `stock_watchlist`, add `AAPL`. AAPL's dividends join `watched_dividends`, and an `AAPL`
    row joins `watched_bars` at the next poll.
@@ -900,6 +895,13 @@ product_watchlist.add(new_table({"ProductCode": ["NQ"]}))
    `REMOVED` for TSLA, which left the watchlist.
 4. In `product_watchlist`, add `NQ`. Up to 10 NQ contracts join `watched_contracts` together.
 5. Delete `NQ`. Every NQ contract leaves `watched_contracts` at once, and the ES contracts stay.
+
+These lines, run in the same console, make the additions of steps 1 and 4:
+
+```python
+stock_watchlist.add(new_table({"Symbol": ["AAPL"]}))
+product_watchlist.add(new_table({"ProductCode": ["NQ"]}))
+```
 
 #### 21. Stream a crypto watchlist
 
@@ -1133,7 +1135,7 @@ You should see `resuming`, and every check that passed stays passed.
 | What happened | What you do |
 |---|---|
 | Control-C, a closed terminal, a crash, or a restart of the computer | In a new terminal, go to `~/massive-test/deephaven-massive` and run the resume command. |
-| You changed your plan | Nothing, unless Massive now serves a subscription delayed that it didn't. Then list it in `delayed_subscriptions` of your settings file, and stop and resume the run. A refused check runs again each trading day. |
+| You changed your plan | Nothing, unless Massive now serves a subscription delayed that it didn't. Then list it in `delayed_subscriptions` of your settings file, and stop and resume the run. |
 | You got S3 keys for the first time | Add them to your startup file as the README's [Set your API keys](../README.md#set-your-api-keys) shows, then stop the run with Control-C and resume it from `~/massive-test/deephaven-massive` in a new terminal. |
 | A new release comes out | Nothing. Keep testing the release you installed, unless a comment on your issue asks you to switch. |
 
@@ -1158,7 +1160,7 @@ its status, and a table of counts per group. Most statuses need nothing from you
 | `not started (optional)` | Nothing. It's the [upgrade check](#upgrade-check), which you run only when your issue asks. |
 | `problem present` or `problem fixed` | Nothing. The check tracks a known problem of Massive's, and the maintainer reads whether it's still there. |
 | `skipped: not listed as delayed:` | List the subscription it names in `delayed_subscriptions` of your settings file, then stop and resume the run. |
-| `refused:` and Massive's answer | Nothing. Massive refused data your key lacks, and the check runs again each trading day. If your dashboard shows your key holds that data, say so on your issue. |
+| `refused:` and Massive's answer | Nothing. Massive refused data your key lacks. If your dashboard shows your key holds that data, say so on your issue. |
 | `failed` or `error` | Nothing. A failed check runs once more by itself, and the maintainer reads both attempts in the results. |
 
 Note each date you checked, and the date of the stream day, in your checklist.

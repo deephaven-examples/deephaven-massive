@@ -69,9 +69,9 @@ def test_the_fix_for_massive_s_unreadable_rows_names_the_setting_not_a_bug_repor
     }
     assert fixes == {
         **{
-            cause: "`Detail` gives what Massive sent and why, for a report to Massive. Set "
-            f"`{cause.value}` to `dm.OnError.IGNORE` to quiet it, or to `dm.OnError.RAISE` to "
-            "fail the table."
+            cause: "`Detail` gives what Massive sent and why, for a report to Massive. To "
+            f"quiet it or fail the table, set `{cause.value}` in "
+            "[`on_error`](configuration.md#on-error)."
             for cause in (
                 ProblemCause.UNREADABLE_SYMBOLS,
                 ProblemCause.UNREADABLE_KEYS,
@@ -79,8 +79,8 @@ def test_the_fix_for_massive_s_unreadable_rows_names_the_setting_not_a_bug_repor
             )
         },
         ProblemCause.MALFORMED_ROWS: "`Detail` names the file and its first such line, for a "
-        "report to Massive. Set `malformed_rows` to `dm.OnError.IGNORE` to quiet it, or to "
-        "`dm.OnError.RAISE` to fail the read.",
+        "report to Massive. To quiet it or fail the read, set `malformed_rows` in "
+        "[`on_error`](configuration.md#on-error).",
     }
 
 

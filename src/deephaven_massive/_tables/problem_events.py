@@ -171,8 +171,8 @@ CAUSES: Final[Mapping[ProblemCause, CauseTraits]] = MappingProxyType(
             summary="Massive sent a row whose symbol the library can't read as Massive's ticker. "
             "The row is left out.",
             fix="`Detail` gives what Massive sent and why, for a report to Massive. "
-            "Set `unreadable_symbols` to `dm.OnError.IGNORE` to quiet it, or to "
-            "`dm.OnError.RAISE` to fail the table.",
+            "To quiet it or fail the table, set `unreadable_symbols` in "
+            "[`on_error`](configuration.md#on-error).",
         ),
         _C.UNAVAILABLE_SYMBOLS: CauseTraits(
             policy="unavailable_symbols",
@@ -201,10 +201,9 @@ CAUSES: Final[Mapping[ProblemCause, CauseTraits]] = MappingProxyType(
             span=False,
             summary="Massive answered a call's request with a row of a symbol the call "
             "didn't ask for. The row is left out.",
-            fix="Nothing, if the row is Massive's answer about another instrument. To read "
-            "that symbol, name it in the call or add it to the watchlist. Set "
-            "`unrequested_symbols` to "
-            "`dm.OnError.IGNORE` to quiet it, or to `dm.OnError.RAISE` to fail the table.",
+            fix="To read that symbol, name it in the call or add it to the watchlist. To "
+            "quiet it or fail the table, set `unrequested_symbols` in "
+            "[`on_error`](configuration.md#on-error).",
         ),
         _C.UNREADABLE_KEYS: CauseTraits(
             policy="unreadable_keys",
@@ -214,8 +213,8 @@ CAUSES: Final[Mapping[ProblemCause, CauseTraits]] = MappingProxyType(
             summary="Massive sent a row whose symbol, time, or other key the library can't read. "
             "The row is left out.",
             fix="`Detail` gives what Massive sent and why, for a report to Massive. "
-            "Set `unreadable_keys` to `dm.OnError.IGNORE` to quiet it, or to "
-            "`dm.OnError.RAISE` to fail the table.",
+            "To quiet it or fail the table, set `unreadable_keys` in "
+            "[`on_error`](configuration.md#on-error).",
         ),
         _C.UNCONVERTIBLE_VALUES: CauseTraits(
             policy="unconvertible_values",
@@ -225,8 +224,8 @@ CAUSES: Final[Mapping[ProblemCause, CauseTraits]] = MappingProxyType(
             summary="Massive sent a row with a value the library can't read as its column's type. "
             "The row is left out.",
             fix="`Detail` gives what Massive sent and why, for a report to Massive. "
-            "Set `unconvertible_values` to `dm.OnError.IGNORE` to quiet it, or to "
-            "`dm.OnError.RAISE` to fail the table.",
+            "To quiet it or fail the table, set `unconvertible_values` in "
+            "[`on_error`](configuration.md#on-error).",
         ),
         _C.MALFORMED_ROWS: CauseTraits(
             policy="malformed_rows",
@@ -235,8 +234,8 @@ CAUSES: Final[Mapping[ProblemCause, CauseTraits]] = MappingProxyType(
             span=False,
             summary="A line of a flat file isn't a row the library can read. The line is left out.",
             fix="`Detail` names the file and its first such line, for a report to Massive. "
-            "Set `malformed_rows` to `dm.OnError.IGNORE` to quiet it, or to "
-            "`dm.OnError.RAISE` to fail the read.",
+            "To quiet it or fail the read, set `malformed_rows` in "
+            "[`on_error`](configuration.md#on-error).",
         ),
         _C.REFUSED_VENUES: CauseTraits(
             policy="refused_venues",
@@ -368,8 +367,7 @@ CAUSES: Final[Mapping[ProblemCause, CauseTraits]] = MappingProxyType(
             source=_LIBRARY,
             action=ProblemAction.DELAYED,
             span=True,
-            summary="A symbol's read failed with a temporary error, so the library tries it "
-            "again. A read that waits on Massive's crypto ticker list is one of these.",
+            summary="A symbol's read failed with a temporary error, so the library tries it again.",
             fix="Nothing, unless it lasts. Then fix what `Detail` names.",
         ),
         _C.SYMBOL_READ_FAILED: CauseTraits(

@@ -314,7 +314,7 @@ The futures exchanges whose flat files `history()` reads, as a set of `dm.Future
 
 Massive refuses the files of an exchange your plan doesn't include. `history()` reads REST instead when REST can serve the read. When it must read flat files (`dm.ALL`, or `source=dm.HistorySource.FLAT_FILES`):
 
-- Left out, the read tries every exchange and skips each one Massive refuses. `m.problems()` lists each exchange it skipped. The table's description names them too. For a watchlist, each symbol's `Transport` in `m.symbol_reads()` shows them instead.
+- Left out, the read tries every exchange and skips each one Massive refuses. `m.problems()` lists each exchange it skipped.
 - An exchange you name follows the `refused_venues` cause of [`on_error`](#on_error).
 - If Massive refuses every exchange, the read fails.
 

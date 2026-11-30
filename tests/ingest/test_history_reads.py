@@ -960,6 +960,6 @@ def test_a_rest_day_bar_of_a_files_day_does_not_count_as_read(
             forced=False,
         )
     assert str(info.value).startswith(
-        "stocks.bars: Massive sent 2 rows of the read's symbols and window from the flat files, "
+        "stocks.bars: Massive sent 2 rows the table would hold from the flat files, "
         "GET /v2/aggs/ticker/AAPL/range/1/day/"
     )

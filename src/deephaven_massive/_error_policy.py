@@ -50,11 +50,12 @@ class ErrorPolicy:
 
     A row of Massive's data the library can't read whole is never published, whatever the
     setting: its cause's setting decides only whether the table fails and how loudly the log
-    reports it. When the library can read none of the rows your table would receive whole,
-    across all the pages or files the call read, the call fails whatever the setting, since the
-    table would otherwise hold nothing and show no error. Rows outside the window, rows of a
-    symbol the call didn't ask for or that failed, and REST rows of a day the flat files serve
-    count neither way. Under `LOG`
+    reports it. When the library can read none of the rows of your symbols inside your call's
+    window whole, across all the pages or files the call read, the call fails whatever the
+    setting, since the table would otherwise hold nothing and show no error. Rows outside the
+    window, and rows of a symbol the call didn't ask for, count neither way. In a `fetch()` or
+    `history()`, neither do the rows of a symbol that failed, nor REST rows of a day the flat
+    files serve. Under `LOG`
     and `IGNORE`, one symbol's failure never takes another's rows: a call that names symbols
     returns the rows of those that didn't fail, and `m.problems()` lists each that did. Under
     `RAISE`, a symbol's problem of that cause fails the whole call or table. Whatever the

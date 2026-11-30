@@ -196,7 +196,7 @@ class ReadTally:
             dataset: The dataset, for the message.
 
         Returns:
-            The `RowDataError` of a read that had rows of its symbols and window and withheld
+            The `RowDataError` of a read that had rows its table would hold and withheld
             every one of them, whatever the read's policy, naming what the rows were read
             from; None for any other read, one with no such rows included.
         """
@@ -204,7 +204,7 @@ class ReadTally:
             asked, withheld, first = self._asked, self._withheld, self._first_reason
             sources = dict(self._sources)
         logger.debug(
-            "%s: %d rows of the read's symbols and window from %s, %d withheld",
+            "%s: %d rows the table would hold, from %s; %d withheld",
             dataset,
             asked,
             ", ".join(sources) or "no source",
@@ -213,9 +213,7 @@ class ReadTally:
         if not asked or withheld < asked:
             return None
         withholding = _Withholding(asked, first, sources)
-        return RowDataError(
-            _message(dataset, withholding, whose="of the read's symbols and window")
-        )
+        return RowDataError(_message(dataset, withholding, whose="the table would hold"))
 
     def check(self, dataset: str) -> None:
         """Fail a read of one table if the library could read none of its rows whole.

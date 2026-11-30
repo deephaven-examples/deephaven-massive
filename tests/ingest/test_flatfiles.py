@@ -1196,7 +1196,7 @@ def test_a_file_whose_every_time_is_in_a_wrong_unit_fails_the_call(
     fake_s3.put(TRADES_0303, make_csv_gz(TRADE_HEADER + trade(1, 1741012200000)))
     with pytest.raises(
         RowDataError,
-        match=r"^stocks\.trades: Massive sent 1 row of the read's symbols and window from the "
+        match=r"^stocks\.trades: Massive sent 1 row the table would hold from the "
         r"flat files of us_stocks_sip/trades_v1, and the library could not read it whole, so it "
         r"withheld it\. Timestamp unit mismatch for stocks\.trades\.Timestamp: 1741012200000 ns is "
         r"outside 1990 to 2100\. m\.problems\(\) counts the withheld rows by cause and symbol\."
@@ -1232,7 +1232,7 @@ def test_a_file_whose_rows_in_the_window_are_all_unreadable_fails_the_read(
     fake_s3.put(TRADES_0303, make_csv_gz(TRADE_HEADER + rows))
     with pytest.raises(
         RowDataError,
-        match=r"Massive sent \d rows? of the read's symbols and window",
+        match=r"Massive sent \d rows? the table would hold",
     ):
         query(session, STOCK_TRADES, symbols=dm.ALL).history("2025-03-03", "2025-03-03", wait=True)
 

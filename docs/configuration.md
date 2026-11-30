@@ -158,8 +158,9 @@ A symbol fails when:
 - Massive refuses it.
 - Its request keeps failing with a temporary error, such as HTTP 503. See
   [`max_outage`](#setting-details).
+- The library can't read any row Massive sent for it, in a `poll()`.
 - The library can't read any row Massive sent for it that its table would receive, in a
-  `poll()` or in a `fetch()` or `history()` of a watchlist.
+  `fetch()` or `history()` of a watchlist.
 
 By default, a symbol Massive has no data for doesn't fail. It gets no rows.
 
@@ -188,9 +189,10 @@ Whatever the setting, each of these problems fails the whole table of a `fetch()
 - Massive refuses a call for `dm.ALL`.
 - Every symbol the table started with fails. A table whose watchlist was empty when you called
   the method never fails this way.
-- The library can read none of the rows the table would receive. This applies to a `fetch()`
-  or `history()` of `dm.ALL` or of symbols in code, and to a `poll()` of `dm.ALL`. A failed
-  symbol's rows don't count, and neither do REST rows of a day the flat files serve.
+- The library can read none of the rows the table would receive, in a `fetch()` or
+  `history()` of `dm.ALL` or of symbols in code. A failed symbol's rows don't count, and
+  neither do REST rows of a day the flat files serve.
+- The library can read none of the rows Massive sends, in a `poll()` of `dm.ALL`.
 - A stream's or `poll()` table's outage outlasts [`max_outage`](#setting-details).
 
 <!-- The settings below are generated from MassiveConfig by scripts/render_reference.py. Edit the class's docstring, not this part of the page. -->

@@ -159,7 +159,8 @@ CAUSES: Final[Mapping[ProblemCause, CauseTraits]] = MappingProxyType(
             action=ProblemAction.SKIPPED,
             span=True,
             summary="A value of a watchlist or other table you pass isn't Massive's exact ticker, "
-            "or `dm.canonicalize_symbols` couldn't convert it, so its row is skipped.",
+            "so its row is skipped. A value `dm.canonicalize_symbols` couldn't convert is one "
+            "of these.",
             fix="Fix or delete the row. Massive's lists, such as `m.reference.tickers()`, show "
             "its spelling.",
         ),

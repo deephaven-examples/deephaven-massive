@@ -98,8 +98,8 @@ write the values shown here. In code, pass the matching Python value:
 ### Bad symbols and rows
 
 `on_error` decides what one bad symbol or row does. It holds one setting per kind of problem,
-called a cause. By default the library skips the problem and keeps going, so one problem never
-stops a table. The exception is `refused_venues`, which raises by default. Each cause takes one
+called a cause. By default the library skips the problem and keeps going, so one bad symbol or
+row never stops the others. The exception is `refused_venues`, which raises by default. Each cause takes one
 of three values:
 
 | Value | What it does |
@@ -131,17 +131,16 @@ apple = bars.history("2026-10-26", "2026-10-30", wait=True)
 ```
 
 To do the same for every call, pass that policy to `MassiveConfig(on_error=...)`. A policy can
-also set one cause, such as `dm.ErrorPolicy(noncanonical_symbols=dm.OnError.RAISE)`. In a
-call's policy, a cause it leaves unset follows the session's. A cause the session's policy
-leaves unset follows the default.
+also set one cause, such as `dm.ErrorPolicy(noncanonical_symbols=dm.OnError.RAISE)`.
 
 <a id="failed-symbols"></a>
 
 #### Symbols that fail
 
-You pass the symbols of a `fetch()`, `history()`, `poll()`, or stream in code, such as a list,
-or as a watchlist, a live table of symbols. One symbol's failure is its own. By default, the
-other symbols keep their rows, and `m.problems()` lists the failed one with its cause.
+You name a call's symbols in code, such as a list, or in a watchlist. A watchlist is a live
+table of symbols. One symbol's failure is its own. By default, the
+other symbols keep their rows, and `m.problems()` lists the failed one with its cause. A
+symbol Massive has no data for doesn't fail by default. It gets no rows.
 
 A symbol fails when:
 
@@ -149,10 +148,9 @@ A symbol fails when:
 |---|---|---|
 | Massive refuses it | It fails. | It fails. |
 | Its request keeps failing with a temporary error, such as HTTP 503 | It fails once its retries run out. | It fails once the failures outlast [`max_outage`](#setting-details). |
-| The library can't read any row Massive sent for it | The whole table fails, as [Problems that fail the whole table](#read-failures) says. | It fails. |
+| The library can't read any row Massive sent for it | It gets no rows. The whole table fails only when the library can read none of the call's rows, as [Problems that fail the whole table](#read-failures) says. | It fails. |
 
-In a stream, a symbol fails when Massive refuses it. A symbol Massive has no data for doesn't
-fail by default. It gets no rows.
+In a stream, a symbol fails when Massive refuses it.
 
 Some symbols are read together, and they fail together:
 

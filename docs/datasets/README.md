@@ -250,7 +250,7 @@ The first day or instant of the range. Give `start` and `end` as two dates or tw
 
 ### end
 
-The last day of the range, included, or the instant the range stops, excluded. Give it in the same form as `start`. Leave it out for no end. Rows dated in the future, such as upcoming IPOs, then come back too.
+The end of the range, in the same form as `start`. A last day is included, and an instant the range stops at is excluded. Leave it out for no end. Rows dated in the future, such as upcoming IPOs, then come back too.
 
 <a id="date"></a>
 
@@ -298,7 +298,7 @@ Any other parameter Massive documents for the dataset, as a `dict`. Write each d
 
 ### timespan
 
-The unit of each bar, a `dm.Timespan` member such as `dm.Timespan.MINUTE` or `dm.Timespan.DAY`. `SESSION`, a trading session, is for futures only; a futures `DAY` bar is one session. On a bars dataset, one-second and one-minute bars with `multiplier=1` also stream. Bars of other lengths are history only.
+The unit of each bar, a `dm.Timespan` member such as `dm.Timespan.MINUTE` or `dm.Timespan.DAY`. `SESSION` bars are futures trading sessions, and a futures `DAY` bar is one session too. On a bars dataset, one-second and one-minute bars with `multiplier=1` also stream. Bars of other lengths are history only.
 
 <a id="multiplier"></a>
 
@@ -322,7 +322,7 @@ Massive refuses the files of an exchange your plan doesn't include. `history()` 
 
 ### on_error
 
-A `dm.ErrorPolicy` that sets what each kind of problem does in this call, such as `dm.ErrorPolicy(noncanonical_symbols=dm.OnError.RAISE)`. A problem is one bad symbol, row, file line, or refused futures exchange, and each kind is a cause. Each cause the policy leaves unset follows the session's `MassiveConfig.on_error`, then `dm.ErrorPolicy.DEFAULTS`. Leave `on_error` out, or pass None, to take every cause from the session. By default every cause logs, except `refused_venues`, which raises. `help(dm.ErrorPolicy)` lists the causes. [Bad symbols and rows](https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/configuration.md#on-error) says what each value does.
+A `dm.ErrorPolicy` that sets what each kind of problem does in this call, such as `dm.ErrorPolicy(noncanonical_symbols=dm.OnError.RAISE)`. A problem is one bad symbol, row, file line, or refused futures exchange. Each kind is a cause. Each cause the policy leaves unset follows the session's `MassiveConfig.on_error`, then `dm.ErrorPolicy.DEFAULTS`. By default every cause logs, but `refused_venues` raises. `help(dm.ErrorPolicy)` lists the causes. [Bad symbols and rows](https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/configuration.md#on-error) says what each value does.
 
 ## Column types
 

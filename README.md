@@ -79,17 +79,14 @@ uv pip install "deephaven-massive[server]"
 ```
 
 To use a Deephaven server you already run, such as Deephaven's Docker image, install the
-library without the option into that server's Python environment. The server must be Deephaven
-42.0 or later. You get no `deephaven` command, and you don't need one:
+library without the option into that server's Python environment. Deephaven's
+[Python packages guide](https://deephaven.io/core/docs/how-to-guides/install-and-use-python-packages/)
+shows how for a running container or a custom image. The server must be Deephaven 42.0 or
+later. You get no `deephaven` command, and you don't need one:
 
 ```bash
 pip install deephaven-massive
 ```
-
-Deephaven's [Python packages guide](https://deephaven.io/core/docs/how-to-guides/install-and-use-python-packages/)
-shows how to install into a running Docker container or a custom image. That server reads your
-keys from its own environment, such as `docker run -e MASSIVE_API_KEY ...`, and you skip
-[Start the server](#start-the-server).
 
 Both installs include the deephaven.ui and Deephaven Express plugins that the tutorial's
 dashboards and charts use.
@@ -129,6 +126,11 @@ deephaven server --jvm-args "-Xmx4g"
 The server prints a line that starts with `Deephaven is running at` and opens the Deephaven IDE
 in your browser. Keep the terminal open while you work, and press Control-C there to stop the
 server.
+
+A Docker container reads neither your shell's keys nor your home folder. Start it with
+`-e MASSIVE_API_KEY -e MASSIVE_S3_ACCESS_KEY_ID -e MASSIVE_S3_SECRET_ACCESS_KEY` to pass the
+keys. Add `-v "$HOME/massive:/root/massive"` so that Examples 9 to 14 find the settings file
+Example 8 saves.
 
 Next, run the tutorial's [first example](#read-daily-bars). If a step fails,
 [Troubleshooting](https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/troubleshooting.md#setup-messages) lists common setup problems and their

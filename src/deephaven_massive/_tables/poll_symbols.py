@@ -111,12 +111,15 @@ class Settled:
             a good cycle. False when every listed symbol is waiting or has failed.
         failure: When no symbol answered, the first failure that may pass, which makes the
             cycle a failed one for the table's run of failed cycles; None otherwise.
+        may_pass: The symbols the cycle read whose failure may pass; empty when none failed
+            so.
     """
 
     spans: tuple[ProblemSpans, ...]
     fatal: MassiveError | None
     answered: bool
     failure: MassiveError | None
+    may_pass: frozenset[str]
 
 
 class PollSymbols:
@@ -253,6 +256,22 @@ class PollSymbols:
         run = self._runs.get(name)  # a symbol no longer listed has no run
         return run is not None and run.state is SymbolReadState.RETRYING
 
+    def reads(self, name: str) -> bool:
+        """Tell whether the table still reads a symbol, now or at a later cycle.
+
+        The poller asks it of the symbols whose failures make up its run of failing cycles:
+        once none of them is read, that run's outage is no longer the table's.
+
+        Args:
+            name: The symbol.
+
+        Returns:
+            True for a listed symbol that has not failed for good, though it may be waiting
+            for its retry; False for a `FAILED` one, and for one that left the list.
+        """
+        run = self._runs.get(name)  # a symbol no longer listed has no run
+        return run is not None and run.state is not SymbolReadState.FAILED
+
     def settle(
         self,
         read: tuple[str, ...],
@@ -291,6 +310,7 @@ class PollSymbols:
             )
             self._call_time = None
         retryable: MassiveError | None = None
+        may_pass: set[str] = set()
         for name in read:
             error = failures.get(name)  # only the failed symbols have an error
             if error is None:
@@ -303,13 +323,16 @@ class PollSymbols:
                     self._call_time_failed(name, step.error)
                 case _:
                     assert_never(step)
-            if retryable is None and error.is_retryable:
-                retryable = error
+            if error.is_retryable:
+                may_pass.add(name)
+                if retryable is None:
+                    retryable = error
         return Settled(
             spans=self._spans(at=at, since=since),
             fatal=self._every_call_time_symbol_failed(),
             answered=bool(answered) or (not read and not self._runs),
             failure=None if answered else retryable,
+            may_pass=frozenset(may_pass),
         )
 
     def _spans(self, *, at: int, since: int) -> tuple[ProblemSpans, ...]:

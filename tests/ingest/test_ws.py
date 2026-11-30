@@ -590,6 +590,143 @@ def test_a_starting_symbol_deleted_before_its_answer_settles_the_check(
     assert row["State"] == "RUNNING"
 
 
+def test_a_starting_symbol_deleted_before_the_replay_s_symbols_arrive_settles_the_check(
+    ws_session: WsSession,
+    fake_ws_server: FakeMassiveServer,
+    dh_to_pylist: ToPylist,
+    *,
+    monkeypatch: pytest.MonkeyPatch,
+    dh_input_table: Callable[..., InputTable],
+) -> None:
+    # The replay of XYZ and ABC posts their change to the loop from the opening thread, and the
+    # opening thread posts the starting symbols once the replay is done. ABC is deleted on
+    # another thread in between, so its removal reaches the loop before the starting symbols
+    # do: ABC left the stream, and no refusal is the call's. ABC comes back, and the refusal of
+    # both is each symbol's own.
+    fake_ws_server.silent.update({"T.XYZ", "T.ABC"})
+    watchlist = watchlist_of(dh_input_table, "XYZ", "ABC")
+    exec_ctx = ws_session.session._core.exec_ctx
+    start = SymbolWatch.start
+
+    def start_then_delete(watch: SymbolWatch) -> None:
+        start(watch)
+
+        def delete() -> None:
+            with entered(exec_ctx):
+                watchlist.delete(new_table([string_col("Symbol", ["ABC"])]))
+                # The cycle that delivers ABC's removal has ended once a later one has.
+                assert wait_for_update_cycle(exec_ctx, TIMEOUT)
+
+        with ThreadPoolExecutor(max_workers=1) as deleter:
+            # Raises what `delete` raised, or a timeout while the update was never delivered.
+            deleter.submit(delete).result(TIMEOUT)
+
+    monkeypatch.setattr(SymbolWatch, "start", start_then_delete)
+    result = ws_session.query(TRADES, watchlist).append_only()
+    ws_session.subscribed("T.XYZ")
+    connection = ws_session.connection()
+    [row] = streams_of(ws_session, dh_to_pylist)
+    stream_id = row["StreamId"]
+
+    def stream() -> ws_connection.ConnectionStream:
+        return connection._streams[stream_id]
+
+    settled = ws_session.on_loop(
+        connection,
+        lambda: (stream().awaits_call_time, stream().call_time, stream().removed_before_call_time),
+    )
+    assert settled == (False, None, set())
+    watchlist.add(new_table([string_col("Symbol", ["ABC"])]))
+    wait_for(lambda: ws_session.on_loop(connection, lambda: "T.ABC" in stream().topics) is True)
+    ws_session.on_loop(
+        connection, lambda: connection._refused(("T.XYZ", "T.ABC"), "not authorized")
+    )
+    listed = {
+        (stream_id, "XYZ", refused_text("T.XYZ"), False),
+        (stream_id, "ABC", refused_text("T.ABC"), False),
+    }
+    wait_for(lambda: set(refusals_of(ws_session, dh_to_pylist)) == listed)
+    assert not failed_after_flush(ws_session, result)
+    [row] = streams_of(ws_session, dh_to_pylist)
+    assert row["State"] == "RUNNING"
+
+
+@pytest.mark.parametrize(
+    ("second_answer", "quoted"),
+    [
+        (
+            "not authorized",
+            (
+                "Massive answered the subscription to T.QQQ and T.XYZ on "
+                'wss://socket.test/stocks: "not authorized".'
+            ),
+        ),
+        (
+            "no entitlement for T.XYZ",
+            (
+                'Massive answered the subscription to T.QQQ on wss://socket.test/stocks: "not '
+                'authorized". Massive answered the subscription to T.XYZ on '
+                'wss://socket.test/stocks: "no entitlement for T.XYZ".'
+            ),
+        ),
+    ],
+    ids=["one answer", "two answers"],
+)
+def test_a_stream_refused_each_starting_symbol_in_its_own_answer_quotes_each(
+    ws_session: WsSession,
+    fake_ws_server: FakeMassiveServer,
+    dh_to_pylist: ToPylist,
+    *,
+    second_answer: str,
+    quoted: str,
+) -> None:
+    # Massive refuses QQQ and XYZ, the call's symbols, in two answers: the second fails the
+    # stream, and its error quotes both answers, in one sentence when they are the same.
+    fake_ws_server.silent.update({"T.QQQ", "T.XYZ"})
+    result = ws_session.query(TRADES, ["QQQ", "XYZ"]).blink()
+    ws_session.subscribed("T.QQQ", "T.XYZ")
+    connection = ws_session.connection()
+    ws_session.on_loop(connection, lambda: connection._refused(("T.QQQ",), "not authorized"))
+    [row] = streams_of(ws_session, dh_to_pylist)
+    listed = (row["StreamId"], "QQQ", refused_text("T.QQQ"), False)
+    wait_for(lambda: refusals_of(ws_session, dh_to_pylist) == [listed])
+    assert not failed_after_flush(ws_session, result)
+    ws_session.on_loop(connection, lambda: connection._refused(("T.XYZ",), second_answer))
+    wait_for(lambda: failed_after_flush(ws_session, result))
+    [row] = streams_of(ws_session, dh_to_pylist)
+    assert row["State"] == "FAILED"
+    assert row["Error"] == f"test.trades: {quoted} {_ANOTHER_HOST}"
+
+
+def test_a_watchlist_stream_refused_each_starting_symbol_before_its_replay_arrives_quotes_each(
+    ws_session: WsSession,
+    fake_ws_server: FakeMassiveServer,
+    dh_to_pylist: ToPylist,
+    *,
+    dh_input_table: Callable[..., InputTable],
+) -> None:
+    # Both refusals, each with its own text, come before the replay's symbols: the error that
+    # fails the stream once they arrive quotes each answer.
+    fake_ws_server.silent.update({"T.XYZ", "T.ABC"})
+    watchlist = watchlist_of(dh_input_table)
+    result = ws_session.query(TRADES, watchlist).blink()
+    watchlist.add(new_table([string_col("Symbol", ["XYZ", "ABC"])]))
+    ws_session.subscribed("T.XYZ", "T.ABC")
+    connection = ws_session.connection()
+    ws_session.on_loop(connection, lambda: connection._refused(("T.XYZ",), "not authorized"))
+    ws_session.on_loop(connection, lambda: connection._refused(("T.ABC",), "no entitlement"))
+    [row] = streams_of(ws_session, dh_to_pylist)
+    wait_for(lambda: len(refusals_of(ws_session, dh_to_pylist)) == 2)
+    assert connection.post(connection.settle_call_time, row["StreamId"], frozenset({"XYZ", "ABC"}))
+    wait_for(lambda: failed_after_flush(ws_session, result))
+    [row] = streams_of(ws_session, dh_to_pylist)
+    assert row["Error"] == (
+        "test.trades: Massive answered the subscription to T.ABC on wss://socket.test/stocks: "
+        '"no entitlement". Massive answered the subscription to T.XYZ on '
+        f'wss://socket.test/stocks: "not authorized". {_ANOTHER_HOST}'
+    )
+
+
 def test_a_refused_symbol_removed_from_the_watchlist_ends_its_span(
     ws_session: WsSession,
     fake_ws_server: FakeMassiveServer,

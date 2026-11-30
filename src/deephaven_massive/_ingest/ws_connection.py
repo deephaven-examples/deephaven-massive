@@ -413,6 +413,12 @@ class ConnectionStream:
             list's from the start; a symbol table's once its watch replayed its rows
             (`Connection.settle_call_time`); None for `dm.ALL`, an empty symbol table, and
             once settled.
+        awaits_call_time: True for a symbol table's stream until `Connection.settle_call_time`
+            brings the symbols its watch replayed, which follow the replay's own change to the
+            loop and may follow a later change too.
+        removed_before_call_time: The symbols its table removed while it awaits them: a
+            starting symbol among them settles the check when they arrive, as a removal after
+            that does. Empty once they have arrived.
         refused: Each of its topics Massive refused, with the topic's symbol and Massive's
             message, until the symbol leaves the stream or a later subscription of the topic
             is acknowledged: its `refused_symbols` spans.
@@ -427,6 +433,8 @@ class ConnectionStream:
     static: bool
     refusal_note: str = ""
     call_time: frozenset[str] | None = None
+    awaits_call_time: bool = False
+    removed_before_call_time: set[str] = field(default_factory=set)
     refused: dict[str, tuple[str, str]] = field(default_factory=dict)
 
 
@@ -867,6 +875,8 @@ class Connection:
             )
         stream.symbols, stream.topics = symbols, topics
         stream.sink.set_symbols(symbols)
+        if stream.awaits_call_time:  # the replay's symbols are on their way: judged with them
+            stream.removed_before_call_time.update(removed)
         if stream.call_time is not None and stream.call_time & removed:
             stream.call_time = None  # its check settled: no later refusal is the call's
         left = [t for t, (symbol, _) in stream.refused.items() if symbol in removed]
@@ -882,7 +892,11 @@ class Connection:
         """Take the symbols a symbol table's stream was opened with: its watch's replay.
 
         A refusal of every one of them fails the stream, as a symbol list's does. One that
-        came before this call, while the replay's change was on its way, is judged now.
+        came before this call, while the replay's change was on its way, is judged now. So is
+        a removal that came before it: the table's changes and this call reach the loop in
+        the order they were posted, and a change posted from an update-graph thread may land
+        between the replay's change and this call, so a starting symbol removed by then
+        settles the check here, as its removal after this call would.
 
         Args:
             stream_id: The stream.
@@ -893,12 +907,22 @@ class Connection:
         if stream is None:
             self._unknown(stream_id, self.settle_call_time, (symbols,))
             return
+        stream.awaits_call_time = False
+        removed = stream.removed_before_call_time & symbols
+        stream.removed_before_call_time = set()
+        if removed:
+            logger.debug(
+                "stream %d: its symbol table removed %s before its starting symbols %s arrived, "
+                "so no refusal is the call's",
+                stream_id,
+                sorted(removed),
+                sorted(symbols),
+            )
+            return
         # An acknowledgement since is no refusal, so it never makes the check below true.
         stream.call_time = symbols or None
-        if self._refused_at_call(stream):  # its refused subscriptions, Massive's latest answer
-            topics = set(stream.refused)
-            _, message = stream.refused[max(topics)]
-            error = EntitlementError(self._refusal_text(topics, message, stream.refusal_note))
+        if self._refused_at_call(stream):
+            error = EntitlementError(self._call_time_text(stream))
             log_failure(logger, error, "%s")
             self.flusher.fail([stream_id], stream_copy(error, stream.plan.dataset))
 
@@ -1371,21 +1395,24 @@ class Connection:
         fails whatever its setting when Massive refuses its channel's wildcard (`T.*`), which
         asks for the feed itself (a `FeedRefusalError`), or every symbol it was opened with
         (`ConnectionStream.call_time`). Each failure is an `EntitlementError` that quotes
-        Massive and names the fix for the connection's feed; the streams of a dataset Massive
-        documents on one feed add that feed and its page (`ConnectionStream.refusal_note`), and
-        only theirs.
+        Massive, a stream refused every symbol it was opened with quoting Massive's answer to
+        each of its refused topics, and names the fix for the connection's feed; the streams
+        of a dataset Massive documents on one feed add that feed and its page
+        (`ConnectionStream.refusal_note`), and only theirs.
 
         Args:
             topics: The refused topics.
             message: The server's message, verbatim.
         """
         refused = set(topics)
-        self._last_error = self._refusal_text(refused, message, "")
+        answers = dict.fromkeys(refused, message)
+        self._last_error = self._refusal_text(answers, "")
         acknowledged = self.subscriptions.acknowledged
-        # One error per note and setting, so a note reaches only the streams that carry it,
-        # logged once here, and each dataset's streams get their own copy of it; a stream
-        # whose refused topic is a wildcard gets the feed's kind of the same error.
-        failing: dict[tuple[str, bool, bool, str], list[int]] = {}
+        # One error per text, logged once here, so a note reaches only the streams that carry
+        # it and a stream refused every symbol it was opened with quotes each refusal's own
+        # answer; each dataset's streams get their own copy of it, and a stream whose refused
+        # topic is a wildcard the feed's kind of it.
+        failing: dict[tuple[str, bool, str], list[int]] = {}
         listed: list[int] = []
         for stream in self._streams.values():
             own = stream.topics & refused
@@ -1393,13 +1420,15 @@ class Connection:
                 continue
             dataset, note = stream.plan.dataset, stream.refusal_note
             if any(is_wildcard(topic) for topic in own):
-                failing.setdefault((note, True, False, dataset), []).append(stream.stream_id)
+                text = self._refusal_text(answers, note)
+                failing.setdefault((text, True, dataset), []).append(stream.stream_id)
                 continue
             self._settle(stream, acknowledged)
             symbols = self._topic_symbols(stream)
             stream.refused.update({topic: (symbols[topic], message) for topic in own})
             if self._refused_at_call(stream):
-                failing.setdefault((note, False, False, dataset), []).append(stream.stream_id)
+                text = self._call_time_text(stream)
+                failing.setdefault((text, False, dataset), []).append(stream.stream_id)
                 continue
             listed.append(stream.stream_id)
             logger.debug(
@@ -1411,56 +1440,65 @@ class Connection:
                 message,
             )
             if effect_of(stream.sink.policy.refused_symbols).fails:
-                failing.setdefault((note, False, True, dataset), []).append(stream.stream_id)
+                text = (
+                    f"{self._refusal_text(answers, note)} "
+                    f"{policy_hint(OnError.LOG, 'refused_symbols', purpose=_GO_ON)}"
+                )
+                failing.setdefault((text, False, dataset), []).append(stream.stream_id)
         self._show_refusals(listed)
-        self._fail_refused(failing, refused, message)
+        self._fail_refused(failing)
 
-    def _fail_refused(
-        self,
-        failing: Mapping[tuple[str, bool, bool, str], list[int]],
-        refused: set[str],
-        message: str,
-    ) -> None:
-        """Fail the streams a refusal fails for a wildcard or under `refused_symbols=RAISE`.
+    def _fail_refused(self, failing: Mapping[tuple[str, bool, str], list[int]]) -> None:
+        """Fail the streams a refusal fails, one error per text.
 
         Args:
-            failing: The streams, by their note, whether the refusal is the feed's, whether
-                their setting raised (False also for a stream refused every symbol it was
-                opened with, which fails whatever its setting), and their dataset.
-            refused: The refused topics.
-            message: The server's message, verbatim.
+            failing: The streams, by their error's text, whether the refusal is the feed's,
+                and their dataset.
         """
-        errors: dict[tuple[str, bool], EntitlementError] = {}
-        for (note, feed, raised, dataset), ids in failing.items():
-            error = errors.get((note, raised))
+        errors: dict[str, EntitlementError] = {}
+        for (text, feed, dataset), ids in failing.items():
+            error = errors.get(text)
             if error is None:
-                text = self._refusal_text(refused, message, note)
-                if raised:
-                    text = f"{text} {policy_hint(OnError.LOG, 'refused_symbols', purpose=_GO_ON)}"
-                error = errors[note, raised] = EntitlementError(text)
+                error = errors[text] = EntitlementError(text)
                 log_failure(logger, error, "%s")
             if feed:
                 error = FeedRefusalError(str(error))
-                mark_failure_logged(error)  # a repeat of the note's error, logged above
+                mark_failure_logged(error)  # a repeat of the text's error, logged above
             self.flusher.fail(ids, stream_copy(error, dataset))
 
-    def _refusal_text(self, refused: set[str], message: str, note: str) -> str:
-        """Return the text of a refusal: Massive's answer, the stream's note, the feed's fix.
+    def _call_time_text(self, stream: ConnectionStream) -> str:
+        """Return the error of a stream Massive refused every symbol it was opened with.
 
         Args:
-            refused: The refused topics.
-            message: Massive's message, verbatim.
+            stream: The stream, each of whose call-time symbols is in `refused`.
+
+        Returns:
+            `_refusal_text` over each of its refused topics with Massive's own answer to it.
+        """
+        answers = {topic: message for topic, (_, message) in stream.refused.items()}
+        return self._refusal_text(answers, stream.refusal_note)
+
+    def _refusal_text(self, answers: Mapping[str, str], note: str) -> str:
+        """Return the text of a refusal: Massive's answers, the stream's note, the feed's fix.
+
+        Args:
+            answers: Each refused topic with Massive's message for it, verbatim.
             note: The stream's `refusal_note`, or `""`.
 
         Returns:
-            `Massive answered the subscription to <topics> on <url>: "<message>".`, then the
-            note when there is one, a why before the fix, then `_refusal_hint`.
+            `Massive answered the subscription to <topics> on <url>: "<message>".` for each
+            message, naming the topics it answered, in the order of their first topics; then
+            the note when there is one, a why before the fix, then `_refusal_hint`.
         """
-        answered = (
-            f"Massive answered the subscription to {prose_list(sorted(refused), 'subscriptions')} "
-            f'on {self.url}: "{message}".'
+        by_message: dict[str, list[str]] = {}
+        for topic in sorted(answers):
+            by_message.setdefault(answers[topic], []).append(topic)
+        answered = " ".join(
+            f"Massive answered the subscription to {prose_list(topics, 'subscriptions')} on "
+            f'{self.url}: "{message}".'
+            for message, topics in by_message.items()
         )
-        hint = self._refusal_hint(refused)
+        hint = self._refusal_hint(answers)
         return f"{answered} {note.removesuffix('.')}. {hint}" if note else f"{answered} {hint}"
 
     @staticmethod
@@ -1538,7 +1576,7 @@ class Connection:
                         symbol: (
                             symbol,
                             None,
-                            self._refusal_text({topic}, message, stream.refusal_note),
+                            self._refusal_text({topic: message}, stream.refusal_note),
                             0,
                         )
                         for topic, (symbol, message) in stream.refused.items()
@@ -1548,7 +1586,7 @@ class Connection:
             }
         self._report_spans(changes)
 
-    def _refusal_hint(self, refused: set[str]) -> str:
+    def _refusal_hint(self, refused: Collection[str]) -> str:
         """Return what a refusal's message adds after Massive's answer, by the connection's feed.
 
         Each hint names the setting that changes the outcome, after one sentence of cause

@@ -9,6 +9,7 @@ from deephaven_massive._errors import (
     ErrorSource,
     FeedRefusalError,
     MassiveError,
+    UndocumentedAnswerError,
 )
 from deephaven_massive._tables import symbol_retry
 from deephaven_massive._tables.problem_events import ProblemCause
@@ -20,7 +21,9 @@ from deephaven_massive._tables.symbol_retry import (
     Failed,
     Retry,
     SymbolRun,
+    is_massive_answer,
     is_symbol_refusal,
+    is_undocumented_answer,
     next_step,
     outage_failure,
     span_cause,
@@ -36,6 +39,13 @@ def busy() -> MassiveError:
 
 def refused() -> EntitlementError:
     return EntitlementError("Massive answered GET /x with HTTP 403", status=403)
+
+
+def undocumented() -> UndocumentedAnswerError:
+    return UndocumentedAnswerError(
+        'Massive answered GET /x with error DELISTED for AAPL: "Ticker delisted.". Massive '
+        "does not document the error DELISTED."
+    )
 
 
 # --- next_step ----------------------------------------------------------------------------------
@@ -168,6 +178,7 @@ _ERRORS: dict[str, MassiveError | None] = {
     "transient": busy(),
     "refusal": refused(),
     "feed refusal": FeedRefusalError("Massive labelled the stocks page DELAYED", status=403),
+    "undocumented": undocumented(),
     "outage": outage_failure("AAPL", busy(), failing_for=300.0, limit=LIMIT),
 }
 """One error of each kind a symbol's run can hold, by name."""
@@ -177,6 +188,7 @@ _FAILED_CAUSES = {
     "transient": ProblemCause.SYMBOL_READ_FAILED,
     "refusal": ProblemCause.REFUSED_SYMBOLS,
     "feed refusal": ProblemCause.SYMBOL_READ_FAILED,  # the feed's, never one symbol's
+    "undocumented": ProblemCause.UNDOCUMENTED_ERRORS,  # Massive's answer, never a refusal
     "outage": ProblemCause.SYMBOL_READ_FAILED,
 }
 """The span cause of a `FAILED` symbol, by the kind of its error."""
@@ -231,8 +243,38 @@ def test_a_failure_that_outlasts_max_outage_keeps_its_wrapped_error() -> None:
 
 
 @pytest.mark.parametrize(
-    ("kind", "expected"),
-    [("none", False), ("transient", False), ("refusal", True), ("feed refusal", False)],
+    ("kind", "refusal", "undocumented"),
+    [
+        ("none", False, False),
+        ("transient", False, False),
+        ("refusal", True, False),
+        ("feed refusal", False, False),
+        ("undocumented", False, True),
+        ("outage", False, False),
+    ],
 )
-def test_only_a_refusal_of_the_symbol_is_a_symbol_refusal(kind: str, expected: bool) -> None:
-    assert is_symbol_refusal(_ERRORS[kind]) is expected
+def test_which_failures_are_massive_s_own_answer_about_the_symbol(
+    kind: str, *, refusal: bool, undocumented: bool
+) -> None:
+    error = _ERRORS[kind]
+    assert is_symbol_refusal(error) is refusal
+    assert is_undocumented_answer(error) is undocumented
+    assert is_massive_answer(error) is (refusal or undocumented)
+
+
+def test_every_kind_of_error_is_judged() -> None:
+    assert set(_ERRORS) == set(_FAILED_CAUSES)
+
+
+def test_an_undocumented_answer_is_final_at_once_under_its_own_cause() -> None:
+    # Massive's answer the library can't explain is no refusal, and no retry changes it: the
+    # symbol fails for good at its first failure, as undocumented_errors.
+    run = SymbolRun(SymbolReadState.LOADING, attempts=1)
+    step = run.failed(undocumented(), name="AAPL", now=1.0, limit=LIMIT)
+    assert isinstance(step, Failed)
+    assert (run.state, run.cause, step.error.is_retryable) == (
+        SymbolReadState.FAILED,
+        ProblemCause.UNDOCUMENTED_ERRORS,
+        False,
+    )
+    assert not isinstance(step.error, EntitlementError)

@@ -1722,6 +1722,7 @@ _EXAMPLE: Final[Mapping[str, _Example]] = {
             unreadable_symbols=OnError.LOG,
             unavailable_symbols=OnError.LOG,
             refused_symbols=OnError.LOG,
+            undocumented_errors=OnError.LOG,
             unrequested_symbols=OnError.LOG,
             unreadable_keys=OnError.LOG,
             unconvertible_values=OnError.LOG,
@@ -1770,6 +1771,8 @@ _CAUSE_COMMENTS: Final[Mapping[str, str]] = {
     "unreadable_symbols": "A symbol in Massive's data that the library can't read.",
     "unavailable_symbols": "A symbol Massive has no data for.",
     "refused_symbols": "A symbol Massive refuses.",
+    "undocumented_errors": "A symbol Massive answers with an error code its documentation "
+    "doesn't list.",
     "unrequested_symbols": "A row Massive sent for a symbol the call didn't ask for.",
     "unreadable_keys": "A row of Massive's data whose key the library can't read.",
     "unconvertible_values": "A row of Massive's data with a value the library can't read.",

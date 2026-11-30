@@ -26,6 +26,7 @@ from deephaven_massive._massive.refresh.gates import (
     PathUse,
     Problem,
     RefreshError,
+    answer_values,
     check_exclusions,
     concept_collisions,
     field_spellings,
@@ -91,6 +92,7 @@ def test_the_gate_names_are_descriptive() -> None:
         "column-order",
         "concept-collision",
         "field-spelling",
+        "answer-value",
         "example-type",
         "units",
         "envelope",
@@ -555,6 +557,53 @@ def test_fixes_written_separately_are_separate_decisions_however_alike() -> None
     assert _found(unneeded_type_fixes(hand, {"/a": needed, "/b": unneeded})) == [
         ("stale-entry", "/b", "i")
     ]
+
+
+# --- Answer values --------------------------------------------------------------------------
+
+
+def _answering(*paths: str) -> HandInput:
+    entries = tuple(
+        AnswerField(path=path, wire_key=key, reason="test")
+        for path in paths
+        for key in ("error", "message")
+    )
+    return dataclasses.replace(_EMPTY, answer_fields=entries)
+
+
+def _answers(values: Iterable[str]) -> PathUse:
+    return PathUse(answer_values=frozenset(values))
+
+
+def test_answer_value_a_value_the_library_does_not_know_and_one_no_example_shows() -> None:
+    # The documented values are judged over every answer path together: a path may show
+    # only some of them.
+    uses = {_PATH: _answers(["NOT_FOUND", "DELISTED"]), "/other": _answers(["NOT_FOUND"])}
+    problems = list(answer_values(_answering(_PATH, "/other"), uses))
+    assert _found(problems) == [
+        ("answer-value", "", "NOT_ENTITLED"),
+        ("answer-value", _PATH, "DELISTED"),
+    ]
+    (unknown,) = [p for p in problems if p.source == _PATH]
+    assert unknown.message == (
+        "the response example answers a ticker with the error 'DELISTED', which the library "
+        "does not know; add it to ERROR_ROW_VALUES (_massive/spec/types.py) and, with the "
+        "problem cause it is, to DOCUMENTED_CAUSES (_ingest/rest_rows.py)"
+    )
+    # Every known value shown somewhere, and nothing else: no problem.
+    uses["/other"] = _answers(["NOT_ENTITLED", "NOT_FOUND"])
+    uses[_PATH] = _answers(["NOT_FOUND"])
+    assert list(answer_values(_answering(_PATH, "/other"), uses)) == []
+
+
+def test_answer_value_judges_only_answer_paths_that_have_been_generated() -> None:
+    # A path with no ANSWER_FIELDS entry has no answer rows, whatever its example shows; and
+    # the known set is judged stale only once every answer path was generated with an example.
+    assert list(answer_values(_EMPTY, {_PATH: _answers(["DELISTED"])})) == []
+    hand = _answering(_PATH, "/other")
+    assert list(answer_values(hand, {_PATH: _answers(["NOT_FOUND"])})) == []
+    uses = {_PATH: _answers(["NOT_FOUND"]), "/other": PathUse(answer_values=None)}
+    assert list(answer_values(hand, uses)) == []
 
 
 # --- Exclusions -----------------------------------------------------------------------------

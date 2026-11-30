@@ -4231,6 +4231,19 @@ _RAISED_CAUSES: dict[str, tuple[Any, str, list[str], Reply]] = {
         Reply({"status": "NOT_AUTHORIZED", "message": "no"}, status=403),
     ),
     "unavailable_symbols": (SMA, "/v1/indicators/sma/MSFT", ["AAPL", "MSFT"], Reply(b"{}", 404)),
+    "undocumented_errors": (
+        INDEX_SNAPSHOTS,
+        INDEX_PATH,
+        ["I:SPX", "I:VIX"],
+        Reply(
+            envelope(
+                [
+                    {"ticker": "I:SPX", "value": 1.0},
+                    {"ticker": "I:VIX", "error": "DELISTED", "message": "Ticker delisted."},
+                ]
+            )
+        ),
+    ),
     "unrequested_symbols": (
         DIVIDENDS,
         PATH,
@@ -4256,7 +4269,7 @@ def _raised_cause_poll(
 ) -> tuple[dm.MassiveSession, Table]:
     # A session (the default policy when None) polling the cause's symbols against its reply.
     spec, path, symbols, reply = _RAISED_CAUSES[cause]
-    monkeypatch.setattr(_session, "CATALOG", Catalog((DIVIDENDS, SMA)))
+    monkeypatch.setattr(_session, "CATALOG", Catalog((DIVIDENDS, SMA, INDEX_SNAPSHOTS)))
     monkeypatch.setattr(poll, "CLOCK", clock)
     config = dm.MassiveConfig(api_key="test-key", rest_base_url=fake_rest.url)
     if policy is not None:
@@ -4306,8 +4319,9 @@ def test_the_same_reply_under_the_default_policy_keeps_the_poll_running(
     m, table = _raised_cause_poll(
         cause, policy=None, fake_rest=fake_rest, monkeypatch=monkeypatch, clock=clock
     )
+    served = _RAISED_CAUSES[cause][2][0]  # the first symbol: the one the reply serves
     try:
-        until(lambda: symbols_of(table, dh_to_pylist) == ["AAPL"])
+        until(lambda: symbols_of(table, dh_to_pylist) == [served])
         (row,) = streams_of(m, dh_to_pylist)
         assert (row["State"], row["Error"]) == ("RUNNING", None)
         assert problems_of(m, dh_to_pylist, ProblemCause(cause))

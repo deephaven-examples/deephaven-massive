@@ -30,7 +30,7 @@ from enum import StrEnum
 from typing import TYPE_CHECKING
 
 from deephaven_massive._massive.refresh import naming
-from deephaven_massive._massive.spec.types import Transport
+from deephaven_massive._massive.spec.types import ERROR_ROW_VALUES, Transport
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
@@ -44,6 +44,7 @@ __all__ = [
     "PathUse",
     "Problem",
     "RefreshError",
+    "answer_values",
     "check_exclusions",
     "concept_collisions",
     "field_spellings",
@@ -106,6 +107,12 @@ class Gate(StrEnum):
     `overrides.SHARED_DESCRIPTIONS` entry lists exactly those long names with why they
     differ. Also a `overrides.SPELLINGS` entry that drops a field's own name or coins a
     library column."""
+    ANSWER_VALUE = "answer-value"
+    """A response example of a path whose rows can answer for a ticker in place of its data
+    (an `ANSWER_FIELDS` path) that shows an `error` value the library does not know
+    (`ERROR_ROW_VALUES`), so the REST row reader would report it as `undocumented_errors`
+    though Massive documents it; or a value the library knows that no such example shows any
+    more."""
     EXAMPLE_TYPE = "example-type"
     """A documented example value (of the response's example, or of a field's own `example`)
     that the generated field refuses: the generated type and the documented wire disagree, so
@@ -206,6 +213,9 @@ class PathUse:
             documented example value needs (a value the declared type alone refuses).
         example_keys: The keys a documented example sends that the source does not declare,
             each excused by a `SAMPLE_ERRORS` entry.
+        answer_values: The `error` values of the documented example's rows that answer for a
+            ticker in place of its data (`ANSWER_FIELDS`), empty for any other path; None when
+            the specification gives no example to read them from.
         described_keys: The wire keys of the generated fields, and of the nested objects
             whose notes they carry, whose `DESCRIPTION_FIXES` entry the generator looked up:
             only these entries can take effect.
@@ -224,9 +234,61 @@ class PathUse:
     converted: frozenset[str] = frozenset()
     needed_conversions: frozenset[str] = frozenset()
     example_keys: frozenset[str] = frozenset()
+    answer_values: frozenset[str] | None = None
     described_keys: frozenset[str] = frozenset()
     descriptions: Mapping[str, str] = field(default_factory=dict)
     long_names: Mapping[str, str] = field(default_factory=dict)
+
+
+def answer_values(hand: HandInput, uses: Mapping[str, PathUse]) -> Iterator[Problem]:
+    """Check the `error` values Massive's examples show against the ones the library knows.
+
+    The REST row reader gives each value of `ERROR_ROW_VALUES` its problem cause by name and
+    any other value `undocumented_errors`, so a value Massive starts to document must be
+    added by name, and one it stops showing removed. Only the paths an `ANSWER_FIELDS` entry
+    names for `error` are read; the known set is judged stale only once every one of them
+    has been generated with an example to read, since a path that stopped earlier, or has no
+    example, shows nothing.
+
+    Args:
+        hand: The hand input, whose `ANSWER_FIELDS` name the paths.
+        uses: What generating each path consumed, by path.
+
+    Yields:
+        One `answer-value` problem per value a path's example shows that the library does not
+        know, and one per known value no example shows.
+    """
+    answered = {entry.path for entry in hand.answer_fields if entry.wire_key == "error"}
+    read = {
+        path: values
+        for path in sorted(answered & uses.keys())
+        if (values := uses[path].answer_values) is not None
+    }
+    shown: set[str] = set()
+    for path, values in read.items():
+        shown |= values
+        for value in sorted(values - ERROR_ROW_VALUES):
+            yield Problem(
+                gate=Gate.ANSWER_VALUE,
+                source=path,
+                key=value,
+                message=f"the response example answers a ticker with the error {value!r}, "
+                "which the library does not know; add it to ERROR_ROW_VALUES "
+                "(_massive/spec/types.py) and, with the problem cause it is, to "
+                "DOCUMENTED_CAUSES (_ingest/rest_rows.py)",
+            )
+    if answered and answered == read.keys():
+        for value in sorted(ERROR_ROW_VALUES - shown):
+            yield Problem(
+                gate=Gate.ANSWER_VALUE,
+                source="",
+                key=value,
+                message=f"no response example of {', '.join(sorted(answered))} answers a "
+                f"ticker with the error {value!r} any more; read the snapshot pages' text for "
+                "it, and ask the owner before removing it from ERROR_ROW_VALUES "
+                "(_massive/spec/types.py) and DOCUMENTED_CAUSES (_ingest/rest_rows.py), since "
+                "such rows would then change their m.problems() cause",
+            )
 
 
 def concept_collisions(hand: HandInput, uses: Mapping[str, PathUse]) -> Iterator[Problem]:

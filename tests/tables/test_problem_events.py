@@ -150,6 +150,7 @@ def test_the_causes_are_pinned() -> None:
         "unreadable_symbols",
         "unavailable_symbols",
         "refused_symbols",
+        "undocumented_errors",
         "unrequested_symbols",
         "unreadable_keys",
         "unconvertible_values",
@@ -180,6 +181,25 @@ def test_the_causes_are_pinned() -> None:
         "PUBLISHED",
         "OVERFLOW",
     ]
+
+
+def test_an_undocumented_error_is_massive_s_answer_that_skips_the_symbol_under_its_setting() -> (
+    None
+):
+    # Massive's answer the library can't explain is never a refusal: its own cause, with its
+    # own setting, skips the symbol and lasts until the symbol is re-added, as a refusal does.
+    traits = CAUSES[ProblemCause.UNDOCUMENTED_ERRORS]
+    assert (traits.policy, traits.source, traits.action, traits.span) == (
+        "undocumented_errors",
+        ProblemSource.MASSIVE,
+        ProblemAction.SKIPPED,
+        True,
+    )
+    assert "refus" not in traits.summary
+    assert traits.fix == (
+        "Ask Massive what the code means, quoting `Detail`. Remove the symbol if Massive keeps "
+        "sending it."
+    )
 
 
 def test_the_fix_for_a_refused_symbol_suggests_no_plan_change() -> None:

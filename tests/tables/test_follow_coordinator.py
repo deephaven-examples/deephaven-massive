@@ -40,6 +40,7 @@ from deephaven_massive._errors import (
     FeedRefusalError,
     MassiveError,
     RowDataError,
+    UndocumentedAnswerError,
     session_closed,
 )
 from deephaven_massive._massive import RowFault, Transport
@@ -140,6 +141,19 @@ def not_entitled(symbol: str = "AAPL") -> SymbolFailure:
     return SymbolFailure(dm.EntitlementError(answer(403, symbol), status=403))
 
 
+UNDOCUMENTED = (
+    'test.trades: Massive answered GET /v3/snapshot with error DELISTED for AAPL: "Ticker '
+    'delisted.". Massive does not document the error DELISTED. Ask Massive what it means.'
+)
+"""Massive's answer for AAPL with an error its documentation does not show, as the REST
+transport words it."""
+
+
+def undocumented() -> SymbolFailure:
+    """Return Massive's undocumented answer for AAPL, as the REST transport raises it."""
+    return SymbolFailure(UndocumentedAnswerError(UNDOCUMENTED))
+
+
 class Script:
     # Stands in for a transport's read by symbol. Each symbol's answers are used in turn (the
     # last one again and again); a symbol without any gets 2 rows. A closed gate holds its read.
@@ -215,11 +229,15 @@ def follow(
     symbols_per_read: int = 1,
     sent_as: Callable[[str], str] = str,
     refused_symbols: dm.OnError = dm.OnError.LOG,
+    undocumented_errors: dm.OnError = dm.OnError.LOG,
     unconvertible_values: dm.OnError = dm.OnError.LOG,
 ) -> Table:
     core = m._core
     policy = dataclasses.replace(
-        core.policy, refused_symbols=refused_symbols, unconvertible_values=unconvertible_values
+        core.policy,
+        refused_symbols=refused_symbols,
+        undocumented_errors=undocumented_errors,
+        unconvertible_values=unconvertible_values,
     )
     plan = FollowPlan(
         Transport.FLAT_FILES if one_scan else Transport.REST,
@@ -1228,6 +1246,90 @@ def test_a_table_whose_every_call_time_symbol_is_refused_fails_with_the_refusal_
     result = follow(massive_session, watchlist("AAPL"), script, refused_symbols=dm.OnError.RAISE)
     until(lambda: bool(result.j_table.isFailed()))
     assert stream(massive_session, drain, dh_to_pylist)["Error"] == answer(403)
+
+
+@pytest.mark.parametrize("setting", [dm.OnError.LOG, dm.OnError.IGNORE])
+def test_an_undocumented_answer_is_an_undocumented_errors_span_and_fails_only_itself(
+    setting: dm.OnError,
+    watchlist: Callable[..., InputTable],
+    *,
+    massive_session: dm.MassiveSession,
+    drain: Callable[[], None],
+    dh_to_pylist: ToList,
+    problem_rows: Callable[[], list[dict[str, Any]]],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    # Massive answers AAPL with an error its documentation does not show: AAPL alone fails,
+    # for good, as an undocumented_errors span carrying the setting, never refused_symbols
+    # (set to RAISE here, so a refusal would have failed the table). The span's alarm is the
+    # problem reporter's one WARNING under LOG and none under IGNORE: the coordinator itself
+    # logs the failure at DEBUG only.
+    script = Script(massive_session)
+    script.answers["AAPL"] = [undocumented()]
+    with caplog.at_level(logging.DEBUG, logger="deephaven_massive"):
+        result = follow(
+            massive_session,
+            watchlist("AAPL", "MSFT"),
+            script,
+            refused_symbols=dm.OnError.RAISE,
+            undocumented_errors=setting,
+        )
+        failed = wait_state(massive_session, "AAPL", SymbolReadState.FAILED)
+        wait_state(massive_session, "MSFT", SymbolReadState.DONE)
+
+        def spans() -> list[tuple[object, ...]]:
+            return [
+                (r["Cause"], r["Symbol"], r["Detail"], r["Policy"], r["EndedAt"] is not None)
+                for r in problem_rows()
+                if r["StreamId"] is not None
+            ]
+
+        until(
+            lambda: spans() == [("undocumented_errors", "AAPL", UNDOCUMENTED, setting.value, False)]
+        )
+    assert (failed.error, failed.attempts) == (UNDOCUMENTED, 1)
+    assert stream(massive_session, drain, dh_to_pylist)["Error"] is None
+    until(lambda: {r["Ticker"] for r in dh_to_pylist(result)} == {"MSFT"})
+    warnings = [r.getMessage() for r in caplog.records if r.levelno >= logging.WARNING]
+    if setting is dm.OnError.LOG:
+        (alarm,) = warnings
+        assert re.fullmatch(
+            r"test\.trades table \d+: undocumented_errors: AAPL: "
+            + re.escape(UNDOCUMENTED.removesuffix("."))
+            + r" \(at call \d+\)\. m\.problems\(\) lists it and every later undocumented_errors "
+            r"problem of this table, which the log shows at DEBUG only\.",
+            alarm,
+        ), alarm
+    else:
+        assert warnings == []
+    massive_session.release(result)
+
+
+def test_an_undocumented_answer_fails_the_table_under_its_own_raise(
+    watchlist: Callable[..., InputTable],
+    *,
+    massive_session: dm.MassiveSession,
+    drain: Callable[[], None],
+    dh_to_pylist: ToList,
+) -> None:
+    # MSFT's read is held, so the table may still read another symbol: AAPL's answer fails it
+    # as RAISE asks, with the setting that reads the others, as a MassiveError that is no
+    # EntitlementError.
+    script = Script(massive_session)
+    script.answers["AAPL"] = [undocumented()]
+    gate = script.gates["MSFT"] = threading.Event()
+    result = follow(
+        massive_session, watchlist("AAPL", "MSFT"), script, undocumented_errors=dm.OnError.RAISE
+    )
+    until(lambda: bool(result.j_table.isFailed()))
+    gate.set()
+    row = stream(massive_session, drain, dh_to_pylist)
+    assert row["Error"] == (
+        f"{UNDOCUMENTED} Remove AAPL, or, to read the others, pass "
+        "on_error=dm.ErrorPolicy(undocumented_errors=dm.OnError.LOG) to the call or to "
+        "dm.MassiveConfig."
+    )
+    assert "EntitlementError" not in str(row["Error"])
 
 
 def test_a_feed_refusal_of_a_symbol_is_a_failed_read_not_a_refused_symbol(

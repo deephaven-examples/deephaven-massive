@@ -100,6 +100,7 @@ class ProblemCause(StrEnum):
     UNREADABLE_SYMBOLS = "unreadable_symbols"
     UNAVAILABLE_SYMBOLS = "unavailable_symbols"
     REFUSED_SYMBOLS = "refused_symbols"
+    UNDOCUMENTED_ERRORS = "undocumented_errors"
     UNREQUESTED_SYMBOLS = "unrequested_symbols"
     UNREADABLE_KEYS = "unreadable_keys"
     UNCONVERTIBLE_VALUES = "unconvertible_values"
@@ -195,6 +196,17 @@ CAUSES: Final[Mapping[ProblemCause, CauseTraits]] = MappingProxyType(
             "`Detail` gives Massive's answer.",
             fix="Remove the symbol. If you expect Massive to serve it, ask Massive why it "
             "refused, quoting `Detail`.",
+        ),
+        _C.UNDOCUMENTED_ERRORS: CauseTraits(
+            policy="undocumented_errors",
+            source=_MASSIVE,
+            action=ProblemAction.SKIPPED,
+            span=True,
+            summary="Massive answered the symbol with an `error` code its documentation doesn't "
+            "list, so the library can't say what it means. `Detail` quotes Massive's code and "
+            "message.",
+            fix="Ask Massive what the code means, quoting `Detail`. Remove the symbol if "
+            "Massive keeps sending it.",
         ),
         _C.UNREQUESTED_SYMBOLS: CauseTraits(
             policy="unrequested_symbols",

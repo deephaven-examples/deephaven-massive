@@ -53,7 +53,8 @@ the library withheld every one of, or that has failed for `MassiveConfig.max_out
 read again, and its keys leave a `REPLACE` table, until its row is deleted from the table of
 symbols and added back (a `SymbolWatch` reports the deletion, so a delete and re-add between two
 cycles counts) or the poll is called again. Each such symbol is a `refused_symbols`,
-`symbol_read_retrying`, or `symbol_read_failed` span of `m.problems()` until it answers or leaves,
+`undocumented_errors`, `symbol_read_retrying`, or `symbol_read_failed` span of `m.problems()`
+until it answers or leaves,
 so the table never loses a symbol's rows without saying why. When every symbol of the first cycle
 has failed for good, the table fails, as a call that waits raises; once one of them answered, or
 left before failing, a symbol's failure is its own. Symbols Massive answers with HTTP 404 follow
@@ -71,8 +72,10 @@ policy sets to `RAISE`; one row the library cannot read whole is withheld and re
 table goes on, a row with a null poll key, which would merge unrelated rows, included),
 `SymbolRowError` (a symbol table's row that is not Massive's ticker, under
 `noncanonical_symbols=RAISE`; under `LOG` and `IGNORE` the row is skipped and listed in
-`m.problems()`), and `UnavailableSymbolError` (a symbol Massive has no data for, under
-`unavailable_symbols=RAISE`). The failure is logged at the level its `is_bug` gives
+`m.problems()`), `UnavailableSymbolError` (a symbol Massive has no data for, under
+`unavailable_symbols=RAISE`), and `UndocumentedAnswerError` (a symbol Massive answered with
+an error its documentation does not show, under `undocumented_errors=RAISE`). The failure is
+logged at the level its `is_bug` gives
 (`log_failure`): ERROR for a defect, naming whose it is, and WARNING otherwise.
 A refusal (`AuthenticationError` or `EntitlementError`) logs one WARNING per session, dataset,
 and kind of refusal, and each later `poll()` table refused the same way logs at DEBUG: every
@@ -799,7 +802,7 @@ class Poller:
             dataset=spec.name,
             stream_id=stream_id,
             field=None if request.value_table is None else request.value_table.column,
-            refused_symbols=request.on_error.refused_symbols,
+            policy=request.on_error,
             limit=self._max_outage,
             watched=watched,
         )

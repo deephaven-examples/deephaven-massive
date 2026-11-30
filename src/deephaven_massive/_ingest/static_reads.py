@@ -11,11 +11,14 @@ and listed in `m.problems()`:
 
 - **Massive refused it** (`symbol_retry.is_symbol_refusal`): a `refused_symbols` problem, whose
   setting decides only whether the call raises.
+- **Massive answered it with an error its documentation does not show**
+  (`symbol_retry.is_undocumented_answer`): an `undocumented_errors` problem, whose setting
+  decides the same.
 - **Any other failure of its own** (a 5xx after the client's retries, a timeout, data cut
   short, a crypto pair whose lookup failed): a `symbol_read_failed` problem. A static call
   has no later read to try again, so the failure is final for that call.
 
-Both are spans of the call that end when it returns. The call raises instead of returning:
+All three are spans of the call that end when it returns. The call raises instead of returning:
 
 - when every symbol it named failed (`every_symbol_failed`): no symbol got an answer. Each
   is listed first, since the error gives only the first symbol's reason;
@@ -24,9 +27,9 @@ Both are spans of the call that end when it returns. The call raises instead of 
   session), which the reader raises at once, since no symbol escapes it;
 - for a failure once the read's stop token is set: its table is gone, so the failure is the
   read's, not its symbol's, and no symbol is listed;
-- for a failure under a cause set to `RAISE`: `refused_symbols`, `unavailable_symbols`
-  (`UnavailableSymbolError`), and a withheld or unrequested row's cause (`RowDataError`), after
-  every failed symbol is listed.
+- for a failure under a cause set to `RAISE`: `refused_symbols`, `undocumented_errors`,
+  `unavailable_symbols` (`UnavailableSymbolError`), and a withheld or unrequested row's cause
+  (`RowDataError`), after every failed symbol is listed.
 
 A read whose every row was withheld fails at its entry point (`ReadTally.check`).
 """
@@ -40,9 +43,8 @@ from typing import TYPE_CHECKING
 from deephaven_massive._errors import every_symbol_failed, failure_text
 from deephaven_massive._ingest.symbol_reads import read_symbol_list
 from deephaven_massive._log_limits import bounded_list
-from deephaven_massive._tables.call_failure import fails_call, refusal_raised
-from deephaven_massive._tables.problem_events import ProblemCause
-from deephaven_massive._tables.symbol_retry import is_symbol_refusal
+from deephaven_massive._tables.call_failure import answer_raised, fails_call
+from deephaven_massive._tables.symbol_retry import failure_cause, is_massive_answer
 from deephaven_massive._tables.symbol_spans import SymbolSpans
 
 if TYPE_CHECKING:
@@ -57,6 +59,7 @@ if TYPE_CHECKING:
     from deephaven_massive._ingest.rest import RestReader
     from deephaven_massive._ingest.symbol_reads import RestUnit
     from deephaven_massive._massive import Cancel, Patience
+    from deephaven_massive._tables.problem_events import ProblemCause
     from deephaven_massive._tables.read_tally import ReadTally
 
 __all__ = ["judge_failures", "read_symbols", "report_failures"]
@@ -174,10 +177,12 @@ def report_failures(
 ) -> None:
     """List each failed symbol in `m.problems()`, and raise a failure the call must not survive.
 
-    A refused symbol is a `refused_symbols` span; any other failure of its own, but one that
-    raises, a `symbol_read_failed` span. Each span starts and ends now: it is the call's, and
-    the call is over. A symbol Massive has no data for was listed when its request was
-    answered (`RestReader.read_each`), and a withheld or unrequested row when its page was.
+    A refused symbol is a `refused_symbols` span, and one Massive answered with an error its
+    documentation does not show an `undocumented_errors` span (`symbol_retry.failure_cause`);
+    any other failure of its own, but one that raises, a `symbol_read_failed` span. Each span
+    starts and ends now: it is the call's, and the call is over. A symbol Massive has no data
+    for was listed when its request was answered (`RestReader.read_each`), and a withheld or
+    unrequested row when its page was.
 
     Args:
         reader: The reader, whose problem sink, policy, and call id the spans take.
@@ -185,41 +190,35 @@ def report_failures(
         symbols: The call's symbols, in the order the spans follow.
         failures: Each failed symbol's error.
         named: Whether the call named `symbols`; False for the tickers of a read that named
-            none (`dm.ALL`), which the call's refusal never tells the user to remove.
+            none (`dm.ALL`), which the call's failure never tells the user to remove.
 
     Raises:
         MassiveError: Once every failed symbol is listed, the first symbol's failure, in the
             call's order, that the call must not survive: a refused symbol under
-            `refused_symbols=RAISE`, an `UnavailableSymbolError` (only under
+            `refused_symbols=RAISE`, an `UndocumentedAnswerError` under
+            `undocumented_errors=RAISE`, an `UnavailableSymbolError` (only under
             `unavailable_symbols=RAISE`), or a `RowDataError` made under its cause's `RAISE`
             (never a `WithheldSymbolError`, whose rows were withheld under `LOG` or `IGNORE`).
-            A refused symbol's, while another symbol did not fail, ends with the setting that
-            reads the others (`refusal_raised`).
+            Massive's answer about a symbol, while another symbol did not fail, ends with the
+            setting that reads the others (`answer_raised`).
     """
-    spans: dict[ProblemCause, dict[str, str]] = {
-        ProblemCause.REFUSED_SYMBOLS: {},
-        ProblemCause.SYMBOL_READ_FAILED: {},
-    }
+    spans: dict[ProblemCause, dict[str, str]] = {}
     fatal: list[MassiveError] = []
     others = not named or not all(symbol in failures for symbol in symbols)
     for symbol in symbols:
         error = failures.get(symbol)
         if error is None:
             continue
-        refused = is_symbol_refusal(error)
+        answered = is_massive_answer(error)
         if fails_call(error, reader.policy):
-            raised = refused and others
-            fatal.append(refusal_raised(error, symbol if named else None) if raised else error)
-            if not refused:
+            raised = answered and others
+            fatal.append(answer_raised(error, symbol if named else None) if raised else error)
+            if not answered:
                 continue  # listed where it was found
-        cause = ProblemCause.REFUSED_SYMBOLS if refused else ProblemCause.SYMBOL_READ_FAILED
-        spans[cause][symbol] = failure_text(error)
+        spans.setdefault(failure_cause(error), {})[symbol] = failure_text(error)
     at = time.time_ns()
     tracked = SymbolSpans(
-        dataset=spec.name,
-        stream_id=reader.stream_id,
-        where=spec.name,
-        refused_symbols=reader.policy.refused_symbols,
+        dataset=spec.name, stream_id=reader.stream_id, where=spec.name, policy=reader.policy
     )
     # Each span starts and ends now: the call is over.
     found = [*tracked.update(spans, at=at), *tracked.update({}, at=at)]

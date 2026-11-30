@@ -47,7 +47,8 @@ fails after its cycles have failed that long. Any other failure makes it `FAILED
 That rule, and each symbol's count of reads and run of failures, is `_tables/symbol_retry.py`'s
 (`SymbolRun`); the coordinator keeps one per symbol and schedules the retries it decides.
 A `RETRYING` or `FAILED` symbol is a span of `m.problems()`: a refusal of the symbol is a
-`refused_symbols` span, carrying the call's setting; any other final failure is
+`refused_symbols` span, and Massive's answer with an error its documentation does not show an
+`undocumented_errors` span, each carrying the call's setting; any other final failure is
 `symbol_read_failed`. A final failure is the symbol's alone unless its cause is set to `RAISE`
 (`call_failure.fails_call`), which fails the table too.
 Removed, it is `REMOVED`: under `Reread.ALWAYS` an empty download replaces its rows in the
@@ -131,7 +132,7 @@ from deephaven_massive._tables.symbol_retry import (
     Failed,
     Retry,
     SymbolRun,
-    is_symbol_refusal,
+    is_massive_answer,
 )
 from deephaven_massive._tables.symbol_spans import SymbolSpans
 from deephaven_massive._tables.transports import SymbolFailure, SymbolRows
@@ -612,9 +613,10 @@ def _failure_level(error: MassiveError, *, first: bool, fails_table: bool) -> in
 
     The first failure of each cause on a result is logged at WARNING (a bug at ERROR, with its
     traceback), and the later ones at DEBUG. A failure that fails the table is at DEBUG, since
-    the table's failure is its alarm (`_fail`). A refusal of the symbol that does not is a
-    `refused_symbols` span, which the session's problem reporter logs once per table at WARNING
-    under `LOG` and at DEBUG under `IGNORE`, so it is at DEBUG here too.
+    the table's failure is its alarm (`_fail`). Massive's own answer about the symbol that
+    does not (`is_massive_answer`) is a `refused_symbols` or `undocumented_errors` span, which
+    the session's problem reporter logs once per table at WARNING under `LOG` and at DEBUG
+    under `IGNORE`, so it is at DEBUG here too.
 
     Args:
         error: The symbol's final failure.
@@ -628,7 +630,7 @@ def _failure_level(error: MassiveError, *, first: bool, fails_table: bool) -> in
         return logging.DEBUG
     if error.is_bug:
         return logging.ERROR
-    if is_symbol_refusal(error):
+    if is_massive_answer(error):
         return logging.DEBUG
     return logging.WARNING
 
@@ -1679,8 +1681,9 @@ class FollowCoordinator:
         """Report the result's `RETRYING` and `FAILED` symbols as spans of `m.problems()`.
 
         Each symbol in one of those states is one span, with its latest error, under the cause
-        its run gives (`SymbolRun.cause`): `symbol_read_retrying`, `refused_symbols`, which
-        carries the read's setting of that cause, or `symbol_read_failed`. A span ends when
+        its run gives (`SymbolRun.cause`): `symbol_read_retrying`, `refused_symbols` or
+        `undocumented_errors`, each carrying the read's setting of that cause, or
+        `symbol_read_failed`. A span ends when
         the symbol leaves the state (it is read, retried, removed, or the result stops).
 
         Args:
@@ -1692,7 +1695,7 @@ class FollowCoordinator:
                 dataset=read.dataset,
                 stream_id=read.call,
                 where=f"call {read.call}",
-                refused_symbols=read.plan.policy.refused_symbols,
+                policy=read.plan.policy,
             )
         found = result.spans.update(
             {

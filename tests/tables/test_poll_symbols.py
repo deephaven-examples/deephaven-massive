@@ -6,7 +6,7 @@ import threading
 
 import pytest
 
-from deephaven_massive._enums import OnError
+from deephaven_massive._error_policy import DEFAULT_POLICY
 from deephaven_massive._errors import EntitlementError, MassiveError
 from deephaven_massive._tables.poll_symbols import DroppedNames, PollSymbols, Settled, _is_due
 from deephaven_massive._tables.problem_events import ProblemCause
@@ -33,7 +33,7 @@ def names(*, field: str | None = None) -> PollSymbols:
         dataset="stocks.dividends",
         stream_id=7,
         field=field,
-        refused_symbols=OnError.LOG,
+        policy=DEFAULT_POLICY,
         limit=LIMIT,
     )
 

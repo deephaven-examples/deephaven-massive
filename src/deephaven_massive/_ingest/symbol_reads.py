@@ -114,11 +114,11 @@ from deephaven_massive._ingest.rest_requests import (
 from deephaven_massive._log_limits import bounded_list, counted, log_failure, prose_list
 from deephaven_massive._massive import Transport
 from deephaven_massive._on_error import effect_of
-from deephaven_massive._tables.call_failure import fails_call, refusal_raised
+from deephaven_massive._tables.call_failure import answer_raised, fails_call
 from deephaven_massive._tables.columns import col_defs
 from deephaven_massive._tables.execution_context import entered, holds_update_graph_lock
 from deephaven_massive._tables.problem_events import ProblemAction, ProblemCause, ProblemEvent
-from deephaven_massive._tables.symbol_retry import is_symbol_refusal
+from deephaven_massive._tables.symbol_retry import is_massive_answer
 from deephaven_massive._tables.transports import SymbolFailure, SymbolRows
 from deephaven_massive._tables.withheld import SYMBOL_SENT, Withheld
 
@@ -188,8 +188,9 @@ class RequestRows:
         source: What the rows were read from, as the read's tally names it, such as
             `GET /v3/trades/AAPL`.
         failed: The tickers its answer failed in place of their data, with their errors:
-            Massive's error row refusing a ticker, or, under `unavailable_symbols=RAISE`, one
-            saying it has no data (`RestReader._answer_failures`), as Massive sent them.
+            Massive's error row refusing a ticker, one answering it with an error Massive's
+            documentation does not show, or, under `unavailable_symbols=RAISE`, one saying it
+            has no data (`RestReader._answer_failures`), as Massive sent them.
     """
 
     rows: pa.Table
@@ -392,9 +393,10 @@ def split_failures(
         are listed where they were found, or fail it whatever the symbol (a refusal of the
         feed, HTTP 404 under `RAISE`, a withheld or unrequested row under `RAISE`); a refused
         symbol under `refused_symbols=RAISE` is its own and fails the call too. And the first
-        failure, in `order`, that fails the call (`fails_call`), or None: a refused symbol's,
-        while another symbol did not fail, ends with the setting that reads the others
-        (`refusal_raised`).
+        failure, in `order`, that fails the call (`fails_call`), or None: Massive's answer
+        about a symbol (a refusal, or an error its documentation does not show), while
+        another symbol did not fail, ends with the setting that reads the others
+        (`answer_raised`).
     """
     fatal = next(
         (name for name in order if name in failed and fails_call(failed[name], policy)), None
@@ -402,12 +404,12 @@ def split_failures(
     own = {
         name: error
         for name, error in failed.items()
-        if is_symbol_refusal(error) or not fails_call(error, policy)
+        if is_massive_answer(error) or not fails_call(error, policy)
     }
     if fatal is None:
         return own, None
-    if is_symbol_refusal(failed[fatal]) and not all(name in failed for name in order):
-        return own, refusal_raised(failed[fatal], fatal)
+    if is_massive_answer(failed[fatal]) and not all(name in failed for name in order):
+        return own, answer_raised(failed[fatal], fatal)
     return own, failed[fatal]
 
 

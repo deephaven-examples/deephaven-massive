@@ -47,7 +47,7 @@ from deephaven_massive._tables.symbol_spans import SymbolSpans
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
-    from deephaven_massive._enums import OnError
+    from deephaven_massive._error_policy import ResolvedPolicy
     from deephaven_massive._errors import MassiveError
     from deephaven_massive._tables.problem_events import ProblemCause, ProblemSpans
     from deephaven_massive._tables.watchlist import SymbolWatch
@@ -147,7 +147,7 @@ class PollSymbols:
         dataset: str,
         stream_id: int,
         field: str | None,
-        refused_symbols: OnError,
+        policy: ResolvedPolicy,
         limit: float,
         watched: tuple[SymbolWatch, DroppedNames] | None = None,
     ) -> None:
@@ -158,8 +158,8 @@ class PollSymbols:
             stream_id: The table's `StreamId`, which its spans carry.
             field: The column of the value table for a poll of values, which the spans name;
                 None for a poll of symbols.
-            refused_symbols: The table's `refused_symbols` setting, which decides how loudly a
-                refused symbol's span is logged.
+            policy: The table's resolved policy, whose `refused_symbols` and
+                `undocumented_errors` decide how loudly such a symbol's span is logged.
             limit: `MassiveConfig.max_outage`, in seconds.
             watched: For a refreshing table of symbols or values, its started watch and the
                 symbols the watch saw leave, which `due` forgets; `stop_watch` stops the
@@ -181,7 +181,7 @@ class PollSymbols:
             dataset=dataset,
             stream_id=stream_id,
             where=f"{dataset} poll() stream {stream_id}",
-            refused_symbols=refused_symbols,
+            policy=policy,
         )
 
     def take_dropped(self) -> None:

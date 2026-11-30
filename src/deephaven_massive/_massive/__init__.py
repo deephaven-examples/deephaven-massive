@@ -125,6 +125,7 @@ from deephaven_massive._massive.rest.query import request_target
 from deephaven_massive._massive.rest.response import Page
 from deephaven_massive._massive.spec import provenance, source, sources
 from deephaven_massive._massive.spec.types import (
+    ERROR_ROW_VALUES,
     DriftReport,
     DriftSample,
     Feed,
@@ -147,6 +148,7 @@ from deephaven_massive._massive.spec.values import encode_value
 from deephaven_massive._massive.ws import Status, StatusKind, WsClient, WsState
 
 __all__ = [
+    "ERROR_ROW_VALUES",
     "RATE_WINDOW",
     "RETRYABLE_STATUSES",
     "BucketState",

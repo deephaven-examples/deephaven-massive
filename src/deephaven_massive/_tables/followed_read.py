@@ -226,10 +226,11 @@ class FollowPlan:
             Massive answers now for `fetch()` (`RestTransport.fetch_by_symbol`). It raises
             what fails every symbol alike (a rejected key, a refusal of the feed, a closed
             session).
-        policy: The call's resolved `dm.ErrorPolicy`. Its `refused_symbols` decides how loudly a
-            symbol Massive refuses is logged, and a symbol's final failure whose cause it sets
-            to `RAISE` fails the table (`call_failure.fails_call`); any other fails the symbol
-            alone.
+        policy: The call's resolved `dm.ErrorPolicy`. Its `refused_symbols` and
+            `undocumented_errors` decide how loudly a symbol Massive refuses, or answers with
+            an error its documentation does not show, is logged, and a symbol's final failure
+            whose cause it sets to `RAISE` fails the table (`call_failure.fails_call`); any
+            other fails the symbol alone.
         sent_as: The value each symbol is sent to Massive as. Symbols sent alike are siblings,
             always read together (`RestTransport.value_sent_as` for a table of values, where
             `DJT` and `I:DJT` of the options contracts list are siblings); by default each

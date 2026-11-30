@@ -8,12 +8,16 @@ real reads and records how the rows' counts move. It asserts the library's own c
 no answer of Massive changes; what Massive itself counts is recorded by the rate-limit tests of
 `tests/massive/rest/test_client_integration.py`. A second test sends each list endpoint a
 request that names a ticker the key may not be entitled to, through the wire client, and
-records how Massive answers. How to run these tests is in `docs/live-tests.md`.
+records how Massive answers. A third reads the two snapshots whose rows can answer for a
+ticker with an `error`, for tickers chosen to provoke such answers, and fails on an `error`
+value Massive's documentation does not show. How to run these tests is in
+`docs/live-tests.md`.
 """
 
 from __future__ import annotations
 
 import dataclasses
+import re
 from datetime import UTC, datetime
 from enum import Enum
 from typing import TYPE_CHECKING, Any, assert_never
@@ -21,8 +25,9 @@ from typing import TYPE_CHECKING, Any, assert_never
 import pytest
 
 import deephaven_massive as dm
-from deephaven_massive._massive import Transport, WireEntitlementError, source
+from deephaven_massive._massive import ERROR_ROW_VALUES, Transport, WireEntitlementError, source
 from tests._live import option_requests, recorded_requests
+from tests._live.problems import problem_lines
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -292,6 +297,7 @@ def _record_rows(label: str, rows: list[dict[str, Any]], evidence: Evidence) -> 
 
 
 @pytest.mark.settles("150")
+@pytest.mark.verifies("151")
 @pytest.mark.requests(5)
 @pytest.mark.timeout(120)
 @pytest.mark.parametrize("dataset", list(_LIST_ENDPOINTS))
@@ -317,7 +323,10 @@ def test_a_list_request_with_an_unentitled_ticker(
     request with rows of which some carry an `error` (a per-row answer: the other tickers are
     served) or refuses it with an HTTP 403 (every ticker of the request is refused together);
     the evidence shows which, and for a refusal which tickers were served alone. Fails on any
-    other failure, which says nothing of the key's entitlements.
+    other failure, which says nothing of the key's entitlements, and on a row whose `error`
+    is a value Massive's documentation does not show (`ERROR_ROW_VALUES`), quoting the row:
+    the library would report such a ticker as `undocumented_errors`, and the value belongs in
+    the documented set with the cause it is.
     """
     endpoint = _LIST_ENDPOINTS[dataset]
     tickers = _tickers(endpoint, live_rest, front_contract=front_contract, evidence=evidence)
@@ -327,6 +336,7 @@ def test_a_list_request_with_an_unentitled_ticker(
         _record_rows("answer to the whole request", answer.rows, evidence)
         errors = [row for row in answer.rows if row.get("error")]
         evidence(f"rows with an error: {len(errors)} of {len(answer.rows)}")
+        _check_error_values(errors)
         if not errors:
             pytest.skip(f"Massive answered HTTP 200 with {len(answer.rows)} rows and no row error")
         return
@@ -335,5 +345,116 @@ def test_a_list_request_with_an_unentitled_ticker(
         alone = _ask(live_rest, endpoint, [ticker], evidence=evidence)
         if alone.refusal is None:
             _record_rows(f"{ticker} alone: HTTP 200", alone.rows, evidence)
+            _check_error_values([row for row in alone.rows if row.get("error")])
         else:
             evidence(f"{ticker} alone: {alone.refusal}")
+
+
+def _check_error_values(errors: list[dict[str, Any]]) -> None:
+    """Fail on a row whose `error` is a value Massive's documentation does not show."""
+    undocumented = [row for row in errors if row.get("error") not in ERROR_ROW_VALUES]
+    assert not undocumented, (
+        f"Massive answered with an error value its documentation does not show, which the "
+        f"library reports as undocumented_errors: {undocumented}"
+    )
+
+
+_ODD_INDICES = ("I:SPX", "I:VIX", "I:DJI", "I:NDX", "I:ZZZZZZZZ")
+"""Indices the indices snapshot is asked about: common ones, one the key may lack, and a made-up
+one Massive has no data for."""
+
+_MADE_UP_STOCK = "ZZZZZZZZ"
+"""A stock ticker Massive has no data for."""
+
+_PLAIN_STOCK = re.compile(r"[A-Z]{1,8}")
+"""A stock ticker spelled as plain letters, which `m.snapshots` takes as it is."""
+
+
+def _odd_tickers(
+    live_session: dm.MassiveSession, table_rows: TableRows, evidence: Evidence
+) -> list[str]:
+    """Return tickers of every class the unified snapshot takes, chosen to provoke odd answers.
+
+    A common ticker of each class, a made-up stock, the first delisted stock Massive lists,
+    and the first listed and the first expired option contract of AAPL: each a ticker the
+    snapshot may answer with an `error` in place of its data. A lookup that lists nothing adds
+    nothing, and the evidence says so.
+
+    Returns:
+        The tickers, each once.
+    """
+    tickers = ["AAPL", _MADE_UP_STOCK, "I:SPX", "X:BTCUSD", "C:EURUSD"]
+    delisted = table_rows(
+        live_session.reference.tickers(market=dm.Market.STOCKS, active=False, limit=5).fetch(
+            wait=True
+        )
+    )
+    evidence(f"delisted stocks: {[r['Symbol'] for r in delisted]}")
+    plain = [r["Symbol"] for r in delisted if _PLAIN_STOCK.fullmatch(str(r["Symbol"]))]
+    if plain:
+        tickers.append(str(plain[0]))
+    for expired in (False, True):
+        contracts = table_rows(
+            live_session.options.contracts("AAPL", expired=expired, limit=1).fetch(wait=True)
+        )
+        evidence(f"AAPL contracts, expired={expired}: {[r['Symbol'] for r in contracts]}")
+        tickers.extend(str(r["Symbol"]) for r in contracts)
+    return list(dict.fromkeys(tickers))
+
+
+@pytest.mark.verifies("151")
+@pytest.mark.requests(6)
+@pytest.mark.timeout(180)
+@pytest.mark.parametrize("dataset", ["snapshots", "indices.snapshots"])
+def test_every_error_value_a_snapshot_answers_is_documented(
+    live_session: dm.MassiveSession,
+    table_rows: TableRows,
+    *,
+    dataset: str,
+    evidence: Evidence,
+) -> None:
+    """Whether Massive answers any ticker with an `error` its documentation does not show.
+
+    The two datasets whose rows can answer for a ticker with an `error` in place of its data,
+    `m.snapshots` and `m.indices.snapshots`, are each read once through the library for
+    tickers chosen to provoke such answers (`_odd_tickers`, `_ODD_INDICES`): a made-up ticker,
+    a delisted stock, an expired option contract, tickers of every class, and an index the key
+    may lack. Records the rows served and every `unavailable_symbols`, `refused_symbols`, and
+    `undocumented_errors` row of `m.problems()` with Massive's answer. Skips, quoting Massive,
+    when Massive refuses every ticker or the dataset. Passes when every `error` Massive sent
+    is one its documentation shows (`NOT_FOUND`, `NOT_ENTITLED`); fails, quoting each
+    `undocumented_errors` row, on any other value, which then belongs in `ERROR_ROW_VALUES`
+    with the cause it is.
+    """
+    if dataset == "snapshots":
+        tickers = _odd_tickers(live_session, table_rows, evidence)
+        query = live_session.snapshots(tickers)
+    else:
+        tickers = list(_ODD_INDICES)
+        query = live_session.indices.snapshots(tickers)
+    evidence(f"{dataset}: asked for {tickers}")
+    try:
+        rows = table_rows(query.fetch(wait=True))
+    except dm.EntitlementError as error:
+        # Every ticker refused by error rows: the library's refusal carries no status, so the
+        # harness would not skip it.
+        evidence(f"refused: {error}")
+        pytest.skip(f"refused: {error}")
+    evidence(f"{dataset}: served {sorted(str(r['Symbol']) for r in rows)}")
+    answers = [
+        line for line in problem_lines(live_session, table_rows) if line.startswith(_ANSWER_CAUSES)
+    ]
+    for line in answers:
+        evidence(line)
+    undocumented = [line for line in answers if line.startswith("problem undocumented_errors")]
+    assert not undocumented, (
+        "Massive answered with an error value its documentation does not show: "
+        + "; ".join(undocumented)
+    )
+
+
+_ANSWER_CAUSES = tuple(
+    f"problem {cause}"
+    for cause in ("unavailable_symbols", "refused_symbols", "undocumented_errors")
+)
+"""The `m.problems()` lines of Massive's answers for a ticker in place of its data."""

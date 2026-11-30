@@ -550,9 +550,9 @@ class FetchQuery(Query):
         first poll has failed that way before any of them answered, or when Massive refuses the feed
         or the API key. A poll skips a symbol it can't read or that Massive has no data for. Each
         such symbol is listed in `m.problems()`. To fail the table instead, set
-        `noncanonical_symbols`, `unavailable_symbols`, or `refused_symbols` of `dm.ErrorPolicy` to
-        `dm.OnError.RAISE`, through `MassiveConfig(on_error=...)` or the dataset method's
-        `on_error=`.
+        `noncanonical_symbols`, `unavailable_symbols`, `refused_symbols`, or `undocumented_errors`
+        of `dm.ErrorPolicy` to `dm.OnError.RAISE`, through `MassiveConfig(on_error=...)` or the
+        dataset method's `on_error=`.
 
         Args:
             interval: The time between polls, in seconds or as a `timedelta`, at least 1 second. For

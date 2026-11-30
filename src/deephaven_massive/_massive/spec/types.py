@@ -57,6 +57,7 @@ if TYPE_CHECKING:
 
 __all__ = [
     "ENVELOPE_KEYS",
+    "ERROR_ROW_VALUES",
     "NANOS_PER_SECOND",
     "SECONDS_PER_DAY",
     "Conversion",
@@ -93,6 +94,19 @@ A path whose body is a single JSON object that is both the envelope and the one 
 removes them from such a row before it compares the row with the path's fields, and the refresh
 generates no field for them on such a path. A list body is never an envelope: its rows keep
 every key, `status` included (`/v1/marketstatus/upcoming`).
+"""
+
+ERROR_ROW_VALUES: frozenset[str] = frozenset({"NOT_FOUND", "NOT_ENTITLED"})
+"""The values of a snapshot row's `error` that Massive's documentation shows.
+
+The unified snapshot (`/v3/snapshot`) and the indices snapshot (`/v3/snapshot/indices`) answer
+a ticker they cannot serve with a row of only `ticker`, `error`, and `message`
+(`refresh/exclusions.py`, `ANSWER_FIELDS`). Massive documents `error` as a free string and
+shows its values only in its response examples: `NOT_FOUND` ("Ticker not found.") and
+`NOT_ENTITLED` ("Not entitled to this ticker."). The REST row reader
+(`_ingest/rest_rows.py`) gives each of these its problem cause by name and any other value
+its own cause, and the refresh's `answer-value` gate stops when an example shows a value this
+set lacks, or when no example shows one it has.
 """
 
 

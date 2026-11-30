@@ -343,7 +343,9 @@ class IndicesNamespace(Namespace):
         Each row holds one index's level and its session's open, high, low, close, and change. It
         also holds the market status and the index's name. An index Massive doesn't know gets no
         row, and `m.problems()` lists it as `unavailable_symbols`. One your plan lacks gets no
-        row either, and `m.problems()` lists it as `refused_symbols` with Massive's answer.
+        row either, and `m.problems()` lists it as `refused_symbols` with Massive's answer. One
+        Massive answers with an error its documentation doesn't list gets no row either, listed
+        as `undocumented_errors` with Massive's answer.
 
         Args:
             symbols: Indices with the `I:` prefix, or `dm.ALL` for every index.

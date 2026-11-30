@@ -100,6 +100,7 @@ __all__ = [
     "SessionClosedError",
     "SymbolRefusalError",
     "UnavailableSymbolError",
+    "UndocumentedAnswerError",
     "WithheldSymbolError",
     "copy_error",
     "every_symbol_failed",
@@ -466,15 +467,18 @@ class PermanentError(MassiveError):
     errors whose cause is settled for the session or the request: a row that breaks its
     dataset's schema (`RowDataError`), a symbol table's row that is not Massive's ticker
     (`SymbolRowError`), a symbol Massive has no data for under
-    `unavailable_symbols=OnError.RAISE` (`UnavailableSymbolError`), and, in a `history()` or
-    value-table read by symbol, a parameter a symbol's path does not take
-    (`UnsupportedParameterError`, `_ingest/symbol_reads.py`).
+    `unavailable_symbols=OnError.RAISE` (`UnavailableSymbolError`), a symbol Massive answered
+    with an error its documentation does not list, under `undocumented_errors=OnError.RAISE`
+    (`UndocumentedAnswerError`), and, in a `history()` or value-table read by symbol, a
+    parameter a symbol's path does not take (`UnsupportedParameterError`,
+    `_ingest/symbol_reads.py`).
 
     A `poll()` table fails with any of them except `UnsupportedParameterError` rather than
     retrying it every cycle. `UnsupportedParameterError` never reaches a `poll()` cycle: the
     read by symbol records it as that symbol's failure, so it fails only its own symbol and the
-    read goes on with the others. `RowDataError` and `UnavailableSymbolError` are defined here,
-    since both transports raise them; `SymbolRowError` is the poll module's
+    read goes on with the others. `RowDataError`, `UnavailableSymbolError`, and
+    `UndocumentedAnswerError` are defined here, since the transports raise them and the
+    tables layer names them; `SymbolRowError` is the poll module's
     (`_tables/poll.py`). The fatal set of `poll()` names only this base, so every subclass
     fails the table.
 
@@ -889,6 +893,23 @@ class UnavailableSymbolError(PermanentError):
     (`ErrorSource.MASSIVE`). Under `LOG` and `IGNORE` the symbol gets no rows instead. Under
     `RAISE` it fails whatever met it: a `fetch()` or `history()` table, which `wait=True`
     raises; one symbol of a followed read, marked `FAILED`; a `poll()` table; or a stream.
+    """
+
+
+class UndocumentedAnswerError(PermanentError):
+    """Massive's answer for a symbol is an `error` its documentation does not list.
+
+    Internal: not exported from `dm`; raised as the `MassiveError` it is. A snapshot answers a
+    ticker it cannot serve with a row of `error` and `message` in place of its data. Massive
+    documents `NOT_FOUND` (`unavailable_symbols`) and `NOT_ENTITLED` (`refused_symbols`); a
+    row with any other value is this error, so the library never reads an answer it cannot
+    explain as a refusal. The REST transport builds it (`_ingest/rest.py`), with Massive's
+    code and message quoted, `status` None (the row came in an HTTP 200), and
+    `ErrorSource.MASSIVE`. The tables layer names it to give the symbol its
+    `undocumented_errors` cause (`_tables/symbol_retry.py`), and its setting decides whether
+    the symbol fails alone or the whole call or table does (`_tables/call_failure.py`). The
+    same request would get the same answer, so the symbol is not asked again until it is
+    removed and added back, or the call is made again.
     """
 
 

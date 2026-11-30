@@ -326,7 +326,8 @@ _TICKER_ERROR = (
     "row that holds only the ticker, an `error` (`NOT_FOUND` or `NOT_ENTITLED`), and a "
     "`message` (`Ticker not found.`, `Not entitled to this ticker.`), as the response sample of "
     "{page} shows. That answer is a problem of the ticker, reported in m.problems() as "
-    "unavailable_symbols or refused_symbols, not data."
+    "unavailable_symbols, refused_symbols, or, for an `error` the samples do not show, "
+    "undocumented_errors, not data."
 )
 
 ANSWER_FIELDS: tuple[AnswerField, ...] = tuple(

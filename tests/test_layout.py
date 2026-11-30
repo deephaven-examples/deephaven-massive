@@ -1537,6 +1537,7 @@ _THREAD_CLASSES = frozenset({"Thread", "Timer"})
 # `_massive.__all__`, split: the names every layer may use, and the clients only ingest uses.
 _WIRE_VOCABULARY = frozenset(
     {
+        "ERROR_ROW_VALUES",
         "WireError",
         "WireAuthError",
         "WireEntitlementError",

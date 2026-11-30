@@ -190,6 +190,43 @@ def test_forget_clears_the_globals_of_the_scripts_functions(tmp_path: Path) -> N
     assert function.__globals__ == {}
 
 
+_SESSION_PAGE = """\
+```python session
+seen = m
+```
+
+```python continues
+again = m
+```
+"""
+
+
+def test_a_session_block_starts_from_the_consoles_session_and_its_next_step_keeps_it(
+    fake_rest: FakeRestServer, tmp_path: Path
+) -> None:
+    first, second = doc_examples.blocks(_SESSION_PAGE)
+    assert first == doc_examples.Block("seen = m\n", continues=False, session=True)
+    assert second == doc_examples.Block("again = m\n", continues=True, session=False)
+    session = dm.MassiveSession(dm.MassiveConfig(api_key="test-key", rest_base_url=fake_rest.url))
+    try:
+        ran = doc_examples.run_blocks(
+            [first, second], tmp_path, "console", console_command=_direct, session=session
+        )
+    finally:
+        session.close()
+    assert ran[0]["seen"] is session
+    assert ran[1]["again"] is session
+
+
+def test_a_session_block_without_a_session_fails_loudly(tmp_path: Path) -> None:
+    blocks = doc_examples.blocks(_SESSION_PAGE)
+    with pytest.raises(
+        AssertionError,
+        match=r"^block 0 of alone uses the console's session `m`, and none was given$",
+    ):
+        doc_examples.run_blocks(blocks, tmp_path, "alone", console_command=_direct)
+
+
 def test_recorded_sessions_close_every_session_the_examples_open(
     fake_rest: FakeRestServer,
 ) -> None:

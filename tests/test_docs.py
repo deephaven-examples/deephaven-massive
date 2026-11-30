@@ -8,7 +8,10 @@ fake REST and WebSocket servers, so nothing reaches Massive. Every block therefo
 own imports and session. `dm.MassiveSession()` builds a new session whose REST client talks to
 the fake REST server and whose streams connect to the fake WebSocket server.
 A block fenced as `python continues` is the second step of an example, which the reader runs
-in the same console after the block before it, so it runs in that block's namespace. Each
+in the same console after the block before it, so it runs in that block's namespace. A block
+fenced as `python session` is run by a reader in the console that holds the session whose
+tables they're checking, so it runs with `m` bound to a session on the fake servers, and fails
+without one. Each
 example, a block with the blocks that continue it, is a test case of its own, and the
 examples' tables are checked where each example makes them. A block
 fenced as `python skip-test` does not run; only the blocks `SKIPPED_BLOCKS` names may be. The
@@ -93,7 +96,7 @@ own Deephaven server, or one that reads flat files, which needs S3 keys the fake
 """
 
 _YAML = re.compile(r"^```yaml\n(.*?)^```", re.DOTALL | re.MULTILINE)
-_ANCHOR = re.compile(r'<a id="([a-z0-9-]+)"></a>')
+_ANCHOR = re.compile(r'<a id="([a-z0-9_.-]+)"></a>')
 DOCS_URL = "https://github.com/deephaven-examples/deephaven-massive/blob/main/"
 """The prefix of every section citation in a docstring: the user pages on GitHub's main branch."""
 
@@ -337,8 +340,14 @@ def test_every_user_page_example_runs_alone(
     write_settings_file(README, tmp_path, delayed=True)
     # Every path the examples read answers an empty page.
     readme_server.reply_default(Reply(envelope([])))
-    namespaces = run_blocks(example.blocks, tmp_path, page.stem, console_command=console_command)
+    # A `python session` block runs in a console that already holds a session, `m`.
+    session = dm.MassiveSession() if any(block.session for block in example.blocks) else None
+    namespaces = run_blocks(
+        example.blocks, tmp_path, page.stem, console_command=console_command, session=session
+    )
     names = merged(namespaces)
+    if session is not None:
+        assert names["m"] is session
     for name in makes:
         assert isinstance(names[name], Table), name
     if any("input_table(" in block.code for block in example.blocks):
@@ -371,7 +380,8 @@ def test_only_allowed_blocks_skip_the_test() -> None:
     skipped = set()
     for page in USER_PAGES:
         for info, code in fences(page.read_text(encoding="utf-8")):
-            assert info in {"", "continues", "skip-test"}, f"{_name(page)}: python {info}"
+            allowed = {"", "continues", "session", "skip-test"}
+            assert info in allowed, f"{_name(page)}: python {info}"
             if info == "skip-test":
                 skipped.add((_name(page), code.split("\n", 1)[0]))
     assert skipped <= SKIPPED_BLOCKS

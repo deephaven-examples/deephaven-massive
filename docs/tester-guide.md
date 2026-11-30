@@ -459,7 +459,7 @@ diagnostics tables:
 
 Poll six stocks every 30 seconds, and watch the session learn your Stocks request limit from
 Massive's first rate-limit error. A session learns it this way when
-[`rest_requests_per_minute`](configuration.md#setting-details) doesn't give it:
+[`rest_requests_per_minute`](configuration.md#setting-rest_requests_per_minute) doesn't give it:
 
 ```python
 import deephaven_massive as dm

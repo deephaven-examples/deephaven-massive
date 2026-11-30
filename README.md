@@ -642,7 +642,7 @@ so `problems` gets a row whose `Cause` is `unavailable_symbols` and `Symbol` is 
 unlisted ticker with no rows and no error, so `problems` gets no row for it.
 
 Other problems, such as rows the library left out or a connection outage, add rows the same way.
-Troubleshooting's [problems section](https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/troubleshooting.md#problems) says what each one means
+Troubleshooting's [problems section](https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/troubleshooting.md#problem-causes) says what each one means
 and what to do about it.
 
 Four more live tables show what the session is doing:

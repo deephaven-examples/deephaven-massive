@@ -1621,6 +1621,9 @@ def test_each_setting_has_its_detail_in_a_settings_files_spelling() -> None:
     for name in _config._EXAMPLE:
         expected += [name, *CAUSE_PATHS] if name == "on_error" else [name]
     assert headings == expected
+    # Each detail opens with an anchor of its own, so a page can link one setting.
+    anchored = re.findall(r'^<a id="setting-(\S+)"></a>\n\n#### (\S+)$', details, re.MULTILINE)
+    assert anchored == [(name, name) for name in expected]
     # A list in the docstring stays a list, its members spelled as a file writes them.
     assert "\n- `log` skips the line, keeps the file's other rows, and logs one\n" in details
     assert "Never list\n`currencies`, the one subscription for forex and crypto" in details

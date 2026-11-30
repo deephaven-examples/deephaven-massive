@@ -7,7 +7,8 @@ could drift from what a reader pastes:
 
 - `blocks`, `section_blocks`, and `intro_blocks` read a page's Python blocks, each a `Block`; a
   block fenced as `python continues` is the second step of an example, run in the namespace of
-  the block before it, and one fenced as `python skip-test` never runs. `examples` groups a
+  the block before it, one fenced as `python session` runs in a console that already holds a
+  session `m`, and one fenced as `python skip-test` never runs. `examples` groups a
   page's blocks into its examples, each a block with the blocks that continue it.
 - `settings_commands` reads the README's shell commands that save the settings file, one block
   for the delayed plans and one for the real-time plans, and `write_settings_file` runs them.
@@ -49,7 +50,7 @@ if TYPE_CHECKING:
 
 _FENCE: Final = re.compile(r"^```python([^\n]*)\n(.*?)^```", re.DOTALL | re.MULTILINE)
 _BASH: Final = re.compile(r"^```bash\n(.*?)^```", re.DOTALL | re.MULTILINE)
-_ANCHOR: Final = re.compile(r'<a id="([a-z0-9-]+)"></a>')
+_ANCHOR: Final = re.compile(r'<a id="([a-z0-9_.-]+)"></a>')
 
 SETTINGS_ANCHOR: Final = "what-your-plan-allows"
 """The README section whose shell commands save the settings file the live examples load."""
@@ -98,6 +99,9 @@ class Block(NamedTuple):
     """The block's code."""
     continues: bool
     """Whether it runs in the namespace of the block before it (a `python continues` fence)."""
+    session: bool = False
+    """Whether it runs in a console that already holds a session `m` (a `python session`
+    fence), as a reader runs it against the session whose tables they're checking."""
 
 
 def fences(text: str) -> list[tuple[str, str]]:
@@ -107,7 +111,8 @@ def fences(text: str) -> list[tuple[str, str]]:
         text: A Markdown page.
 
     Returns:
-        One `(info, code)` pair per block; `info` is `"continues"` for an example's second step.
+        One `(info, code)` pair per block; `info` is `"continues"` for an example's second step,
+        and `"session"` for a block that uses the console's session `m`.
     """
     return [(info.strip(), code) for info, code in _FENCE.findall(text)]
 
@@ -121,7 +126,11 @@ def blocks(text: str) -> list[Block]:
     Returns:
         The blocks, leaving out those fenced as `python skip-test`.
     """
-    return [Block(code, info == "continues") for info, code in fences(text) if info != "skip-test"]
+    return [
+        Block(code, continues=info == "continues", session=info == "session")
+        for info, code in fences(text)
+        if info != "skip-test"
+    ]
 
 
 def section(page: Path, anchor: str) -> str:
@@ -243,11 +252,13 @@ def run_blocks(
     name: str,
     *,
     console_command: Callable[[Callable[[], None]], None],
+    session: dm.MassiveSession | None = None,
 ) -> list[dict[str, Any]]:
     """Run code blocks as scripts, in order, as a reader pastes them into the console.
 
     A block runs on its own, as in a fresh console, unless it continues the block before it:
-    then it starts from that block's names, as in the same console. Each block runs as one
+    then it starts from that block's names, as in the same console. A `session` block starts
+    from one name, `m`, bound to `session`. Each block runs as one
     console command (the `console_command` fixture): under the update graph's exclusive lock,
     as a reader pasting it into the Deephaven console runs it. A block that creates an input
     table and adds a row at once, as the watchlist examples do, is then never interrupted by an
@@ -259,16 +270,26 @@ def run_blocks(
         tmp_path: Where to write the scripts.
         name: The scripts' file name prefix.
         console_command: Runs one block the way the console runs a command.
+        session: The session a `session` block finds as `m`; None when no block needs one.
 
     Returns:
         The names each block defined, one namespace per block, in order; a continuing block's
         namespace holds the names it started from too.
+
+    Raises:
+        AssertionError: If a `session` block runs without a session.
     """
     namespaces: list[dict[str, Any]] = []
     for number, block in enumerate(code_blocks):
         script = tmp_path / f"{name}_{number}.py"
         script.write_text(block.code, encoding="utf-8")
         before = namespaces[-1] if block.continues and namespaces else None
+        if block.session:
+            if session is None:
+                raise AssertionError(
+                    f"block {number} of {name} uses the console's session `m`, and none was given"
+                )
+            before = {"m": session}
 
         def run(script: Path = script, before: dict[str, Any] | None = before) -> None:
             namespaces.append(runpy.run_path(str(script), init_globals=before))

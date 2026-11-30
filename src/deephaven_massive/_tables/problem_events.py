@@ -158,9 +158,8 @@ CAUSES: Final[Mapping[ProblemCause, CauseTraits]] = MappingProxyType(
             source=_USER,
             action=ProblemAction.SKIPPED,
             span=True,
-            summary="A value of a watchlist or other table you pass isn't Massive's exact ticker, "
-            "so its row is skipped. A value `dm.canonicalize_symbols` couldn't convert is one "
-            "of these.",
+            summary="A value in a table you pass isn't Massive's exact ticker, so its row is "
+            "skipped. A value `dm.canonicalize_symbols` couldn't convert is skipped too.",
             fix="Fix or delete the row. Massive's lists, such as `m.reference.tickers()`, show "
             "its spelling.",
         ),
@@ -180,9 +179,7 @@ CAUSES: Final[Mapping[ProblemCause, CauseTraits]] = MappingProxyType(
             source=_MASSIVE,
             action=ProblemAction.SKIPPED,
             span=False,
-            summary="Massive has no data for the symbol. It answered HTTP 404, or a snapshot "
-            "row's `error` was `NOT_FOUND`. "
-            "For a crypto pair, the pair isn't on Massive's crypto ticker list.",
+            summary="Massive has no data for the symbol. `Detail` gives its answer.",
             fix="Look the symbol up in Massive's lists, such as `m.reference.tickers()`.",
         ),
         _C.REFUSED_SYMBOLS: CauseTraits(
@@ -275,7 +272,7 @@ CAUSES: Final[Mapping[ProblemCause, CauseTraits]] = MappingProxyType(
             summary="A futures contract's rows have waited over 15 seconds for its trading "
             "session from Massive's schedules. They publish, dated, once it loads.",
             fix="Nothing, unless it lasts. The table fails once the wait passes "
-            "[`max_outage`](configuration.md#settings-reference).",
+            "[`max_outage`](configuration.md#setting-max_outage).",
         ),
         _C.STALE_SYMBOL_DATA: CauseTraits(
             policy=None,
@@ -304,7 +301,7 @@ CAUSES: Final[Mapping[ProblemCause, CauseTraits]] = MappingProxyType(
             span=True,
             summary="The connection was down, so rows may be missing.",
             fix="Nothing. The library reconnects, and the table fails only after "
-            "[`max_outage`](configuration.md#settings-reference). "
+            "[`max_outage`](configuration.md#setting-max_outage). "
             "If `Detail` says another program took the connection, see "
             "[Live tables](#live-table-messages).",
         ),
@@ -353,7 +350,7 @@ CAUSES: Final[Mapping[ProblemCause, CauseTraits]] = MappingProxyType(
             summary="`poll()` cycles failed, so rows may be missing. It ends with the next good "
             "cycle.",
             fix="Fix what `Detail` names. The poll keeps trying, and the table fails once its "
-            "cycles have failed for [`max_outage`](configuration.md#settings-reference).",
+            "cycles have failed for [`max_outage`](configuration.md#setting-max_outage).",
         ),
         _C.POLL_CYCLE_LATE: CauseTraits(
             policy=None,

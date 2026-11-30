@@ -243,7 +243,7 @@ CAUSES: Final[Mapping[ProblemCause, CauseTraits]] = MappingProxyType(
             source=_MASSIVE,
             action=ProblemAction.SKIPPED,
             span=False,
-            summary="Massive refused the flat files of a futures exchange the call named "
+            summary="Massive refused the flat files of a futures exchange the call read "
             "(HTTP 403).",
             fix="Name in `venues` only the exchanges your plan includes.",
         ),

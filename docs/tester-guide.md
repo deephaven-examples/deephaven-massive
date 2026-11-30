@@ -1155,7 +1155,7 @@ its status, and a table of counts per group. Most statuses need nothing from you
 | Status | What you do |
 |---|---|
 | `passed` or `not run` | Nothing |
-| `skipped:` and a reason | Nothing. Its market was closed, or another condition of the moment stopped it, and it runs again. |
+| `skipped:` and a reason | Nothing. Its market was closed, or another condition of the moment stopped it. It runs again on a later day, up to three tries. |
 | `not started (optional)` | Nothing. It's the [upgrade check](#upgrade-check), which you run only when your issue asks. |
 | `problem present` or `problem fixed` | Nothing. The check tracks a known problem of Massive's, and the maintainer reads whether it's still there. |
 | `skipped: not listed as delayed:` | List the subscription it names in `delayed_subscriptions` of your settings file, then stop and resume the run. |

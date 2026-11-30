@@ -5470,6 +5470,61 @@ def test_a_delayed_envelope_on_a_mixed_page_is_the_feed_s_only_when_no_class_is_
     assert [(cause, name) for cause, name, _ in spans] == [(ProblemCause.REFUSED_SYMBOLS, "AAPL")]
 
 
+def _unified_target(*tickers: str) -> str:
+    """Return the unified snapshot request that names `tickers`, as the client sends it."""
+    listed = "%2C".join(t.replace(":", "%3A") for t in sorted(tickers))
+    return f"{UNIFIED_PATH}?limit=250&ticker.any_of={listed}"
+
+
+def test_a_delayed_envelope_on_a_part_of_a_searched_request_refuses_only_that_part(
+    *, fake_rest: FakeRestServer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Massive refuses the index without naming it, so the request is sent again by class.
+    # The stock's part is labelled delayed, and stocks are unlisted: the label is judged by
+    # the classes of the whole request, so it refuses the stock, not the feed, and the
+    # option, whose class is listed, keeps its rows.
+    monkeypatch.setattr(_session, "CATALOG", Catalog(SPECS))
+    m = _delayed_session(fake_rest, Subscription.OPTIONS)
+    contract = "O:SPY251219C00600000"
+    try:
+        fake_rest.reply(_unified_target("AAPL", contract, "I:SPX"), _REFUSED)
+        fake_rest.reply(_unified_target("I:SPX"), _REFUSED)
+        fake_rest.reply(
+            _unified_target("AAPL"), Reply(envelope([{"ticker": "AAPL"}], status="DELAYED"))
+        )
+        fake_rest.reply(
+            _unified_target(contract), Reply(envelope([{"ticker": contract}], status="DELAYED"))
+        )
+        spans = record_spans(m, monkeypatch)
+        assert [r["Symbol"] for r in _unified(m, "AAPL", contract, "I:SPX")] == [contract]
+        refused = {name: detail for cause, name, detail in spans}
+        assert {cause for cause, _, _ in spans} == {ProblemCause.REFUSED_SYMBOLS}
+        assert sorted(refused) == ["AAPL", "I:SPX"]
+        assert "dm.Subscription.STOCKS is not in delayed_subscriptions" in refused["AAPL"]
+    finally:
+        m.close()
+
+
+def test_a_searched_request_whose_every_part_is_refused_still_fails_the_read(
+    *, session: dm.MassiveSession, fake_rest: FakeRestServer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Nothing is listed: each part's label refuses only its own symbols, and with the index
+    # refused too, every symbol the call named is refused, which fails the read as ever.
+    contract = "O:SPY251219C00600000"
+    fake_rest.reply(_unified_target("AAPL", contract, "I:SPX"), _REFUSED)
+    fake_rest.reply(_unified_target("I:SPX"), _REFUSED)
+    for ticker in ("AAPL", contract):
+        fake_rest.reply(
+            _unified_target(ticker), Reply(envelope([{"ticker": ticker}], status="DELAYED"))
+        )
+    spans = record_spans(session, monkeypatch)
+    with pytest.raises(dm.EntitlementError):
+        _unified(session, "AAPL", contract, "I:SPX")
+    assert sorted((cause, name) for cause, name, _ in spans) == [
+        (ProblemCause.REFUSED_SYMBOLS, name) for name in ("AAPL", "I:SPX", contract)
+    ]
+
+
 def test_a_delay_label_is_never_held_against_currencies(
     *, fake_rest: FakeRestServer, monkeypatch: pytest.MonkeyPatch
 ) -> None:

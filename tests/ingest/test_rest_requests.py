@@ -297,6 +297,17 @@ def test_any_other_list_parameter_is_sent_as_planned() -> None:
     assert rest_requests.wire_query({"limit": 5}) == {"limit": 5}
 
 
+def test_a_part_of_a_part_keeps_the_symbols_of_the_planned_request() -> None:
+    planned = rest_requests.Call(
+        {}, {"ticker.any_of": ("I:SPX", "I:NDX", "I:DJI")}, symbols=("I:SPX", "I:NDX", "I:DJI")
+    )
+    half = rest_requests.listed_part(INDEX_SNAPSHOTS, planned, ("I:SPX", "I:NDX"))
+    quarter = rest_requests.listed_part(INDEX_SNAPSHOTS, half, ("I:NDX",))
+    assert planned.split_from is None
+    assert (quarter.symbols, quarter.query["ticker.any_of"]) == (("I:NDX",), ("I:NDX",))
+    assert half.split_from == quarter.split_from == ("I:SPX", "I:NDX", "I:DJI")
+
+
 def test_a_symbol_filled_into_a_query_parameter() -> None:
     spec = DatasetSpec(
         summary="A dataset for the tests.",

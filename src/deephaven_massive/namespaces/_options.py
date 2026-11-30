@@ -675,7 +675,7 @@ class OptionsNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/options.trades.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/options.trades.md.
 
         Raises:
             TypeError: If `symbols` is of another type, or `on_error` isn't a `dm.ErrorPolicy`.
@@ -715,7 +715,7 @@ class OptionsNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/options.last_trade.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/options.last_trade.md.
 
         Raises:
             TypeError: If `symbols` is of another type, or `on_error` isn't a `dm.ErrorPolicy`.
@@ -757,7 +757,7 @@ class OptionsNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/options.quotes.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/options.quotes.md.
 
         Raises:
             TypeError: If `symbols` is of another type, or `on_error` isn't a `dm.ErrorPolicy`.
@@ -809,7 +809,7 @@ class OptionsNamespace(Namespace):
             `history()` only, for any other bars. A type checker allows a stream method on the
             result only after `isinstance(q, StreamHistoryQuery)`. Its columns, plans, and
             methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/options.bars.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/options.bars.md.
 
         Raises:
             TypeError: If an argument has the wrong type.
@@ -858,7 +858,7 @@ class OptionsNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/options.previous_day_bar.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/options.previous_day_bar.md.
 
         Raises:
             TypeError: If `adjusted` isn't a `bool`, or `symbols` is of another type, or `on_error`
@@ -902,7 +902,7 @@ class OptionsNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/options.fmv.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/options.fmv.md.
 
         Raises:
             TypeError: If `symbols` is of another type, or `on_error` isn't a `dm.ErrorPolicy`.
@@ -941,7 +941,7 @@ class OptionsNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/options.admin_messages.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/options.admin_messages.md.
 
         Raises:
             TypeError: If `on_error` isn't a `dm.ErrorPolicy`.
@@ -1000,7 +1000,7 @@ class OptionsNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/options.chain.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/options.chain.md.
 
         Raises:
             TypeError: If an argument has the wrong type.
@@ -1074,7 +1074,7 @@ class OptionsNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/options.snapshots.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/options.snapshots.md.
 
         Raises:
             TypeError: If an argument has the wrong type.
@@ -1155,7 +1155,7 @@ class OptionsNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/options.contracts.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/options.contracts.md.
 
         Raises:
             TypeError: If an argument has the wrong type.
@@ -1223,7 +1223,7 @@ class OptionsNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/options.contract_details.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/options.contract_details.md.
 
         Raises:
             TypeError: If an argument has the wrong type.
@@ -1289,7 +1289,7 @@ class OptionsNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/options.daily_open_close.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/options.daily_open_close.md.
 
         Raises:
             TypeError: If `symbols` or `date` is of another type, or `adjusted` isn't a `bool`, or
@@ -1365,7 +1365,7 @@ class OptionsNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/options.open_interest.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/options.open_interest.md.
 
         Raises:
             TypeError: If an argument has the wrong type.
@@ -1441,7 +1441,7 @@ class OptionsNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/options.open_interest_by_underlying.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/options.open_interest_by_underlying.md.
 
         Raises:
             TypeError: If an argument has the wrong type.
@@ -1531,7 +1531,7 @@ class OptionsNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/options.greeks.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/options.greeks.md.
 
         Raises:
             TypeError: If an argument has the wrong type.
@@ -1621,7 +1621,7 @@ class OptionsNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/options.unusual_trades.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/options.unusual_trades.md.
 
         Raises:
             TypeError: If an argument has the wrong type.

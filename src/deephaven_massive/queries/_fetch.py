@@ -532,7 +532,7 @@ class FetchQuery(Query):
 
         Each poll reads the whole query again, so the table follows a watchlist. The table keeps
         polling while anything uses it
-        (https://github.com/chipkent/deephaven-massive/blob/main/README.md#stop-live-tables).
+        (https://github.com/deephaven-examples/deephaven-massive/blob/main/README.md#stop-live-tables).
 
         A feed, a dataset whose `poll()` appends new rows (news, filings, unusual trades), needs
         a `start` or a `limit`. Without either, each poll would read Massive's whole archive.

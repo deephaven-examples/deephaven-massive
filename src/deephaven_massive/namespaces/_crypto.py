@@ -285,7 +285,7 @@ class CryptoNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/crypto.trades.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/crypto.trades.md.
 
         Raises:
             TypeError: If `symbols` isn't a `str`, a sequence of `str`, a table, or `dm.ALL`, or
@@ -322,7 +322,7 @@ class CryptoNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/crypto.last_trade.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/crypto.last_trade.md.
 
         Raises:
             TypeError: If `symbols` isn't a `str`, a sequence of `str`, or a table, or `on_error`
@@ -360,7 +360,7 @@ class CryptoNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/crypto.quotes.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/crypto.quotes.md.
 
         Raises:
             TypeError: If `symbols` isn't a `str`, a sequence of `str`, a table, or `dm.ALL`, or
@@ -407,7 +407,7 @@ class CryptoNamespace(Namespace):
             `history()` only, for any other bars. A type checker allows a stream method on the
             result only after `isinstance(q, StreamHistoryQuery)`. Its columns, plans, and
             methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/crypto.bars.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/crypto.bars.md.
 
         Raises:
             TypeError: If an argument has the wrong type.
@@ -449,7 +449,7 @@ class CryptoNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/crypto.previous_day_bar.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/crypto.previous_day_bar.md.
 
         Raises:
             TypeError: If `symbols` isn't a `str`, a sequence of `str`, or a table, or `on_error`
@@ -491,7 +491,7 @@ class CryptoNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/crypto.fmv.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/crypto.fmv.md.
 
         Raises:
             TypeError: If `symbols` isn't a `str`, a sequence of `str`, a table, or `dm.ALL`, or
@@ -526,7 +526,7 @@ class CryptoNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/crypto.snapshots.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/crypto.snapshots.md.
 
         Raises:
             TypeError: If `symbols` isn't a `str`, a sequence of `str`, a table, or `dm.ALL`, or
@@ -561,7 +561,7 @@ class CryptoNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/crypto.movers.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/crypto.movers.md.
 
         Raises:
             TypeError: If `direction` isn't a `dm.Direction`, such as the plain string `"gainers"`,
@@ -597,7 +597,7 @@ class CryptoNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/crypto.daily_open_close.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/crypto.daily_open_close.md.
 
         Raises:
             TypeError: If `date` isn't a date or a time, or `symbols` has another type, or

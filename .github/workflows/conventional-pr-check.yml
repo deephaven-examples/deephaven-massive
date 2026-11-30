@@ -58,7 +58,7 @@ jobs:
         with:
           header: pr-title-lint-error
           message: |
-            The pull request title breaks the project's [title standard](https://github.com/chipkent/deephaven-massive/blob/main/docs/dev/pull-requests.md#title). Retitle the pull request with `gh pr edit <number> --title "<new title>"`, and the check runs again.
+            The pull request title breaks the project's [title standard](https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/dev/pull-requests.md#title). Retitle the pull request with `gh pr edit <number> --title "<new title>"`, and the check runs again.
 
             ${{ steps.lint_pr_title.outputs.error_message }}
 

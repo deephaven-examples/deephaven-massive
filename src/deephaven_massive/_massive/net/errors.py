@@ -59,7 +59,7 @@ __all__ = [
 LIBRARY_BUG_REPORT: Final = (
     "This is a bug in deephaven-massive. Turn on dm.enable_debug_logging(), reproduce it, and "
     "report it with the log and m.streams() at "
-    "https://github.com/chipkent/deephaven-massive/issues."
+    "https://github.com/deephaven-examples/deephaven-massive/issues."
 )
 """What ends each of the wire clients' ERROR records about a defect of the library.
 

@@ -210,7 +210,7 @@ class IndicesNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/indices.values.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/indices.values.md.
 
         Raises:
             TypeError: If `symbols` has another type, or `on_error` isn't a `dm.ErrorPolicy`.
@@ -259,7 +259,7 @@ class IndicesNamespace(Namespace):
             `history()` only, for any other bars. A type checker allows a stream method on the
             result only after `isinstance(q, StreamHistoryQuery)`. Its columns, plans, and
             methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/indices.bars.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/indices.bars.md.
 
         Raises:
             TypeError: If an argument has the wrong type.
@@ -300,7 +300,7 @@ class IndicesNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/indices.previous_day_bar.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/indices.previous_day_bar.md.
 
         Raises:
             TypeError: If `symbols` has another type, or `on_error` isn't a `dm.ErrorPolicy`.
@@ -357,7 +357,7 @@ class IndicesNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/indices.snapshots.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/indices.snapshots.md.
 
         Raises:
             TypeError: If `symbols` has another type, `sort` isn't a `str`, `order` isn't a
@@ -404,7 +404,7 @@ class IndicesNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/indices.daily_open_close.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/indices.daily_open_close.md.
 
         Raises:
             TypeError: If `date` isn't a date type, or `symbols` has another type, or `on_error`

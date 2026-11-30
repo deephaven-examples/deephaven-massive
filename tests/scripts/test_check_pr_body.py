@@ -119,7 +119,7 @@ def test_a_question_mark_in_a_quote_code_span_or_link_asks_nothing(check: Module
         '- The owner, 2026-11-14: "Shouldn\'t it accept validly specified symbols?" Yes.\n'
         "  > Q: Should the converters raise by default? A: yes, as the rest of the API does.\n"
         "- The call `m.stocks.trades(symbols=?)` is refused.\n"
-        "- See https://github.com/chipkent/deephaven-massive/pull/613?diff=split.\n"
+        "- See https://github.com/deephaven-examples/deephaven-massive/pull/613?diff=split.\n"
     )
     assert check.find_problems(body, [], "") == []
 

@@ -3127,7 +3127,7 @@ def test_a_refused_admin_subscription_fails_its_table_and_links_its_page(
         "options.admin_messages: Massive answered the subscription to AD.* on "
         'wss://socket.test/options: "not authorized '
         'to access AD.*". options.admin_messages streams only in real time. Its plans are listed '
-        "at https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/"
+        "at https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/"
         "options.admin_messages.md. Massive documents the options AD channel only on "
         "socket.massive.com. To stream from another host, pass "
         'websocket_hosts={dm.AssetClass.OPTIONS: "<host>"} to dm.MassiveConfig.'
@@ -3166,7 +3166,7 @@ def test_admin_messages_on_the_delayed_feed_fail_on_massives_refusal(
         "options.admin_messages: Massive answered the subscription to AD.* on "
         'wss://delayed.test/options: "not '
         'authorized to access AD.*". options.admin_messages streams only in real time. Its '
-        "plans are listed at https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/"
+        "plans are listed at https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/"
         "options.admin_messages.md. Massive documents the options AD channel only on "
         "socket.massive.com. delayed_subscriptions lists dm.Subscription.OPTIONS, so this table "
         "streams from Massive's delayed feed. To stream from the real-time feed, remove "

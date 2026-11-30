@@ -43,7 +43,7 @@ TICK, FMV = ChannelFamily.TICK, ChannelFamily.FMV
 INDICES = AssetClass.INDICES
 # The host the stocks FMV page documents, as the generated channel carries it.
 FMV_HOST = fmv_host(AssetClass.STOCKS)
-PAGES = "https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/"
+PAGES = "https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/"
 LOGGER = "deephaven_massive._ingest.host_decision"
 
 Load = Callable[[str, str], bytes]

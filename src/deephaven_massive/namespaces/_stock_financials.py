@@ -234,7 +234,7 @@ class StocksFinancialsNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/stocks.financials.balance_sheets.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/stocks.financials.balance_sheets.md.
 
         Raises:
             TypeError: If an argument has the wrong type, such as a `str` timeframe.
@@ -310,7 +310,7 @@ class StocksFinancialsNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/stocks.financials.income_statements.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/stocks.financials.income_statements.md.
 
         Raises:
             TypeError: If an argument has the wrong type, such as a `str` timeframe.
@@ -378,7 +378,7 @@ class StocksFinancialsNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/stocks.financials.cash_flow_statements.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/stocks.financials.cash_flow_statements.md.
 
         Raises:
             TypeError: If an argument has the wrong type, such as a `str` timeframe.
@@ -436,7 +436,7 @@ class StocksFinancialsNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/stocks.financials.ratios.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/stocks.financials.ratios.md.
 
         Raises:
             TypeError: If an argument has the wrong type.

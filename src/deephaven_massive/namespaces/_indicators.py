@@ -328,7 +328,7 @@ class IndicatorsNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/indicators.sma.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/indicators.sma.md.
 
         Raises:
             TypeError: If an argument has the wrong type.
@@ -406,7 +406,7 @@ class IndicatorsNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/indicators.ema.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/indicators.ema.md.
 
         Raises:
             TypeError: If an argument has the wrong type.
@@ -483,7 +483,7 @@ class IndicatorsNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/indicators.rsi.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/indicators.rsi.md.
 
         Raises:
             TypeError: If an argument has the wrong type.
@@ -565,7 +565,7 @@ class IndicatorsNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/indicators.macd.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/indicators.macd.md.
 
         Raises:
             TypeError: If an argument has the wrong type.

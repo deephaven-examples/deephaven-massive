@@ -209,7 +209,7 @@ class HistoryQuery(Query):
         A static table of symbols is read once, when you call. A watchlist is followed over the
         range fixed at the call: a symbol you add arrives with all its rows, and one you delete
         leaves
-        (https://github.com/chipkent/deephaven-massive/blob/main/README.md#drive-with-a-watchlist).
+        (https://github.com/deephaven-examples/deephaven-massive/blob/main/README.md#drive-with-a-watchlist).
         One symbol's failure leaves the watchlist's other symbols in place, unless its cause is set
         to `dm.OnError.RAISE`, which fails the table. `m.symbol_reads()` shows each symbol's read.
 

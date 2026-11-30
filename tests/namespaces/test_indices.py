@@ -936,7 +936,8 @@ def test_a_refused_values_topic_names_the_indices_host_setting(
         'wss://socket.test/indices: "not '
         'authorized". Massive documents indices.values only on its Business feed, '
         "business.massive.com. Its plans are listed at "
-        "https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/indices.values.md. "
+        "https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/indices.va"
+        "lues.md. "
         "Massive documents the indices V channel only on business.massive.com. To stream from "
         'another host, pass websocket_hosts={dm.AssetClass.INDICES: "<host>"} to '
         "dm.MassiveConfig."

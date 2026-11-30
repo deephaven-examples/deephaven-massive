@@ -449,7 +449,7 @@ def test_a_table_of_underlyings_takes_only_stock_and_index_tickers(dh_exec_ctx: 
         "options.chain: A table of underlyings holds 'O:AAPL250117C00150000', which is not a "
         "stock or index ticker such as 'AAPL' or 'I:SPX'. Fix or delete the row. If your tickers "
         "use another source's spelling, such as Yahoo's 'BRK-B', convert the stock rows with "
-        "dm.canonicalize_symbols and keep the index rows: https://github.com/chipkent/"
+        "dm.canonicalize_symbols and keep the index rows: https://github.com/deephaven-examples/"
         "deephaven-massive/blob/main/docs/troubleshooting.md#underlyings-in-another-spelling."
     )
     with pytest.raises(ValueError, match=f"^{re.escape(advice)}$"):

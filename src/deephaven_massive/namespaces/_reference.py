@@ -336,7 +336,7 @@ class ReferenceNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/reference.tickers.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/reference.tickers.md.
 
         Raises:
             TypeError: If `active` isn't a `bool`, or another argument has the wrong type.
@@ -402,7 +402,7 @@ class ReferenceNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/reference.ticker_details.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/reference.ticker_details.md.
 
         Raises:
             TypeError: If an argument has the wrong type.
@@ -451,7 +451,7 @@ class ReferenceNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/reference.ticker_types.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/reference.ticker_types.md.
 
         Raises:
             TypeError: If an argument has the wrong type.
@@ -493,7 +493,7 @@ class ReferenceNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/reference.ticker_events.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/reference.ticker_events.md.
 
         Raises:
             TypeError: If an argument has the wrong type.
@@ -532,7 +532,7 @@ class ReferenceNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/reference.related_companies.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/reference.related_companies.md.
 
         Raises:
             TypeError: If an argument has the wrong type.
@@ -588,7 +588,7 @@ class ReferenceNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/reference.news.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/reference.news.md.
 
         Raises:
             TypeError: If an argument has the wrong type.
@@ -640,7 +640,7 @@ class ReferenceNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/reference.exchanges.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/reference.exchanges.md.
 
         Raises:
             TypeError: If an argument has the wrong type.
@@ -696,7 +696,7 @@ class ReferenceNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/reference.conditions.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/reference.conditions.md.
 
         Raises:
             TypeError: If `condition_id` isn't an `int`, or another argument has the wrong type.
@@ -746,7 +746,7 @@ class ReferenceNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/reference.market_status.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/reference.market_status.md.
 
         Raises:
             TypeError: If `on_error` isn't a `dm.ErrorPolicy`.
@@ -776,7 +776,7 @@ class ReferenceNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/reference.market_holidays.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/reference.market_holidays.md.
 
         Raises:
             TypeError: If `on_error` isn't a `dm.ErrorPolicy`.

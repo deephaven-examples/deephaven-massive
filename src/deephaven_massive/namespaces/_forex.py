@@ -287,7 +287,7 @@ class ForexNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/forex.quotes.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/forex.quotes.md.
 
         Raises:
             TypeError: If `symbols` isn't a `str`, a sequence of `str`, a table, or `dm.ALL`, or
@@ -324,7 +324,7 @@ class ForexNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/forex.last_quote.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/forex.last_quote.md.
 
         Raises:
             TypeError: If `symbols` isn't a `str`, a sequence of `str`, or a table, or `on_error`
@@ -378,7 +378,7 @@ class ForexNamespace(Namespace):
             `history()` only, for any other bars. A type checker allows a stream method on the
             result only after `isinstance(q, StreamHistoryQuery)`. Its columns, plans, and
             methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/forex.bars.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/forex.bars.md.
 
         Raises:
             TypeError: If an argument has the wrong type.
@@ -420,7 +420,7 @@ class ForexNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/forex.previous_day_bar.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/forex.previous_day_bar.md.
 
         Raises:
             TypeError: If `symbols` isn't a `str`, a sequence of `str`, or a table, or `on_error`
@@ -462,7 +462,7 @@ class ForexNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/forex.fmv.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/forex.fmv.md.
 
         Raises:
             TypeError: If `symbols` isn't a `str`, a sequence of `str`, a table, or `dm.ALL`, or
@@ -495,7 +495,7 @@ class ForexNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/forex.snapshots.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/forex.snapshots.md.
 
         Raises:
             TypeError: If `symbols` isn't a `str`, a sequence of `str`, a table, or `dm.ALL`, or
@@ -530,7 +530,7 @@ class ForexNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/forex.movers.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/forex.movers.md.
 
         Raises:
             TypeError: If `direction` isn't a `dm.Direction`. `dm.Direction("gainers")` converts
@@ -573,7 +573,7 @@ class ForexNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/forex.conversion.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/forex.conversion.md.
 
         Raises:
             TypeError: If a currency isn't a `str`, `amount` isn't an `int` or `float`, or

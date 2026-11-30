@@ -682,7 +682,7 @@ def test_a_day_summary_not_in_utc_gets_its_dates_widest_window_and_one_warning()
         "false, so the library cannot tell which zone's day it covers. The row keeps Date and "
         "IsUtc, with TimestampStart 2025-03-03T10:00:00+00:00 and TimestampEnd "
         "2025-03-05T12:00:00+00:00, the span of that date in every zone. Report the row at "
-        "https://github.com/chipkent/deephaven-massive/issues so its day can be settled."
+        "https://github.com/deephaven-examples/deephaven-massive/issues so its day can be settled."
     )
     # A batch whose rows are all in UTC, or whose flags are unknown, keeps the UTC day and
     # warns of nothing.
@@ -865,7 +865,8 @@ def test_an_unexpected_stamp_is_returned_to_withhold_with_one_warning_per_form(
     assert odd_stamps(rule, [close, odd, None]) == [False, True, False]
     withheld = (
         "so the library cannot tell which day this one covers and withholds it. Report the "
-        "stamp at https://github.com/chipkent/deephaven-massive/issues so the library can learn "
+        "stamp at https://github.com/deephaven-examples/deephaven-massive/issues so the library "
+        "can learn "
         "which day such bars cover."
     )
     week_text = (

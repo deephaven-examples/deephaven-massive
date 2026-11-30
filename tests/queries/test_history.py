@@ -343,7 +343,8 @@ def test_history_skips_a_symbol_table_row_that_is_not_canonical(
     nothing = (
         "m.stocks.trades(): No row of the symbol table is a ticker this dataset takes, so the "
         "result would follow nothing. The table holds 'msft'. Fix or delete those rows, or "
-        "report them at https://github.com/chipkent/deephaven-massive/issues if Massive itself "
+        "report them at https://github.com/deephaven-examples/deephaven-massive/issues if Massive "
+        "itself "
         "writes them."
     )
     with pytest.raises(ValueError, match=f"^{re.escape(nothing)}$"):
@@ -953,7 +954,8 @@ def test_a_followed_table_refuses_a_bad_row_or_a_failed_table_at_the_call(
     nothing = (
         "m.stocks.trades(): No row of the symbol table is a ticker this dataset takes, so "
         "the result would follow nothing. The table holds 'msft'. Fix or delete those rows, or "
-        "report them at https://github.com/chipkent/deephaven-massive/issues if Massive itself "
+        "report them at https://github.com/deephaven-examples/deephaven-massive/issues if Massive "
+        "itself "
         "writes them."
     )
     with pytest.raises(ValueError, match=f"^{re.escape(nothing)}$"):

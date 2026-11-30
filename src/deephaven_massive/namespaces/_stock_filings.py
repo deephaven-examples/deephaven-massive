@@ -509,7 +509,7 @@ class StocksFilingsNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/stocks.filings.index.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/stocks.filings.index.md.
 
         Raises:
             TypeError: If an argument has the wrong type, such as a form type that isn't a `str`.
@@ -573,7 +573,7 @@ class StocksFilingsNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/stocks.filings.sections_10k.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/stocks.filings.sections_10k.md.
 
         Raises:
             TypeError: If an argument has the wrong type.
@@ -639,7 +639,7 @@ class StocksFilingsNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/stocks.filings.text_8k.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/stocks.filings.text_8k.md.
 
         Raises:
             TypeError: If an argument has the wrong type.
@@ -704,7 +704,7 @@ class StocksFilingsNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/stocks.filings.disclosures_8k.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/stocks.filings.disclosures_8k.md.
 
         Raises:
             TypeError: If an argument has the wrong type.
@@ -768,7 +768,7 @@ class StocksFilingsNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/stocks.filings.risk_factors.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/stocks.filings.risk_factors.md.
 
         Raises:
             TypeError: If an argument has the wrong type.
@@ -833,7 +833,7 @@ class StocksFilingsNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/stocks.filings.institutional_holdings.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/stocks.filings.institutional_holdings.md.
 
         Raises:
             TypeError: If an argument has the wrong type, such as an `int` CIK.
@@ -902,7 +902,7 @@ class StocksFilingsNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/stocks.filings.initial_insider_ownership.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/stocks.filings.initial_insider_ownership.md.
 
         Raises:
             TypeError: If an argument has the wrong type, such as an `int` CIK.
@@ -976,7 +976,7 @@ class StocksFilingsNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/stocks.filings.insider_transactions.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/stocks.filings.insider_transactions.md.
 
         Raises:
             TypeError: If an argument has the wrong type, such as an `int` CIK.
@@ -1050,7 +1050,7 @@ class StocksFilingsNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/stocks.filings.insider_activity.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/stocks.filings.insider_activity.md.
 
         Raises:
             TypeError: If an argument has the wrong type, such as an `int` CIK.
@@ -1128,7 +1128,7 @@ class StocksFilingsNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/stocks.filings.insider_holdings.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/stocks.filings.insider_holdings.md.
 
         Raises:
             TypeError: If an argument has the wrong type, such as an `int` CIK.
@@ -1186,7 +1186,7 @@ class StocksFilingsNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/stocks.filings.risk_factor_taxonomy.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/stocks.filings.risk_factor_taxonomy.md.
 
         Raises:
             TypeError: If an argument has the wrong type.
@@ -1236,7 +1236,7 @@ class StocksFilingsNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/stocks.filings.disclosure_taxonomy.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/stocks.filings.disclosure_taxonomy.md.
 
         Raises:
             TypeError: If an argument has the wrong type.

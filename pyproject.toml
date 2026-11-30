@@ -14,7 +14,7 @@ readme = "README.md"
 requires-python = ">=3.11"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
-authors = [{ name = "Chip Kent", email = "chipkent@illumon.com" }]
+authors = [{ name = "Chip Kent", email = "chipkent@deephaven.io" }]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Intended Audience :: Developers",
@@ -93,9 +93,9 @@ orjson = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/chipkent/deephaven-massive"
-Repository = "https://github.com/chipkent/deephaven-massive"
-Issues = "https://github.com/chipkent/deephaven-massive/issues"
+Homepage = "https://github.com/deephaven-examples/deephaven-massive"
+Repository = "https://github.com/deephaven-examples/deephaven-massive"
+Issues = "https://github.com/deephaven-examples/deephaven-massive/issues"
 
 [dependency-groups]
 dev = [

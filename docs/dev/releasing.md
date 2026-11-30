@@ -105,7 +105,7 @@ run. It uses PyPI's trusted publishing: PyPI accepts a short-lived token that Gi
 that one job, so no PyPI token is stored anywhere. To turn it on:
 
 1. On PyPI, under your account's Publishing settings, add a pending trusted publisher with
-   project `deephaven-massive`, owner `chipkent`, repository `deephaven-massive`, workflow
+   project `deephaven-massive`, owner `deephaven-examples`, repository `deephaven-massive`, workflow
    `release.yml`, and environment `pypi`.
 2. Optionally, on GitHub, under Settings, Environments, create the environment `pypi` with a
    required reviewer, so each upload waits for your approval.

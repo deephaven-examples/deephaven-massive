@@ -243,7 +243,7 @@ class MassiveSession:  # noqa: PLR0904 - the API's top level: ten dataset namesp
     of the query, such as `history()` or `last_by()`, returns a table. A live table updates while
     anything uses it. `m.release(table)` drops your variable's hold on one, and `m.close()` stops
     them all. In a `with` block, the session closes when the block ends. See
-    https://github.com/chipkent/deephaven-massive/blob/main/README.md#stop-live-tables.
+    https://github.com/deephaven-examples/deephaven-massive/blob/main/README.md#stop-live-tables.
 
     No public attribute or `repr` of the session shows your key, so the key stays out of the
     console's variables.
@@ -463,7 +463,7 @@ class MassiveSession:  # noqa: PLR0904 - the API's top level: ten dataset namesp
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/snapshots.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/snapshots.md.
 
         Raises:
             TypeError: If an argument has the wrong type.
@@ -510,7 +510,7 @@ class MassiveSession:  # noqa: PLR0904 - the API's top level: ten dataset namesp
         same key shares shows in both sessions' tables. The table also has a `REST` row for each
         asset class and kind of data whose feed the session has found. Each call returns a new
         table, which keeps its final rows after `close()`. What to do about each state:
-        https://github.com/chipkent/deephaven-massive/blob/main/docs/troubleshooting.md#diagnostics.
+        https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/troubleshooting.md#diagnostics.
 
         Returns:
             A live table keyed by `Transport`, `AssetClass`, and `Family`, with these columns:
@@ -550,7 +550,7 @@ class MassiveSession:  # noqa: PLR0904 - the API's top level: ten dataset namesp
         background read. The tables of identical queries share one stream and one row. Each call
         returns a new table, which keeps its final rows after `close()`.
         What to do about each state:
-        https://github.com/chipkent/deephaven-massive/blob/main/docs/troubleshooting.md#diagnostics.
+        https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/troubleshooting.md#diagnostics.
 
         Returns:
             A live table keyed by `StreamId`, with these columns:
@@ -597,7 +597,7 @@ class MassiveSession:  # noqa: PLR0904 - the API's top level: ten dataset namesp
         is one subscription, or `other` for the datasets Massive assigns to none. Sessions in this
         server that use the same key share these rows. Each call returns a new table, which keeps
         its final rows after `close()`. What to do about each state:
-        https://github.com/chipkent/deephaven-massive/blob/main/docs/troubleshooting.md#diagnostics.
+        https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/troubleshooting.md#diagnostics.
 
         Returns:
             A live table keyed by `Bucket`, which is `stocks`, `options`, `indices`, `currencies`,
@@ -634,7 +634,7 @@ class MassiveSession:  # noqa: PLR0904 - the API's top level: ten dataset namesp
 
         The rows stay for the session's life. Each call returns a new table, which keeps its final
         rows after `close()`. What to do about each state:
-        https://github.com/chipkent/deephaven-massive/blob/main/docs/troubleshooting.md#diagnostics.
+        https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/troubleshooting.md#diagnostics.
 
         Returns:
             A live table keyed by `StreamId` and `Symbol`, with these columns:
@@ -683,7 +683,7 @@ class MassiveSession:  # noqa: PLR0904 - the API's top level: ten dataset namesp
         is never a problem: a null Massive sent, or a symbol with no rows in the range, has no
         row here. The rows stay for the session's life. Each call returns a new table, which
         keeps its final rows after `close()`. Every cause, and what to do about it:
-        https://github.com/chipkent/deephaven-massive/blob/main/docs/troubleshooting.md#problems.
+        https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/troubleshooting.md#problems.
 
         Returns:
             A live table keyed by `StreamId`, `Cause`, `Symbol`, `Field`, and `SpanStart`, with
@@ -741,7 +741,7 @@ class MassiveSession:  # noqa: PLR0904 - the API's top level: ten dataset namesp
         once no other table of the stream is in use. In a console command, the release takes effect
         when the command ends. Releasing a table twice does nothing, and `release()` works after
         `close()`. A static table needs no release. See
-        https://github.com/chipkent/deephaven-massive/blob/main/README.md#stop-live-tables.
+        https://github.com/deephaven-examples/deephaven-massive/blob/main/README.md#stop-live-tables.
 
         Args:
             table: A live table that a query method of this session returned. For a table made from
@@ -781,7 +781,7 @@ class MassiveSession:  # noqa: PLR0904 - the API's top level: ten dataset namesp
         Connections that no other session uses are closed. Afterward, the query methods and the
         diagnostics methods, such as `m.streams()`, raise `MassiveError`. Building queries and
         `release()` still work. See
-        https://github.com/chipkent/deephaven-massive/blob/main/README.md#stop-live-tables.
+        https://github.com/deephaven-examples/deephaven-massive/blob/main/README.md#stop-live-tables.
 
         Raises:
             ValueError: If called on a Deephaven update-graph thread, such as inside a table

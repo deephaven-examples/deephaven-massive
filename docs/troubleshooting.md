@@ -326,7 +326,7 @@ as [Environment variables](../README.md#environment-variables) describes.
 
 ## Report a bug
 
-Open an [issue](https://github.com/chipkent/deephaven-massive/issues) with:
+Open an [issue](https://github.com/deephaven-examples/deephaven-massive/issues) with:
 
 1. What you ran, and what you expected.
 2. The debug log, saved to a file as [Turn on the debug log](#the-log) shows. The log never

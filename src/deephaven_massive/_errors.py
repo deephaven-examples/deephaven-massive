@@ -139,7 +139,7 @@ READ_STOPPED: Final = (
 LIBRARY_BUG: Final = (
     "This is a bug in deephaven-massive. Turn on dm.enable_debug_logging(), reproduce it, and "
     "report it with the log and m.streams() at "
-    "https://github.com/chipkent/deephaven-massive/issues."
+    "https://github.com/deephaven-examples/deephaven-massive/issues."
 )
 """The sentence that ends every log record and error message about a defect of the library.
 

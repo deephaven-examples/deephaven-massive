@@ -260,7 +260,7 @@ def _converts(asset_class: AssetClass | ClassFromPrefix, symbol: str) -> bool:
 
 
 UNDERLYINGS_IN_ANOTHER_SPELLING: Final = (
-    "https://github.com/chipkent/deephaven-massive/blob/main/docs/troubleshooting.md"
+    "https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/troubleshooting.md"
     "#underlyings-in-another-spelling"
 )
 """The troubleshooting section that converts a table of tickers in another source's spelling,

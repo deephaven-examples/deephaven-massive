@@ -56,7 +56,7 @@ from deephaven_massive._tables.execution_context import (
     wait_for_update_cycle,
 )
 from deephaven_massive._tables.liveness import new_scope, release_scope
-from deephaven_massive._tables.problem_events import ProblemCause
+from deephaven_massive._tables.problem_events import ProblemCause, ProblemSpans
 from deephaven_massive._tables.stream import open_stream_tables
 from deephaven_massive._tables.transports import HostDecision, Unsplit
 from deephaven_massive._tables.watchlist import SymbolWatch
@@ -872,6 +872,34 @@ def test_two_refused_symbols_in_one_step_are_listed_and_the_stream_keeps_running
     rows_when(result, lambda rows: [r["Symbol"] for r in rows] == ["AAPL"])
     [row] = streams_of(custom_session, dh_to_pylist)
     assert row["State"] == "RUNNING"
+
+
+def test_refusals_of_one_frame_reach_the_problems_together(
+    make_ws_session: Callable[..., WsSession],
+    fake_ws_server: FakeMassiveServer,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Each refusal has its own status, all in one frame: the stream's spans are shown once
+    # for the frame, so a frame refusing thousands of topics never formats each refusal
+    # again for every later one.
+    custom_session = make_ws_session()
+    for topic in ("T.QQQ", "T.XYZ"):
+        fake_ws_server.refuse[topic] = f"not authorized to access {topic}"
+    shown: list[set[str]] = []
+
+    def record(problems: Iterable[object]) -> None:
+        shown.extend(
+            set(p.spans)
+            for p in problems
+            if isinstance(p, ProblemSpans) and p.cause is ProblemCause.REFUSED_SYMBOLS
+        )
+
+    monkeypatch.setattr(custom_session.session._core, "problems", record)
+    result = custom_session.query(TRADES, ["AAPL", "QQQ", "XYZ"]).append_only()
+    custom_session.subscribed("T.AAPL")
+    wait_for(lambda: bool(shown))
+    assert shown == [{"QQQ", "XYZ"}]
+    custom_session.session.release(result)
 
 
 def test_a_refused_symbol_among_entitled_ones_is_found_under_a_whole_frame_refusal(

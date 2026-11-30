@@ -109,6 +109,7 @@ class ReadTally:
         self._first_reason = ""
         self._sources: dict[str, None] = {}
         self._owned: dict[str, _Withholding] = {}
+        # The requests that kept no row and withheld rows of no known symbol, in order.
         self._requests: list[_Request] = []
         self._scan = _Request()
 
@@ -183,7 +184,10 @@ class ReadTally:
             self._asked += asked
             if asked:
                 self._sources.setdefault(source, None)
-            self._requests.append(request)
+            # Only such a request can fail a symbol (`symbol_failure`), and a read of thousands
+            # of symbols checks each against every request kept.
+            if not kept and request.unknown:
+                self._requests.append(request)
 
     def failure(self, dataset: str) -> RowDataError | None:
         """Return the read's failure if the library could read none of its rows (`add`) whole.

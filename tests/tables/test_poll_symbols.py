@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import logging
 import threading
 
 import pytest
 
 from deephaven_massive._enums import OnError
 from deephaven_massive._errors import EntitlementError, MassiveError
+from deephaven_massive._tables import poll_symbols
 from deephaven_massive._tables.poll_symbols import DroppedNames, PollSymbols, Settled, _is_due
 from deephaven_massive._tables.problem_events import ProblemCause
 from deephaven_massive._tables.symbol_read_rows import SymbolReadState
@@ -90,6 +92,24 @@ def test_a_failed_symbol_is_not_due_and_a_retrying_one_is_due_once_its_retry_is(
     )
     assert symbols.due(("AAPL", "IBM", "MSFT"), now=RETRY_DELAYS[0] - 0.1) == ("MSFT",)
     assert symbols.due(("AAPL", "IBM", "MSFT"), now=RETRY_DELAYS[0]) == ("IBM", "MSFT")
+
+
+def test_the_symbols_a_cycle_leaves_out_are_listed_only_at_debug(
+    caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    symbols = names()
+    symbols.due(("AAPL", "IBM", "MSFT"), now=0.0)
+    symbols.settle(("AAPL", "IBM", "MSFT"), {"AAPL": refused()}, now=0.0, at=AT, since=AT)
+    with caplog.at_level(logging.DEBUG, logger=poll_symbols.__name__):
+        assert symbols.due(("AAPL", "IBM", "MSFT"), now=1.0) == ("IBM", "MSFT")
+    assert (
+        "stocks.dividends poll(): 2 of 3 symbols are read this cycle; waiting or failed: 1 [AAPL]"
+        in caplog.messages
+    )
+    # Off DEBUG, a cycle of thousands of symbols never builds the list.
+    monkeypatch.setattr(poll_symbols, "bounded_list", lambda _items: pytest.fail("listed"))
+    with caplog.at_level(logging.INFO, logger=poll_symbols.__name__):
+        assert symbols.due(("AAPL", "IBM", "MSFT"), now=2.0) == ("IBM", "MSFT")
 
 
 def test_a_cycle_that_never_settles_counts_no_read_and_keeps_a_retry_time() -> None:

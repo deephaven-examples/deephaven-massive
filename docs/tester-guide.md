@@ -98,8 +98,7 @@ server:
 
   ```bash
   TAG=$(gh release list --repo deephaven-examples/deephaven-massive --limit 1 --json tagName --jq '.[0].tagName')
-  uv pip install deephaven-server deephaven-plugin-ui deephaven-plugin-plotly-express \
-    "deephaven-massive @ git+https://github.com/deephaven-examples/deephaven-massive.git@$TAG"
+  uv pip install "deephaven-massive[server] @ git+https://github.com/deephaven-examples/deephaven-massive.git@$TAG"
   ```
 - Docker: skip [Install the library](../README.md#install-the-library). The image you build in
   [Check the setup](#check-the-setup) holds the library.

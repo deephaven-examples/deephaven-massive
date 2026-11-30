@@ -133,15 +133,21 @@ Each of these has a source. Check it again before you write:
   tag, as `docs/tester-guide.md` shows:
 
   ```bash
-  pip install deephaven-server deephaven-plugin-ui deephaven-plugin-plotly-express deephaven-massive
+  pip install "deephaven-massive[server]"
   ```
 
+- The `server` option (extra) adds `deephaven-server` (`pyproject.toml`), which provides the
+  `deephaven` command that starts the server (its `deephaven = deephaven_server.cli:cli`
+  console script). A reader who already runs a Deephaven server, such as Deephaven's Docker
+  image, installs `deephaven-massive` without the option into that server's environment, as
+  `docs/tester-docker/Dockerfile` does, and gets no `deephaven` command and needs none. The
+  server must be 42.0 or later, the `deephaven-core` floor.
 - `deephaven-plugin-ui` (imported as `from deephaven import ui`) and
   `deephaven-plugin-plotly-express` (imported as `import deephaven.plot.express as dx`) are
   separate packages from `deephaven-server` (deephaven.io's
   [deephaven.ui install](https://deephaven.io/core/ui/docs/installation/) and
-  [Deephaven Express](https://deephaven.io/core/plotly/docs/) pages).
-
+  [Deephaven Express](https://deephaven.io/core/plotly/docs/) pages). The library depends on
+  both, so both installs get them.
 - `deephaven` is a command inside the environment, so the step that starts the server runs it
   from the activated environment.
 - `MASSIVE_API_KEY` is required. `MASSIVE_S3_ACCESS_KEY_ID` and `MASSIVE_S3_SECRET_ACCESS_KEY`
@@ -195,7 +201,7 @@ The owner's decisions behind it:
   reads a file, and `DEEPHAVEN_MASSIVE_CONFIG_FILE` names the file only for `from_file()` with
   no path; never imply that a session reads it.
 - Examples 4 and 13 use the Deephaven Express and deephaven.ui plugins, which
-  `deephaven-server` doesn't include, so the install command adds them.
+  `deephaven-server` doesn't include, so the library depends on them.
 - Stock streams carry data only while stocks trade, so the streaming examples say so and
   offer crypto, which trades around the clock. Examples that poll stay under five requests a minute.
 - Install ends by starting the server and hands off to Example 1, without repeating its code.

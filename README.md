@@ -57,15 +57,17 @@ You need:
 
 ### Install the library
 
-Create a virtual environment and install Deephaven's server, its chart and dashboard plugins,
-and the library's newest release. Use pip or uv.
+This guide starts Deephaven on your computer, so install the library with its `server` option.
+The option adds Deephaven's server, which provides the `deephaven` command that
+[Start the server](#start-the-server) uses. Create a virtual environment and install
+with pip or uv.
 
 With pip:
 
 ```bash
 python3 -m venv ~/dh-massive
 source ~/dh-massive/bin/activate
-pip install deephaven-server deephaven-plugin-ui deephaven-plugin-plotly-express deephaven-massive
+pip install "deephaven-massive[server]"
 ```
 
 With [uv](https://docs.astral.sh/uv/getting-started/installation/):
@@ -73,8 +75,19 @@ With [uv](https://docs.astral.sh/uv/getting-started/installation/):
 ```bash
 uv venv --python ">=3.11" ~/dh-massive
 source ~/dh-massive/bin/activate
-uv pip install deephaven-server deephaven-plugin-ui deephaven-plugin-plotly-express deephaven-massive
+uv pip install "deephaven-massive[server]"
 ```
+
+If you already run a Deephaven server, such as Deephaven's Docker image, install the library
+without the option into that server's Python environment. You get no `deephaven` command, and
+you don't need one:
+
+```bash
+pip install deephaven-massive
+```
+
+Both installs include the Deephaven UI and Plotly Express plugins that the tutorial's
+dashboards and charts use.
 
 <a id="set-your-api-keys"></a>
 

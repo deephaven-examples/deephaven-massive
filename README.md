@@ -38,8 +38,8 @@ prices.
 
 ## Install
 
-You install Deephaven's server and the library into one Python environment, then start the
-server from it.
+You install the library and Deephaven's server into one Python environment and start the
+server from it, or install the library alone into a Deephaven server you already run.
 
 <a id="prerequisites"></a>
 
@@ -79,14 +79,16 @@ uv pip install "deephaven-massive[server]"
 ```
 
 If you already run a Deephaven server, such as Deephaven's Docker image, install the library
-without the option into that server's Python environment. You get no `deephaven` command, and
-you don't need one:
+without the option into that server's Python environment, as Deephaven's
+[Python packages guide](https://deephaven.io/core/docs/how-to-guides/install-and-use-python-packages/)
+shows. The server must be Deephaven 42.0 or later, since on an older one pip upgrades
+`deephaven-core` underneath it. You get no `deephaven` command, and you don't need one:
 
 ```bash
 pip install deephaven-massive
 ```
 
-Both installs include the Deephaven UI and Plotly Express plugins that the tutorial's
+Both installs include the deephaven.ui and Deephaven Express plugins that the tutorial's
 dashboards and charts use.
 
 <a id="set-your-api-keys"></a>

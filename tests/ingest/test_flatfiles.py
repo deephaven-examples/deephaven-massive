@@ -2009,10 +2009,12 @@ class RestRecorder:
         call: int,
         tally: ReadTally,
         stop: threading.Event | None = None,
+        days: Sequence[date] | None = None,
     ) -> Table:
         del tally
         assert call > 0
         assert stop is None  # a blocking read has no stop token
+        assert days is None  # only a read of bars of a day or longer is limited to days
         self.calls.append((spec, request, window))
         # A table in the dataset's schema, as the REST transport returns: one row at the
         # window's first instant, so a merge sorted by time places it.
@@ -2389,6 +2391,9 @@ class DayBars:
             }
             for day in (3, 4, 5)
         ]
+        # The transport keeps only the bars of the days its window keeps (`BarBounds.days`).
+        kept = None if window.bars is None else window.bars.days
+        rows = [row for row in rows if kept is None or row["Date"] in kept]
         return dh_arrow.to_table(schema_of(spec).to_arrow(rows))
 
 
@@ -2399,8 +2404,8 @@ def test_rest_serves_day_bars_by_their_date_within_a_range_of_instants(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     # A day bar may end after its day's instants (an index bar at 01:00 the next day) or
-    # start before them (a futures session bar), so REST reads the call's own range and only
-    # the missing days' bars are kept, by their Date.
+    # start before them (a futures session bar), so REST reads the call's own range with a
+    # window that keeps only the missing days' bars, by their Date.
     day_bars = DayBars()
     monkeypatch.setattr(session._core, "rest_transport", lambda: day_bars)
     put(
@@ -2416,6 +2421,8 @@ def test_rest_serves_day_bars_by_their_date_within_a_range_of_instants(
     ((request, window),) = day_bars.calls
     assert (request.start, request.end) == (start, end)
     assert window.span == TimeRange(start, end)
+    assert window.bars is not None
+    assert window.bars.days == frozenset({"2025-03-04"})
     assert day_bars.days == [(date(2025, 3, 4),)]  # an all-symbol read requests only that day
 
 

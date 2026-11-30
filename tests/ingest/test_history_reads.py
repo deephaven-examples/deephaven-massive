@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import logging
 from datetime import UTC, date, datetime, timedelta
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Final
 
 import pyarrow as pa
 import pytest
@@ -31,6 +31,7 @@ from deephaven_massive._log_limits import LoggedKeys
 from deephaven_massive._massive import RowFault
 from deephaven_massive._tables.columns import dataset_table
 from deephaven_massive._tables.execution_context import entered
+from deephaven_massive._tables.problem_events import ProblemEvent
 from deephaven_massive._tables.read_tally import ReadTally
 from deephaven_massive._tables.transports import (
     FlatFileRead,
@@ -39,15 +40,16 @@ from deephaven_massive._tables.transports import (
     SymbolRows,
 )
 from deephaven_massive._tables.withheld import Withheld, WithheldGroup
+from tests._fakes.rest import FakeRestServer, Reply, envelope
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Iterator, Sequence
 
     from deephaven.table import Table
 
     from deephaven_massive._datasets.catalog import DatasetSpec
     from deephaven_massive._datasets.history_source import HistoryWindow
-    from deephaven_massive._tables.problem_events import ProblemEvent
+    from deephaven_massive._tables.problem_events import Problem
 
 TRADES = _session.CATALOG.by_name["stocks.trades"]
 """A dataset REST serves too, one symbol at a time."""
@@ -95,6 +97,7 @@ class _Rest:
         self.calls: list[tuple[object, object, tuple[date, ...] | None]] = []
         self.nows: list[datetime] = []
         self.by_symbol: list[tuple[object, object, tuple[str, ...]]] = []
+        self.kept_days: list[frozenset[str] | None] = []
         self.failing: dict[str, dm.MassiveError] = {}
 
     def history(
@@ -110,6 +113,7 @@ class _Rest:
     ) -> Table:
         self.calls.append((request.start, request.end, days))
         self.nows.append(window.now)
+        self.kept_days.append(None if window.bars is None else window.bars.days)
         return _empty(self.session, spec)
 
     def history_by_symbol(
@@ -123,13 +127,16 @@ class _Rest:
         tally: object,
         stop: object = None,
     ) -> dict[str, SymbolOutcome]:
-        # A row a symbol on the read's first and last day; a symbol in `failing` fails.
+        # A row a symbol on each day the window keeps, or on the read's first and last day; a
+        # symbol in `failing` fails.
         self.by_symbol.append((request.start, request.end, tuple(symbols)))
         self.nows.append(window.now)
+        kept = None if window.bars is None else window.bars.days
+        self.kept_days.append(kept)
         start, end = request.start, request.end
         assert isinstance(start, date)
         assert isinstance(end, date)
-        days = sorted({start, end})
+        days = sorted({start, end} if kept is None else {date.fromisoformat(d) for d in kept})
         return {
             symbol: SymbolFailure(self.failing[symbol])
             if symbol in self.failing
@@ -596,7 +603,8 @@ def test_the_flat_file_transport_reads_by_symbol_and_skips_an_empty_window(
 def test_a_missing_day_of_daily_bars_keeps_only_that_day_from_rest(
     massive_session: dm.MassiveSession, rest: _Rest
 ) -> None:
-    # Daily bars are read with the call's own window, then kept by the missing days' `Date`.
+    # Daily bars are read over the call's own range, with a window that keeps only the
+    # missing days' `Date`.
     request = Request(start=MONDAY, end=TUESDAY, timespan=Timespan.DAY, multiplier=1)
     window = history_window(BARS, request, start=MONDAY, end=TUESDAY)
     empty = _rows(massive_session, [], spec=BARS)
@@ -617,6 +625,32 @@ def test_a_missing_day_of_daily_bars_keeps_only_that_day_from_rest(
     )
     assert _dates(out["AAPL"]) == ["2025-03-03", "2025-03-04"]
     assert rest.by_symbol == [(MONDAY, TUESDAY, ("AAPL",))]
+    assert rest.kept_days == [frozenset({"2025-03-04"})]
+
+
+def test_a_missing_day_of_daily_bars_read_whole_keeps_only_that_day(
+    massive_session: dm.MassiveSession, rest: _Rest
+) -> None:
+    # A one-table read asks for the whole range, kept to the missing day, which also limits an
+    # all-symbol read to that day's grouped request.
+    request = Request(
+        symbols=("AAPL",), start=MONDAY, end=TUESDAY, timespan=Timespan.DAY, multiplier=1
+    )
+    window = history_window(BARS, request, start=MONDAY, end=TUESDAY)
+    empty = _rows(massive_session, [], spec=BARS)
+    read_history(
+        BARS,
+        request,
+        window,
+        core=massive_session._core,
+        files=_Files(FlatFileRead(((MONDAY, empty),), empty, (TUESDAY,))),
+        dates=(MONDAY, TUESDAY),
+        call=1,
+        stop=None,
+        forced=False,
+    )
+    assert rest.calls == [(MONDAY, TUESDAY, (TUESDAY,))]
+    assert rest.kept_days == [frozenset({"2025-03-04"})]
 
 
 def _lost(rows: int) -> Withheld:
@@ -732,40 +766,6 @@ def test_a_scan_whose_only_row_has_no_readable_symbol_fails_each_symbol_without_
         )
 
 
-def test_a_rest_day_bar_of_a_files_day_counts_as_read(
-    massive_session: dm.MassiveSession, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    # Every row of the files is withheld. REST reads day bars over the whole range: Monday's
-    # bar, which the call drops for the files' day, reads whole, and the missing Tuesday's is
-    # withheld. Massive sent a row of the call's window that read whole, so the call goes on.
-    class Rest(_Rest):
-        @override
-        def history(self, spec: DatasetSpec, *_: object, tally: object, **__: object) -> Table:
-            assert isinstance(tally, ReadTally)
-            tally.add(2, _lost(1), source="GET /v2/aggs/...")
-            return _rows(self.session, ["AAPL"], MONDAY, spec=spec)
-
-    monkeypatch.setattr(massive_session._core, "rest_transport", lambda: Rest(massive_session))
-    request = Request(
-        symbols=("AAPL",), start=MONDAY, end=TUESDAY, timespan=Timespan.DAY, multiplier=1
-    )
-    window = history_window(BARS, request, start=MONDAY, end=TUESDAY)
-    empty = _rows(massive_session, [], spec=BARS)
-    files = _LostFiles(FlatFileRead(((MONDAY, empty),), empty, (TUESDAY,)))
-    table, _, _ = read_history(
-        BARS,
-        request,
-        window,
-        core=massive_session._core,
-        files=files,
-        dates=(MONDAY, TUESDAY),
-        call=1,
-        stop=None,
-        forced=False,
-    )
-    assert table.size == 0
-
-
 def test_a_symbol_whose_file_rows_were_all_withheld_fails_with_the_read(
     massive_session: dm.MassiveSession, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -849,3 +849,117 @@ def test_a_missing_first_index_minute_file_is_read_from_rest_for_the_first_hour_
     tuesday_new_york = datetime(2025, 3, 4, 5, tzinfo=UTC)
     tuesday_chicago = datetime(2025, 3, 4, 6, tzinfo=UTC)
     assert rest.calls == [(tuesday_new_york, tuesday_chicago, None)]
+
+
+# --- REST days read through the real REST reader -------------------------------------------------
+
+FRIDAY = date(2025, 3, 7)
+
+
+@pytest.fixture
+def rest_session(fake_rest: FakeRestServer) -> Iterator[dm.MassiveSession]:
+    # A session whose REST reads go to the fake server, for the whole path from page to tally.
+    m = dm.MassiveSession(dm.MassiveConfig(api_key="test-key", rest_base_url=fake_rest.url))
+    yield m
+    m.close()
+
+
+def _day_bar(day: date, *, close: object = 1.0) -> dict[str, object]:
+    # A stock's daily bar, stamped at New York midnight of `day`.
+    midnight = datetime(day.year, day.month, day.day, 5, tzinfo=UTC)
+    return {"t": int(midnight.timestamp()) * 1000, "o": 1.0, "c": close, "v": 100}
+
+
+UNREADABLE_TIME: Final = {"t": "x", "o": 1.0, "c": 1.0, "v": 100}
+"""A bar whose start can't be read, so no window can place it on a day."""
+
+
+@pytest.mark.parametrize(
+    ("bars", "rows", "fails"),
+    [
+        # A withheld bar of a day the files serve reaches no table: no rows, no failure.
+        pytest.param([_day_bar(TUESDAY, close="x")], [], False, id="withheld-files-day"),
+        # A bar of a day the files serve is dropped, whole or not.
+        pytest.param([_day_bar(TUESDAY)], [], False, id="whole-files-day"),
+        # The missing day's bar is kept.
+        pytest.param([_day_bar(TUESDAY), _day_bar(FRIDAY)], ["2025-03-07"], False, id="whole"),
+        # The missing day's only bar is withheld: the symbol fails.
+        pytest.param(
+            [_day_bar(TUESDAY), _day_bar(FRIDAY, close="x")], [], True, id="withheld-missing-day"
+        ),
+        # A bar no window can place could be the missing day's: withheld, and the symbol fails.
+        pytest.param([UNREADABLE_TIME], [], True, id="unreadable-time"),
+    ],
+)
+def test_a_followed_symbol_is_judged_by_the_rest_days_the_files_lack(
+    *,
+    rest_session: dm.MassiveSession,
+    fake_rest: FakeRestServer,
+    monkeypatch: pytest.MonkeyPatch,
+    bars: list[dict[str, object]],
+    rows: list[str],
+    fails: bool,
+) -> None:
+    # The files serve Monday to Thursday and hold no XYZ row. REST reads XYZ's daily bars over
+    # the whole week, and its table keeps only Friday's.
+    events: list[Problem] = []
+    monkeypatch.setattr(rest_session._core, "problems", events.extend)
+    fake_rest.reply_default(Reply(envelope(bars)))
+    request = Request(start=MONDAY, end=FRIDAY, timespan=Timespan.DAY, multiplier=1)
+    window = history_window(BARS, request, start=MONDAY, end=FRIDAY)
+    empty = _rows(rest_session, [], spec=BARS)
+    out = read_history_by_symbol(
+        BARS,
+        request,
+        window,
+        core=rest_session._core,
+        files=_Files(FlatFileRead(((MONDAY, empty),), empty, (FRIDAY,))),
+        symbols=["XYZ"],
+        dates=(MONDAY, FRIDAY),
+        call=1,
+        logged=LoggedKeys(),
+        stop=None,
+        forced=False,
+    )
+    xyz = out["XYZ"]
+    if fails:
+        assert isinstance(xyz, SymbolFailure)
+        assert str(xyz.error).startswith(
+            "stocks.bars: Massive sent 1 row for XYZ from GET /v2/aggs"
+        )
+    else:
+        assert _dates(xyz) == rows
+    # Only a bar the table would have held is listed.
+    withheld = [(e.symbol, e.rows) for e in events if isinstance(e, ProblemEvent)]
+    assert withheld == ([("XYZ", 1)] if fails else [])
+
+
+def test_a_rest_day_bar_of_a_files_day_does_not_count_as_read(
+    rest_session: dm.MassiveSession, fake_rest: FakeRestServer
+) -> None:
+    # Every row of the files is withheld. REST reads day bars over the whole range: Monday's
+    # bar, of the files' day, reads whole but reaches no table, and the missing Tuesday's is
+    # withheld. The table would receive no row read whole, so the call fails.
+    fake_rest.reply_default(Reply(envelope([_day_bar(MONDAY), _day_bar(TUESDAY, close="x")])))
+    request = Request(
+        symbols=("AAPL",), start=MONDAY, end=TUESDAY, timespan=Timespan.DAY, multiplier=1
+    )
+    window = history_window(BARS, request, start=MONDAY, end=TUESDAY)
+    empty = _rows(rest_session, [], spec=BARS)
+    files = _LostFiles(FlatFileRead(((MONDAY, empty),), empty, (TUESDAY,)))
+    with pytest.raises(RowDataError) as info:
+        read_history(
+            BARS,
+            request,
+            window,
+            core=rest_session._core,
+            files=files,
+            dates=(MONDAY, TUESDAY),
+            call=1,
+            stop=None,
+            forced=False,
+        )
+    assert str(info.value).startswith(
+        "stocks.bars: Massive sent 2 rows of the read's symbols and window from the flat files, "
+        "GET /v2/aggs/ticker/AAPL/range/1/day/"
+    )

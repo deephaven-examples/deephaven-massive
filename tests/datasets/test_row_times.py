@@ -127,6 +127,20 @@ def test_only_bars_whose_window_lies_in_the_range_are_kept() -> None:
     assert within(ticks, by_label).equals(ticks)
 
 
+def test_a_bar_window_with_days_keeps_only_bars_of_those_dates() -> None:
+    # The days a REST read fills: a bar of another day, or with no `Date`, is not kept.
+    rule = TimeRule("stocks.bars", RowTimes.BAR, A.STOCKS, T.DAY, 1)
+    sent = bars(["2025-03-03T05:00:00", "2025-03-04T05:00:00", "2025-03-05T05:00:00"])
+    filled = rule.fill(sent, received=7)
+    early, late = datetime(2025, 3, 3, 5, tzinfo=UTC), datetime(2025, 3, 6, 5, tzinfo=UTC)
+    every = BarBounds(early, late, StartRule.RANGE)
+    assert within(filled, every).num_rows == 3
+    tuesday = BarBounds(early, late, StartRule.RANGE, days=frozenset({"2025-03-04"}))
+    assert text(within(filled, tuesday).column(DATE)) == ["2025-03-04"]
+    undated = filled.set_column(filled.schema.get_field_index(DATE), DATE, pa.nulls(3, pa.string()))
+    assert within(undated, tuesday).num_rows == 0
+
+
 def fill(rule: TimeRule, rows: pa.RecordBatch) -> dict[str, list[object]]:
     filled = rule.fill(rows, received=7)
     assert filled.schema == rows.schema

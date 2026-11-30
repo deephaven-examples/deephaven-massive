@@ -9,8 +9,10 @@ part.
 
 - **A read of one table** (`check`): a `fetch()` or `history()` that names no symbol
   (`dm.ALL`, a path without symbols), or a static one of a list, whose every row goes to its
-  one table: it fails, whatever its policy, when it had rows and the library could read none
-  of them whole, a problem of every row it would publish.
+  one table: it fails, whatever its policy, when it had rows the table would receive and the
+  library could read none of them whole, a problem of every row it would publish. A failed
+  symbol's rows, and a row the read drops for another source's day, would reach no table,
+  so they never count.
 - **A read by symbol** (`judge`): each symbol is judged by its own rows, so one symbol's rows
   never fail another. A symbol fails when it got no row and the library withheld rows that
   were its own (`add_request`, by the asked symbol each withheld row would have gone to;
@@ -152,16 +154,16 @@ class ReadTally:
     ) -> None:
         """Count one request's rows of a read by symbol, for `judge` and for `check`.
 
-        The rows that count are those of the asked symbols: its kept rows, and the withheld rows
-        `owners` gives to one or more of them. A withheld row of another symbol counts for
-        neither, since no table of the read would have received it.
+        The rows that count are those a table of the read would receive: its kept rows of the
+        asked symbols that did not fail, and the withheld rows `owners` gives to one or more of
+        them. A withheld row of another symbol, or of a failed one, counts for neither.
 
         Args:
-            kept: The request's rows given to the symbols it named.
+            kept: The request's rows given to the symbols it named that did not fail.
             withheld: The request's withheld rows, grouped.
-            owners: The asked symbols a withheld group's rows could be, from its
-                `WithheldGroup.symbol`: one symbol for its own, several when the symbol is
-                not known, none for another symbol's.
+            owners: The asked symbols that did not fail a withheld group's rows could be, from
+                its `WithheldGroup.symbol`: one symbol for its own, several when the symbol is
+                not known, none for another symbol's or a failed one's.
             source: What the request was read from, such as `"GET /v3/trades/AAPL"`.
         """
         request = _Request(kept)
@@ -170,7 +172,7 @@ class ReadTally:
             for group in withheld.groups:
                 found = owners(group.symbol)
                 if not found:
-                    continue  # another symbol's row is none of the read's
+                    continue  # another symbol's or a failed one's row reaches no table
                 asked += group.rows
                 self._withheld += group.rows
                 self._first_reason = self._first_reason or group.reason

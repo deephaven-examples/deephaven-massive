@@ -24,7 +24,7 @@ from deephaven_massive._config import NO_ACK_RESEND
 from deephaven_massive._datasets.wire_symbols import ws_symbol
 from deephaven_massive._errors import required
 from deephaven_massive._ingest.refusal_search import RefusalSearch
-from deephaven_massive._log_limits import bounded_list, prose_list
+from deephaven_massive._log_limits import bounded_list, counted, prose_list
 from deephaven_massive._massive import StatusKind
 
 if TYPE_CHECKING:
@@ -221,18 +221,19 @@ class Subscriptions:
     topic is credited to the step in flight, else to the round awaiting its answer, else to the
     latest step's `NO_ACK` topics, whose answer came after their watchdogs gave up. A refusal naming
     no topic is credited only where it cannot be wrong (`_refuse_status`): to the one topic on the
-    connection that awaits an answer, or to the step in flight of several topics, which a search
-    then checks part by part; any other is logged and fails nothing. An acknowledgement that
-    arrives later clears `NO_ACK`. The connection is never reconnected for it: a reconnect
-    would cut every other stream on the connection over one late answer. A watchdog whose
-    topic has left the wire or whose generation has ended does nothing more.
+    connection that awaits an answer, or to the step in flight, which a search then checks part by
+    part; any other is logged and fails nothing. An acknowledgement that arrives later clears
+    `NO_ACK`. The connection is never reconnected for it: a reconnect would cut every other stream
+    on the connection over one late answer. A watchdog whose topic has left the wire or whose
+    generation has ended does nothing more.
 
     **A step refused whole.** Massive answers a subscribe frame of several topics it refuses with
-    "not authorized" statuses that name none of them. Such a step is judged at its timeout: its
-    topics left unacknowledged, when two or more, are searched (`RefusalSearch`): sent again one
-    part at a time, a part per channel and then halves, until each is acknowledged, refused, or
-    unanswered. One left alone is sent again alone, as any topic is, and a refusal then is surely
-    its. A part that draws a refusal and no acknowledgement is refused whole; with
+    "not authorized" statuses that name none of them. Such a step, and a step of one topic refused
+    so while an older topic also awaits its answer, is judged at the first timeout after the
+    refusal: its topics left unacknowledged are searched (`RefusalSearch`): sent again one part at
+    a time, a part per channel and then halves, until each is acknowledged, refused, or
+    unanswered. One topic left is sent again once alone, as a part of its own, so a refusal then is
+    surely its. A part that draws a refusal and no acknowledgement is refused whole; with
     acknowledgements, its unacknowledged topics are searched again; a part with no answer at all
     returns its topics to the ordinary steps, which re-send them until Massive confirms. A search
     refuses the topics it found at its end, so they are never sent again nor counted `NO_ACK`.
@@ -578,21 +579,31 @@ class Subscriptions:
     def _refuse_status(self, status: Status) -> None:
         """Apply a refusal: of the topics it names, or else of the topics it surely answers.
 
-        A refusal is final, so one naming no topic is credited only where it cannot be wrong:
-        to the part of a search in flight (`_judge_part`), judged at once when one of its
-        topics awaits an answer; to a single unresolved topic of the step in flight, when it is
-        the one topic on the connection that awaits an answer, with no topic in `NO_ACK` and no
-        re-send round outstanding; and to the step in flight of several topics, marked for its
-        search at the step's timeout (`_judge_step`). The search refuses only a part that draws
-        a refusal of its own, so the step is marked even while older topics are in `NO_ACK`:
-        waiting for them instead would leave the step's refused topics re-sent for as long as an
-        older one goes unanswered. A late refusal of an older topic that lands between parts
-        makes the search find nothing; one that lands while a part awaits its answer refuses
-        that part, a risk Massive's answers in order and within the timeout keep small. Any
-        other refusal is logged at INFO and fails nothing: a late answer to an old topic could
-        otherwise refuse a healthy one. The unanswered topics keep their notes, and a stream
-        with rows still fails at `max_outage` after a reconnect, so nothing stale goes
-        unmarked.
+        A refusal is final, so one naming no topic is credited only where it cannot be wrong,
+        the first of these that applies:
+
+        1. To the part of a search in flight (`_judge_part`), judged at once when one of its
+           topics awaits an answer, else at the part's timeout.
+        2. To the step in flight: refused at once when it has one unresolved topic and no topic
+           is in `NO_ACK`, since that topic is the only one on the connection awaiting an
+           answer; else marked for a search at the step's next timeout (`_judge_step`), also
+           for one unresolved topic, which the search sends again alone. The search refuses
+           only a part that draws a refusal of its own, so the step is marked even while older
+           topics are in `NO_ACK`: waiting for them instead would leave the step's refused
+           topics re-sent for as long as an older one goes unanswered.
+        3. To the one topic in `NO_ACK` when the round of re-sends awaiting its answer holds it
+           alone, unless it is a wildcard: it is the only topic on the connection awaiting an
+           answer, and its own frame is in flight. A topic of the round is always wanted,
+           since `remove` takes it out of the round. A wildcard is left out because a wrong
+           credit would fail every stream of the channel's feed for good.
+
+        A late refusal of an older topic that lands between parts makes the search find
+        nothing; one that lands while a part or a round of one awaits its answer refuses that
+        part or topic, a risk Massive's answers in order and within the timeout keep small. Any
+        other refusal (nothing in flight, a round of several topics or of a wildcard) is logged
+        at INFO and fails nothing: a late answer to an old topic could otherwise refuse a
+        healthy one. The unanswered topics keep their notes, and a stream with rows still fails
+        at `max_outage` after a reconnect, so nothing stale goes unmarked.
 
         A wanted topic with a space, such as a futures combo's `T.CL:BF Q6-U6-V6`, is never one
         word of the message, so it counts as named when the message holds it whole and no
@@ -614,7 +625,10 @@ class Subscriptions:
             if len(self._pending) == 1:
                 self._judge_part()
             return
-        if len(self._pending) > 1:  # a step in flight: no round of re-sends awaits an answer
+        if len(self._pending) == 1 and not self._noack:  # the one topic awaiting an answer
+            self._refuse(tuple(self._pending), status.message)
+            return
+        if self._pending:  # a step in flight: no round of re-sends awaits an answer
             logger.debug(
                 "generation %s: a refusal named no topic while the step's %s await an answer; "
                 "they are judged at the step's timeout: %s",
@@ -624,19 +638,20 @@ class Subscriptions:
             )
             self._step_refusal = status.message
             return
-        awaiting = len(self._pending) + len(self._noack) + len(self._resend)
-        if len(self._pending) != 1 or awaiting != 1:
-            logger.info(
-                "a refusal named no topic while %d topics await an answer (%d in flight, %d "
-                "never acknowledged, %d re-sent); it fails nothing: %s",
-                awaiting,
-                len(self._pending),
-                len(self._noack),
-                len(self._resend),
-                status.message,
-            )
-            return
-        self._refuse(tuple(self._pending), status.message)
+        if len(self._resend) == 1 and self._resend == self._noack:
+            [topic] = self._resend
+            if not is_wildcard(topic):  # the round's one topic is the only one awaiting
+                self._refuse((topic,), status.message)
+                return
+        logger.info(
+            "a refusal named no topic while %d topics await an answer (%d in flight, %d never "
+            "acknowledged, %d re-sent); it fails nothing: %s",
+            len(self._pending) + len(self._noack) + len(self._resend),
+            len(self._pending),
+            len(self._noack),
+            len(self._resend),
+            status.message,
+        )
 
     def _unanswered(self) -> tuple[str, ...]:
         """Return the topics an acknowledgement naming no topic is credited to, sorted.
@@ -678,28 +693,40 @@ class Subscriptions:
 
     # --- a step refused whole: the search -----------------------------------------------------
 
-    def _judge_step(self) -> bool:
+    def _judge_step(self) -> None:
         """Judge the step in flight, refused with no topic named, at its timeout: search it.
 
-        Called once, by the first watchdog of the step to fire; the mark is cleared either way.
-
-        Returns:
-            True when two or more of its topics await an answer and a search of them started;
-            False for one, which is re-sent alone as any other topic is, so that a refusal of
-            the re-send is surely its.
+        Called once, by the first watchdog of the step to fire after the refusal, at its first
+        or its second timeout; the mark is cleared. Its topics still awaiting an answer are
+        searched: two or more in parts, and one sent again alone, so that a refusal then is
+        surely its.
         """
         message = required(self._step_refusal, "the step's refusal")
         self._step_refusal = None
         unresolved = sorted(self._pending)
-        if len(unresolved) <= 1:
-            return False
-        logger.info(
-            '%s: Massive answered a subscription step with "%s" and named no subscription, so '
-            "the library sends its subscriptions again in parts to find the refused ones: %s.",
-            self._url,
-            message,
-            prose_list(unresolved, "subscriptions"),
-        )
+        assert unresolved  # a watchdog fires only for a topic awaiting its answer
+        if len(unresolved) == 1:
+            others = ""  # the older topics the refusal may answer instead
+            if self._noack:
+                unconfirmed = prose_list(sorted(self._noack), "subscriptions")
+                others = f" while Massive has not confirmed {unconfirmed} either"
+            logger.info(
+                '%s: Massive answered a subscription step with "%s" and named no subscription%s, '
+                "so the library sends %s again alone to be sure the refusal is its.",
+                self._url,
+                message,
+                others,
+                unresolved[0],
+            )
+        else:
+            logger.info(
+                '%s: Massive answered a subscription step with "%s" and named no subscription, '
+                "so the library sends its subscriptions again in parts to find the refused "
+                "ones: %s.",
+                self._url,
+                message,
+                prose_list(unresolved, "subscriptions"),
+            )
         self._search = RefusalSearch(unresolved, group=str, class_of=_topic_class)
         self._search_message = message
         self._held = set(unresolved)
@@ -707,7 +734,6 @@ class Subscriptions:
             self._pending.discard(topic)
             self._sent.discard(topic)
             self._cancel(topic)
-        return True
 
     def _judge_part(self) -> None:
         """Give the search Massive's answer to its part in flight.
@@ -766,9 +792,9 @@ class Subscriptions:
         """
         refused = tuple(t for t in search.refused_items if t in self._held)
         logger.info(
-            "%s: the search of a refused subscription step sent %d parts and found %s refused.",
+            "%s: the search of a refused subscription step sent %s and found %s refused.",
             self._url,
-            search.requests,
+            counted(search.requests, "part"),
             prose_list(sorted(refused), "subscriptions") if refused else "no subscription",
         )
         self._search = None
@@ -852,8 +878,8 @@ class Subscriptions:
         The first timeout re-sends the topic alone, while its step is still in flight; the
         second marks it `NO_ACK` and makes sure a round of re-sends is scheduled
         (`_resend_round`). Nothing reconnects (see the class). The timeout of a part of a
-        search judges the part instead, and the first timeout of a step Massive refused
-        without naming a topic judges the step.
+        search judges the part instead, and the first timeout of a step after Massive refused
+        it without naming a topic, at either attempt, judges the step.
 
         Args:
             topic: The topic.
@@ -869,7 +895,8 @@ class Subscriptions:
             self._judge_part()
             self.reconcile()
             return
-        if attempt == 1 and self._step_refusal is not None and self._judge_step():
+        if self._step_refusal is not None:
+            self._judge_step()
             self.reconcile()
             return
         if attempt < _NO_ACK_ATTEMPT:

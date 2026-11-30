@@ -94,6 +94,7 @@ orjson = [
 
 [project.urls]
 Homepage = "https://github.com/deephaven-examples/deephaven-massive"
+Documentation = "https://deephaven-examples.github.io/deephaven-massive/"
 Repository = "https://github.com/deephaven-examples/deephaven-massive"
 Issues = "https://github.com/deephaven-examples/deephaven-massive/issues"
 

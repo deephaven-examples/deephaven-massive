@@ -2757,7 +2757,8 @@ def test_futures_tickers_starting_with_zero_are_on_the_contracts_list(
     then every ticker starting with `0` (up to 200, 2 requests). Skips when no file holds such a
     ticker: then nothing shows whether the list would hold one, and if that lasts, Massive's
     fix may have renamed them, which the check that such tickers are gone shows. A pass means
-    the list holds every one: Massive fixed it, so close the issue.
+    the list holds every one: Massive fixed this part, so close the issue once the check of the
+    FX Link and SOFR-Fed Funds spreads passes too.
     """
     week = _week_of_tickers(live_flat_files, evidence)
     unlisted, asked = _zero_tickers_unlisted(live_rest, week, evidence)

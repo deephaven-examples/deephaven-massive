@@ -98,7 +98,8 @@ def test_a_tracked_check_is_a_strict_expected_failure_naming_its_issue() -> None
         "raises": massive_problems.ProblemShownError,
         "reason": (
             "a check of the open Massive problem of issue #803: it fails while the problem "
-            "lasts, and a pass means Massive fixed it, so close issue #803"
+            "lasts, and a pass means Massive fixed what it checks, so close issue #803 once its "
+            "checks show the whole problem fixed"
         ),
     }
 

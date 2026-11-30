@@ -137,9 +137,9 @@ by an open GitHub issue here. Each has checks marked `massive_issue(N)`, with N 
 number. A check asserts what Massive's fix would bring, so while the problem lasts it fails as
 expected: pytest shows it as `XFAIL`, which is not a failure. The day Massive fixes the problem,
 the check passes, and pytest reports it as a failure, `[XPASS(strict)]`, whose reason names the
-issue to close. A check whose request Massive refuses skips as any other test does, and one that
-fails otherwise (a request fails or returns nothing) is a plain failure that says nothing about
-the problem.
+issue to close once its checks show the whole problem fixed. A check whose request Massive
+refuses skips as any other test does, and one that fails otherwise (a request fails or returns
+nothing) is a plain failure that says nothing about the problem.
 
 The `XFAIL` line gives only the issue, so each check also records what it found in the run's
 evidence, with Massive's values, whichever way it went: a line such as `Massive problem present:

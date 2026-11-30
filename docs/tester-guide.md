@@ -271,9 +271,8 @@ docker run --rm --name massive-test -p 10000:10000 \
 ```
 
 The server prints `Server started on port 10000`. Open
-<http://localhost:10000/?psk=massive-test> in your browser, which signs you in. The server runs
-as `root`, so the two `-v` options give it your `~/massive-test` and `~/massive` folders at the
-same `~` paths. To check, run this in a second terminal, and you should see `checklist.md`:
+<http://localhost:10000/?psk=massive-test> in your browser, which signs you in. The two `-v`
+options give the server your `~/massive-test` and `~/massive` folders at the same `~` paths. To check, run this in a second terminal, and you should see `checklist.md`:
 
 ```bash
 docker exec massive-test ls /root/massive-test
@@ -1063,12 +1062,12 @@ stay open, and their tables keep updating.
 for the maintainer. You start it once and leave it running for at least five trading days. A
 check Massive refuses runs again each trading day, so you can change plans during the test.
 
-Keep your key free of other programs while the run goes: a live check can't stream while another
+Keep your key free of other programs for the whole run: a live check can't stream while another
 program holds the key's connection. Two kinds of check keep the key busy for many hours:
 
 | Check | When, in New York time | What it needs |
 |---|---|---|
-| A stream day: a trading day of live data | A probe at 03:15, then streams from 03:45 to 20:30, on a day the program picks | A key Massive streams to |
+| A stream day: a trading day of live data | A probe of the key at 03:15, then streams from 03:45 to 20:30, on a day the program picks | A key Massive streams to |
 | A stream night: Bitcoin, Ether, and the ES and NQ futures overnight | 16:30 to 09:30 the next morning, on an evening before a full trading day | Streamed crypto or futures |
 
 <a id="check-the-computer"></a>
@@ -1155,7 +1154,9 @@ its status, and a table of counts per group. Most statuses need nothing from you
 | Status | What you do |
 |---|---|
 | `passed` or `not run` | Nothing |
-| `skipped:` and a reason, or `not started (optional)` | Nothing. Its market was closed, or another condition of the moment stopped it, and it runs again. |
+| `skipped:` and a reason | Nothing. Its market was closed, or another condition of the moment stopped it, and it runs again. |
+| `not started (optional)` | Nothing. It's the [upgrade check](#upgrade-check), which you run only when your issue asks. |
+| `problem present` or `problem fixed` | Nothing. The check tracks a known problem of Massive's, and the maintainer reads whether it's still there. |
 | `skipped: not listed as delayed:` | List the subscription it names in `delayed_subscriptions` of your settings file, then stop and resume the run. |
 | `refused:` and Massive's answer | Nothing. Massive refused data your key lacks, and the check runs again each trading day. If your dashboard shows your key holds that data, say so on your issue. |
 | `failed` or `error` | Nothing. A failed check runs once more by itself, and the maintainer reads both attempts in the results. |
@@ -1291,7 +1292,7 @@ but never their values.
 The test ends when the live checks have covered five trading days and, if Massive streams to
 your key, one stream day run to its end at 20:30. Then send your results and clean up:
 
-1. Stop the live run with Control-C in its terminal, and stop any Deephaven server the same way.
+1. Stop the live run with Control-C in its terminal.
 2. In the live run's terminal, [pack the results](#pack-the-results).
 3. On your results issue, paste your checklist, and attach the newest `live-results-<date>.zip`
    and any bug-report zips you haven't sent.

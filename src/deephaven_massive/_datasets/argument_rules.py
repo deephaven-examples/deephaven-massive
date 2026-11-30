@@ -44,11 +44,12 @@ ARGUMENT_RULES: Final = MappingProxyType(
             "row is skipped, and `m.problems()` lists it.\n"
             "- To convert another source's tickers, use `dm.canonicalize_symbols` for a table "
             "or `dm.canonical_symbol` for one value. A stock needs the source's convention: "
-            "`convention=dm.SymbolConvention.YAHOO` converts Yahoo's `BRK-B` to `BRK.B`. A row "
+            '`dm.canonical_symbol("BRK-B", dm.AssetClass.STOCKS, '
+            "convention=dm.SymbolConvention.YAHOO)` returns `BRK.B`. A row "
             "that doesn't convert gets a null `Symbol`, which every dataset skips."
         ),
         "start": (
-            "The first day or moment of the range. Give `start` and `end` as two dates or two "
+            "The first day or instant of the range. Give `start` and `end` as two dates or two "
             "instants.\n"
             "\n"
             '- A date is text such as `"2025-06-02"`, a Python `date`, or a Deephaven '
@@ -64,7 +65,7 @@ ARGUMENT_RULES: Final = MappingProxyType(
         "end": (
             "The last day of the range, included, or the instant the range stops, excluded. Give "
             "it in the same form as `start`. Leave it out for no end. Rows dated "
-            "in the future, such as upcoming dividends, then come back too."
+            "in the future, such as upcoming IPOs, then come back too."
         ),
         "date": "One calendar day, in the same forms as a `start` date.",
         "as_of": (
@@ -113,9 +114,10 @@ ARGUMENT_RULES: Final = MappingProxyType(
             "reads REST instead when REST can serve the read. When it must read flat files "
             "(`dm.ALL`, or `source=dm.HistorySource.FLAT_FILES`):\n"
             "\n"
-            "- Left out, the read tries every exchange and skips each one Massive refuses. It "
-            "logs one warning naming them. The table's description names them too. For a "
-            "watchlist, each symbol's `Transport` in `m.symbol_reads()` shows them instead.\n"
+            "- Left out, the read tries every exchange and skips each one Massive refuses. "
+            "`m.problems()` lists each exchange it skipped. The table's description names "
+            "them too. For a watchlist, each symbol's `Transport` in `m.symbol_reads()` "
+            "shows them instead.\n"
             "- An exchange you name follows the `refused_venues` cause of "
             "[`on_error`](#on_error).\n"
             "- If Massive refuses every exchange, the read fails."
@@ -130,10 +132,7 @@ ARGUMENT_RULES: Final = MappingProxyType(
             "`refused_venues`, which raises. `help(dm.ErrorPolicy)` lists the causes. "
             "[Bad symbols and rows]("
             "https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/configuration.md#on-error"
-            ") says what each value does.\n"
-            "\n"
-            "A live call whose policy changes any cause's setting gets its own stream in "
-            "`m.streams()`."
+            ") says what each value does."
         ),
     }
 )

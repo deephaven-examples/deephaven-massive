@@ -70,9 +70,9 @@ m = dm.MassiveSession(dataclasses.replace(config, max_concurrency=4))
 
 ## Keep keys out of the file
 
-A settings file can't hold your keys: loading a file that names one fails. With a settings file,
-set your keys as environment variables, since `from_file()` reads the API key from
-`MASSIVE_API_KEY` and fails without it. Without a file, you can pass them in code as the
+A settings file can't hold your keys: loading a file that names one fails. Set your keys as
+environment variables instead. `from_file()` reads the API key from `MASSIVE_API_KEY` and fails
+without it. Without a file, you can pass them in code as the
 `api_key`, `s3_access_key_id`, and `s3_secret_access_key` arguments of `dm.MassiveConfig`.
 [Environment variables](../README.md#environment-variables) names and describes each one.
 
@@ -118,25 +118,22 @@ library can't read one of them:
 `m.stocks.bars("AAPL", dm.Timespan.DAY).history("2026-10-26", "2026-10-30")`. The table gets 4
 rows. `m.problems()` lists the fifth, and the log warns once.
 
-Set every cause to `raise` when a call must fail instead of skipping a symbol or row for a
-problem of any `on_error` cause:
+To fail at the first bad symbol or row, set every cause to `raise`. A `fetch()` or
+`history()` with `wait=True` then raises. Without `wait=True`, or for a problem found after the
+call returns, the table fails, and `Error` in `m.streams()` says why. This read raises at the
+first bad row:
 
 ```python
 import deephaven_massive as dm
 
 m = dm.MassiveSession()
 bars = m.stocks.bars("AAPL", dm.Timespan.DAY, on_error=dm.ErrorPolicy(dm.OnError.RAISE))
-apple = bars.history("2026-10-26", "2026-10-30")
+apple = bars.history("2026-10-26", "2026-10-30", wait=True)
 ```
 
-To do the same for every call, pass that policy to `MassiveConfig(on_error=...)`.
-
-A `fetch()` or `history()` with `wait=True` raises an error for a problem of a cause set to
-`raise` that it finds while it waits. Such a problem found after a call returns fails the
-table, and `Error` in `m.streams()` says why.
-
-A policy can also set one cause, such as `dm.ErrorPolicy(noncanonical_symbols=dm.OnError.RAISE)`.
-In a call's policy, a cause it leaves unset follows the session's. A cause the session's policy
+To do the same for every call, pass that policy to `MassiveConfig(on_error=...)`. A policy can
+also set one cause, such as `dm.ErrorPolicy(noncanonical_symbols=dm.OnError.RAISE)`. In a
+call's policy, a cause it leaves unset follows the session's. A cause the session's policy
 leaves unset follows the default.
 
 <a id="failed-symbols"></a>
@@ -148,16 +145,18 @@ its own. By default, the other symbols keep their rows, and `m.problems()` lists
 with its cause. You can pass the symbols as a watchlist or in code, such as a list. A
 watchlist is a live table of symbols.
 
-Symbols that share one request fail together when it keeps failing with a temporary error,
-and symbols read from the same flat files fail together when a read of the files fails. Snapshots read several symbols in one request. A `history()` of many symbols can
-read them all from the same flat files. When Massive refuses a shared request, see
-[`on_error.refused_symbols`](#setting-details).
+Some symbols share a read: snapshots read several symbols in one request, and a `history()`
+of many symbols can read them all from the same flat files. Symbols that share a request fail
+together when it fails for any reason but a refusal, and symbols that share flat files fail
+together when a read of the files fails. When Massive refuses a shared request, the library
+sends it again in smaller parts to find the symbols Massive refuses, and only those fail.
 
 A symbol fails when:
 
 - Massive refuses it.
-- Its request keeps failing with a temporary error, such as HTTP 503. See
-  [`max_outage`](#setting-details).
+- Its request keeps failing with a temporary error, such as HTTP 503: in a `fetch()` or
+  `history()` of symbols in code, once its retries run out, and in a `poll()` or a read of a
+  watchlist, once the failures outlast [`max_outage`](#setting-details).
 - The library can't read any row Massive sent for it, in a `poll()` or in a `fetch()` or
   `history()` of a watchlist.
 
@@ -566,8 +565,10 @@ there:
 - `UNKNOWN`: Massive gave no label the library knows.
 
 Write the lower-case hostname alone: `business.massive.com`, not
-`wss://business.massive.com/indices` or `Business.massive.com`. The table above
-says when a class may take a `delayed.` host.
+`wss://business.massive.com/indices` or `Business.massive.com`. A host whose name
+starts with `delayed.`, such as `delayed.massive.com`, is refused for forex and
+crypto, and for any other class whose subscription `delayed_subscriptions` doesn't
+list.
 
 #### subscription_confirmation_timeout
 

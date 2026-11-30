@@ -272,8 +272,10 @@ class MassiveConfig:
             - `UNKNOWN`: Massive gave no label the library knows.
 
             Write the lower-case hostname alone: `business.massive.com`, not
-            `wss://business.massive.com/indices` or `Business.massive.com`. The table above
-            says when a class may take a `delayed.` host.
+            `wss://business.massive.com/indices` or `Business.massive.com`. A host whose name
+            starts with `delayed.`, such as `delayed.massive.com`, is refused for forex and
+            crypto, and for any other class whose subscription `delayed_subscriptions` doesn't
+            list.
         subscription_confirmation_timeout: Sets how many seconds Massive has to confirm a stream's
             channel before the library asks again. Defaults to 5 seconds.
 

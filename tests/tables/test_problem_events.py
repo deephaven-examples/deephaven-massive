@@ -69,8 +69,7 @@ def test_the_fix_for_massive_s_unreadable_rows_names_the_setting_not_a_bug_repor
     }
     assert fixes == {
         **{
-            cause: "The library withheld the row because Massive sent it in a form the library "
-            "can't read. `Detail` gives what Massive sent and why, for a report to Massive. Set "
+            cause: "`Detail` gives what Massive sent and why, for a report to Massive. Set "
             f"`{cause.value}` to `dm.OnError.IGNORE` to quiet it, or to `dm.OnError.RAISE` to "
             "fail the table."
             for cause in (
@@ -79,8 +78,7 @@ def test_the_fix_for_massive_s_unreadable_rows_names_the_setting_not_a_bug_repor
                 ProblemCause.UNCONVERTIBLE_VALUES,
             )
         },
-        ProblemCause.MALFORMED_ROWS: "The library skipped the line because Massive sent it in a "
-        "form the library can't read. `Detail` names the file and its first such line, for a "
+        ProblemCause.MALFORMED_ROWS: "`Detail` names the file and its first such line, for a "
         "report to Massive. Set `malformed_rows` to `dm.OnError.IGNORE` to quiet it, or to "
         "`dm.OnError.RAISE` to fail the read.",
     }

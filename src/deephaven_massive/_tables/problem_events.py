@@ -159,8 +159,7 @@ CAUSES: Final[Mapping[ProblemCause, CauseTraits]] = MappingProxyType(
             action=ProblemAction.SKIPPED,
             span=True,
             summary="A value of a watchlist or other table you pass isn't Massive's exact ticker, "
-            "or `dm.canonicalize_symbols` couldn't convert it, so its row is skipped. A "
-            "`fetch()`, `history()`, or stream of a static table lists it once.",
+            "or `dm.canonicalize_symbols` couldn't convert it, so its row is skipped.",
             fix="Fix or delete the row. Massive's lists, such as `m.reference.tickers()`, show "
             "its spelling.",
         ),
@@ -171,8 +170,7 @@ CAUSES: Final[Mapping[ProblemCause, CauseTraits]] = MappingProxyType(
             span=False,
             summary="Massive sent a row whose symbol the library can't read as Massive's ticker. "
             "The row is left out.",
-            fix="The library withheld the row because Massive sent it in a form the library "
-            "can't read. `Detail` gives what Massive sent and why, for a report to Massive. "
+            fix="`Detail` gives what Massive sent and why, for a report to Massive. "
             "Set `unreadable_symbols` to `dm.OnError.IGNORE` to quiet it, or to "
             "`dm.OnError.RAISE` to fail the table.",
         ),
@@ -215,8 +213,7 @@ CAUSES: Final[Mapping[ProblemCause, CauseTraits]] = MappingProxyType(
             span=False,
             summary="Massive sent a row whose symbol, time, or other key the library can't read. "
             "The row is left out.",
-            fix="The library withheld the row because Massive sent it in a form the library "
-            "can't read. `Detail` gives what Massive sent and why, for a report to Massive. "
+            fix="`Detail` gives what Massive sent and why, for a report to Massive. "
             "Set `unreadable_keys` to `dm.OnError.IGNORE` to quiet it, or to "
             "`dm.OnError.RAISE` to fail the table.",
         ),
@@ -227,8 +224,7 @@ CAUSES: Final[Mapping[ProblemCause, CauseTraits]] = MappingProxyType(
             span=False,
             summary="Massive sent a row with a value the library can't read as its column's type. "
             "The row is left out.",
-            fix="The library withheld the row because Massive sent it in a form the library "
-            "can't read. `Detail` gives what Massive sent and why, for a report to Massive. "
+            fix="`Detail` gives what Massive sent and why, for a report to Massive. "
             "Set `unconvertible_values` to `dm.OnError.IGNORE` to quiet it, or to "
             "`dm.OnError.RAISE` to fail the table.",
         ),
@@ -238,9 +234,8 @@ CAUSES: Final[Mapping[ProblemCause, CauseTraits]] = MappingProxyType(
             action=ProblemAction.SKIPPED,
             span=False,
             summary="A line of a flat file isn't a row the library can read. The line is left out.",
-            fix="The library skipped the line because Massive sent it in a form the library "
-            "can't read. `Detail` names the file and its first such line, for a report to "
-            "Massive. Set `malformed_rows` to `dm.OnError.IGNORE` to quiet it, or to "
+            fix="`Detail` names the file and its first such line, for a report to Massive. "
+            "Set `malformed_rows` to `dm.OnError.IGNORE` to quiet it, or to "
             "`dm.OnError.RAISE` to fail the read.",
         ),
         _C.REFUSED_VENUES: CauseTraits(

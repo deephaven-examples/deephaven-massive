@@ -74,7 +74,8 @@ Between releases, a build of `main` gets a development version past the latest t
    ran on, even if `main` has moved on since, then creates the GitHub Release with the CI
    build's wheel and sdist attached. A pre-release (`a`, `b`, `rc`) is marked as one, so GitHub
    never shows it as the latest. The run uses only its own `GITHUB_TOKEN`, in that one job; a
-   tag pushed with that token starts no other workflow.
+   tag pushed with that token starts no other workflow. The job runs in the `release`
+   environment, which admits runs from `main` only.
 4. **Publishes to PyPI**, only when turned on.
 
 The notes list the pull requests merged since the previous release, by title and number,
@@ -105,10 +106,9 @@ run. It uses PyPI's trusted publishing: PyPI accepts a short-lived token that Gi
 that one job, so no PyPI token is stored anywhere. To turn it on:
 
 1. On PyPI, under your account's Publishing settings, add a pending trusted publisher with
-   project `deephaven-massive`, owner `chipkent`, repository `deephaven-massive`, workflow
+   project `deephaven-massive`, owner `deephaven-examples`, repository `deephaven-massive`, workflow
    `release.yml`, and environment `pypi`.
-2. Optionally, on GitHub, under Settings, Environments, create the environment `pypi` with a
-   required reviewer, so each upload waits for your approval.
+2. The repository's `pypi` environment must exist and admit runs from `main` only.
 3. Flip the switch: under Settings, Secrets and variables, Actions, Variables, add the
    repository variable `PUBLISH_TO_PYPI` with the value `true`.
 

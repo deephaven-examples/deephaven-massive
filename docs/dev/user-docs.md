@@ -571,7 +571,7 @@ block, then what to notice and the one idea, and a bridge to the next. See
 - Give every cited section an explicit anchor, `<a id="install"></a>`, on the line before its
   heading. Keep the id when you reword the heading.
 - A docstring cites a page by its full URL,
-  `https://github.com/chipkent/deephaven-massive/blob/main/<page>#<anchor>`. PyPI shows the
+  `https://github.com/deephaven-examples/deephaven-massive/blob/main/<page>#<anchor>`. PyPI shows the
   README but can't resolve a relative path, so the README links every other file, its images
   included, by full URL; the other user pages link each other with a relative path. When you
   move or rename an anchor, rewrite its citations in the same PR; `tests/test_docs.py` fails

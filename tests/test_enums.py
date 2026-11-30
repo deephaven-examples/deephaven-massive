@@ -13,7 +13,7 @@ from deephaven.table_factory import InputTable
 
 import deephaven_massive as dm
 from deephaven_massive import _enums
-from deephaven_massive._enums import ChannelFamily, Recency, _require_enum
+from deephaven_massive._enums import ChannelFamily, IndexPrefix, Recency, _require_enum
 from deephaven_massive._massive import ParamKind, Transport, source, sources
 
 EXPECTED_VALUES: dict[type[StrEnum], list[str]] = {
@@ -138,8 +138,29 @@ def test_ticker_type_mirrors_the_tickers_type_parameter() -> None:
 def test_internal_enums() -> None:
     assert [m.value for m in Recency] == ["REALTIME", "DELAYED", "UNKNOWN"]
     assert [m.value for m in ChannelFamily] == ["TICK", "FMV"]
+    assert [m.value for m in IndexPrefix] == ["NONE", "FROM_CFI", "BY_ROOT", "BY_UNDERLYING"]
     assert not hasattr(dm, "Recency")
     assert not hasattr(dm, "ChannelFamily")
+    assert not hasattr(dm, "IndexPrefix")
+
+
+@pytest.mark.parametrize("prefix", list(IndexPrefix))
+def test_every_index_prefix_names_the_column_its_lookup_prefixes(prefix: IndexPrefix) -> None:
+    # The rows of the two lookup datasets name an index bare in one column until the lookup.
+    expected = {
+        IndexPrefix.NONE: None,
+        IndexPrefix.FROM_CFI: None,
+        IndexPrefix.BY_ROOT: "Underlying",
+        IndexPrefix.BY_UNDERLYING: "Symbol",
+    }
+    assert prefix.prefixed_by_lookup == expected[prefix]
+
+
+def test_an_index_prefix_no_case_handles_names_no_column() -> None:
+    # The property itself, past the member lookup, so a value that is no member reaches it.
+    unbound = vars(IndexPrefix)["prefixed_by_lookup"]
+    with pytest.raises(AssertionError, match="got: 'other'"):
+        unbound.fget("other")
 
 
 def test_require_enum_returns_members() -> None:
@@ -197,6 +218,7 @@ def test_module_exports() -> None:
     assert set(_enums.__all__) == {e.__name__ for e in EXPECTED_VALUES} | {
         "Recency",
         "ChannelFamily",
+        "IndexPrefix",
         "subscription_of",
         "ClassFromPrefix",
         "NotBars",
@@ -352,6 +374,8 @@ ENUM_PARAMETERS = {
     "ErrorPolicy.__init__.noncanonical_symbols": _POLICY_CAUSES,
     "ErrorPolicy.__init__.unreadable_symbols": _POLICY_CAUSES,
     "ErrorPolicy.__init__.unavailable_symbols": _POLICY_CAUSES,
+    "ErrorPolicy.__init__.refused_symbols": _POLICY_CAUSES,
+    "ErrorPolicy.__init__.unrequested_symbols": _POLICY_CAUSES,
     "ErrorPolicy.__init__.unreadable_keys": _POLICY_CAUSES,
     "ErrorPolicy.__init__.unconvertible_values": _POLICY_CAUSES,
     "ErrorPolicy.__init__.malformed_rows": _POLICY_CAUSES,
@@ -461,6 +485,9 @@ ENUM_PARAMETERS = {
             "OptionsNamespace.contracts.order",
             "OptionsNamespace.open_interest.contract_type",
             "OptionsNamespace.open_interest.order",
+            "OptionsNamespace.open_interest_by_underlying.order",
+            "OptionsNamespace.greeks.contract_type",
+            "OptionsNamespace.greeks.order",
             "OptionsNamespace.unusual_trades.order",
         ),
         "namespaces/test_options.py::test_enum_arguments_reject_plain_strings",

@@ -1314,7 +1314,7 @@ def stamp_rule(
     return StampRule(zone, known, what, timespan, request.multiplier, warnings, months=months)
 
 
-ISSUES_URL: Final = "https://github.com/chipkent/deephaven-massive/issues"
+ISSUES_URL: Final = "https://github.com/deephaven-examples/deephaven-massive/issues"
 """Where an unexpected bar stamp is reported, so its day cut can be settled."""
 
 _WEEKDAY_NAMES: Final = (

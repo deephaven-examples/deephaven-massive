@@ -10,8 +10,8 @@ per (asset class, channel family), before the first connection, and never by ope
 connection to try:
 
 - the FMV family always uses the one host its class's FMV page lists (`feeds.fmv_host`);
-- a TICK host pinned in `MassiveConfig.websocket_hosts` is used as is (the configuration has checked
-  it against `delayed_subscriptions`), and its recency is what Massive says (`_pinned`);
+- a TICK host pinned in `MassiveConfig.websocket_hosts` is used as given, whether or not its
+  subscription is listed, and its recency is what Massive says (`_pinned`);
 - a listed subscription uses `delayed.massive.com`, with no request: the user asked for the
   delayed feed, so no answer from Massive changes the host;
 - forex and crypto have one documented host, `socket.massive.com`, so no request is made;
@@ -224,12 +224,16 @@ def _real_time(asset_class: AssetClass, evidence: str) -> HostDecision:
     return HostDecision(REALTIME_HOST, Recency.REALTIME, evidence)
 
 
-def _unconfirmed_real_time(asset_class: AssetClass, evidence: str) -> HostDecision:
+def _unconfirmed_real_time(
+    asset_class: AssetClass, evidence: str, *, listed: AbstractSet[Subscription]
+) -> HostDecision:
     """Return the real-time host's decision when the snapshot gave no usable answer, with a WARNING.
 
     Args:
         asset_class: The class.
         evidence: What the snapshot showed, for the log and the `m.connections()` row.
+        listed: `MassiveConfig.delayed_subscriptions`, which the WARNING's fix repeats with
+            the class's subscription added.
 
     Returns:
         `socket.massive.com`, `REALTIME`, with the evidence.
@@ -243,13 +247,19 @@ def _unconfirmed_real_time(asset_class: AssetClass, evidence: str) -> HostDecisi
         subscription,
         REALTIME_HOST,
         evidence if evidence.endswith(".") else f"{evidence}.",
-        delayed_fix(subscription, purpose="To connect to Massive's delayed feed instead"),
+        delayed_fix(
+            subscription, listed=listed, purpose="To connect to Massive's delayed feed instead"
+        ),
     )
     return HostDecision(REALTIME_HOST, Recency.REALTIME, evidence)
 
 
 def _from_labels(
-    asset_class: AssetClass, *, subscription: Subscription, labels: RecencyLabels
+    asset_class: AssetClass,
+    *,
+    subscription: Subscription,
+    labels: RecencyLabels,
+    listed: AbstractSet[Subscription],
 ) -> HostDecision:
     """Decide the real-time feed of a subscription not listed as delayed, from its snapshot.
 
@@ -258,6 +268,8 @@ def _from_labels(
         subscription: Its subscription.
         labels: The snapshot's recency labels, read from its rows without the per-ticker error
             rows.
+        listed: `MassiveConfig.delayed_subscriptions`, which each message's fix repeats with
+            the subscription added.
 
     Returns:
         The real-time host, `REALTIME`, with the label as evidence; a WARNING when the label
@@ -268,19 +280,21 @@ def _from_labels(
     """
     if labels.delayed is not None:
         refusal = delayed_refusal(
-            subscription, f"{asset_class} streams", labels.delayed, streams=True
+            subscription, f"{asset_class} streams", labels.delayed, listed=listed, streams=True
         )
         raise refusal
     if labels.unknown is not None:
         field, value = labels.unknown
         return _unconfirmed_real_time(
-            asset_class, f"{field}={value!r}, neither DELAYED nor REAL-TIME, in the snapshot"
+            asset_class,
+            f"{field}={value!r}, neither DELAYED nor REAL-TIME, in the snapshot",
+            listed=listed,
         )
     if labels.real_time is not None:
         return _real_time(asset_class, labels.real_time)
     evidence = _NO_TIMEFRAME.format(asset_class)
     if asset_class is AssetClass.INDICES:  # the field is documented: its absence is anomalous
-        return _unconfirmed_real_time(asset_class, evidence)
+        return _unconfirmed_real_time(asset_class, evidence, listed=listed)
     return _real_time(asset_class, evidence)
 
 
@@ -330,31 +344,33 @@ def decide(
         MassiveError: If `fetch` fails otherwise (a transport failure, a server error) and no
             host is pinned; for a pinned host, only a library defect (`_pinned_recency`).
     """
-    subscription = subscription_of(asset_class)
-    listed = subscription in delayed_subscriptions
     if family is ChannelFamily.FMV:
         return HostDecision(
             fmv_host(asset_class), Recency.REALTIME, "FMV channel's documented host"
         )
     host = websocket_hosts.get(asset_class)
     if host is not None:
-        return _pinned(asset_class, host, listed=listed, fetch=fetch)
+        return _pinned(asset_class, host, fetch=fetch)
     if asset_class in (AssetClass.FOREX, AssetClass.CRYPTO):
         return HostDecision(REALTIME_HOST, Recency.REALTIME, "single documented host")
-    if listed:
+    if subscription_of(asset_class) in delayed_subscriptions:
         logger.info(
             "%s WebSocket host: %s (MassiveConfig.delayed_subscriptions)",
             asset_class.value,
             DELAYED_HOST,
         )
         return HostDecision(DELAYED_HOST, Recency.DELAYED, "MassiveConfig.delayed_subscriptions")
-    return _from_snapshot(asset_class, SNAPSHOT_PROBES[asset_class], fetch)
+    return _from_snapshot(
+        asset_class, SNAPSHOT_PROBES[asset_class], fetch, listed=delayed_subscriptions
+    )
 
 
 def _from_snapshot(
     asset_class: AssetClass,
     probe: SnapshotProbe,
     fetch: Callable[[SnapshotProbe], SnapshotAnswer],
+    *,
+    listed: AbstractSet[Subscription],
 ) -> HostDecision:
     """Decide a class's host from its snapshot: the last rule of `decide`.
 
@@ -362,6 +378,7 @@ def _from_snapshot(
         asset_class: The class of the stream.
         probe: The class's snapshot request (`SNAPSHOT_PROBES`).
         fetch: Sends the request, as `decide` takes it.
+        listed: `MassiveConfig.delayed_subscriptions`, for each message's fix.
 
     Returns:
         The real-time host with the refusal as its evidence when Massive refuses the snapshot
@@ -375,11 +392,15 @@ def _from_snapshot(
     try:
         answer = fetch(probe)
     except EntitlementError as error:
-        return _unconfirmed_real_time(asset_class, _REFUSED_SNAPSHOT.format(probe.path, error))
+        return _unconfirmed_real_time(
+            asset_class, _REFUSED_SNAPSHOT.format(probe.path, error), listed=listed
+        )
     labels = _labels(answer)
     if isinstance(labels, str):
-        return _unconfirmed_real_time(asset_class, _REFUSED_SNAPSHOT.format(probe.path, labels))
-    return _from_labels(asset_class, subscription=subscription, labels=labels)
+        return _unconfirmed_real_time(
+            asset_class, _REFUSED_SNAPSHOT.format(probe.path, labels), listed=listed
+        )
+    return _from_labels(asset_class, subscription=subscription, labels=labels, listed=listed)
 
 
 def _labels(answer: SnapshotAnswer) -> RecencyLabels | str:
@@ -423,11 +444,7 @@ class _PinnedRecency:
 
 
 def _pinned(
-    asset_class: AssetClass,
-    host: str,
-    *,
-    listed: bool,
-    fetch: Callable[[SnapshotProbe], SnapshotAnswer],
+    asset_class: AssetClass, host: str, *, fetch: Callable[[SnapshotProbe], SnapshotAnswer]
 ) -> HostDecision:
     """Decide a TICK host pinned in `websocket_hosts`: the pinned host, with Massive's recency.
 
@@ -435,12 +452,13 @@ def _pinned(
     raises: a snapshot labelled delayed shows the stream `DELAYED` (no other host serves the
     data the user pinned, such as index values), and a snapshot Massive refuses, or whose
     read fails, leaves the recency `UNKNOWN`, as a refusal of the stream itself says what
-    Massive serves there. The recency never comes from the host's name.
+    Massive serves there. The recency never comes from the host's name, nor from
+    `delayed_subscriptions`: a listed subscription pinned to a real-time host on a key Massive
+    serves in real time is `REALTIME`, as Massive labels it.
 
     Args:
         asset_class: The class of the stream.
         host: The pinned host.
-        listed: Whether the class's subscription is in `delayed_subscriptions`.
         fetch: Sends the class's snapshot request, as `decide` takes it.
 
     Returns:
@@ -452,7 +470,7 @@ def _pinned(
         MassiveError: If the snapshot's read fails with a library defect
             (`_pinned_recency`).
     """
-    found = _pinned_recency(asset_class, listed=listed, fetch=fetch)
+    found = _pinned_recency(asset_class, fetch=fetch)
     evidence = f"{_PINNED}, {found.why}"
     if found.warn:
         logger.warning(
@@ -472,27 +490,21 @@ def _pinned(
 
 
 def _pinned_recency(
-    asset_class: AssetClass, *, listed: bool, fetch: Callable[[SnapshotProbe], SnapshotAnswer]
+    asset_class: AssetClass, *, fetch: Callable[[SnapshotProbe], SnapshotAnswer]
 ) -> _PinnedRecency:
-    """Return a pinned host's recency, from the settings or from Massive's snapshot.
+    """Return a pinned host's recency, from Massive's snapshot.
 
     Args:
         asset_class: The class of the stream.
-        listed: Whether the class's subscription is in `delayed_subscriptions`, so the user
-            asked for Massive's delayed data (the configuration has checked that the pin is a
-            `delayed.` host).
         fetch: Sends the class's snapshot request.
 
     Returns:
-        `DELAYED` for a listed subscription, with no request; otherwise what the class's
-        snapshot (`SNAPSHOT_PROBES`) shows (`_pinned_labels`), or `UNKNOWN` when Massive
-        refuses it or its read fails other than with a library defect.
+        What the class's snapshot (`SNAPSHOT_PROBES`) shows (`_pinned_labels`), or `UNKNOWN`
+        when Massive refuses it or its read fails other than with a library defect.
 
     Raises:
         MassiveError: If the read fails with a library defect (`_leaves_recency_unknown`).
     """
-    if listed:
-        return _PinnedRecency(Recency.DELAYED, "MassiveConfig.delayed_subscriptions")
     probe = SNAPSHOT_PROBES[asset_class]
     try:
         answer = fetch(probe)
@@ -589,7 +601,7 @@ def refusal_note(spec: DatasetSpec) -> str:
 
     Returns:
         For example `"options.admin_messages streams only in real time. Its plans are listed at
-        https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/options.admin_messages.md."`,
+        https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/options.admin_messages.md."`,
         or `"Massive documents stocks.fmv only on its Business feed, business.massive.com. Its
         plans are listed at ..."`; `""` for a dataset whose pages document several hosts.
     """

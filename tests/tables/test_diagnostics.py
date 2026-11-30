@@ -102,9 +102,9 @@ def test_column_sets() -> None:
         "Evidence",
         "State",
         "Topics",
-        "AckedTopics",
+        "ConfirmedTopics",
         "PendingTopics",
-        "NoAckTopics",
+        "UnconfirmedTopics",
         "BufferedRows",
         "Reconnects",
         "LastMessageAt",
@@ -633,9 +633,9 @@ def test_fresh_rows_start_at_zero() -> None:
     )
     counts = (
         "Topics",
-        "AckedTopics",
+        "ConfirmedTopics",
         "PendingTopics",
-        "NoAckTopics",
+        "UnconfirmedTopics",
         "BufferedRows",
         "Reconnects",
     )
@@ -982,7 +982,7 @@ def test_a_thread_that_died_of_an_exception_is_a_library_bug() -> None:
         "This table no longer updates because a library thread of its session died: "
         "RuntimeError('boom'). The log holds the traceback. This is a bug in deephaven-massive. "
         "Turn on dm.enable_debug_logging(), reproduce it, and report it with the log and "
-        "m.streams() at https://github.com/chipkent/deephaven-massive/issues. Open a new "
+        "m.streams() at https://github.com/deephaven-examples/deephaven-massive/issues. Open a new "
         "dm.MassiveSession() to go on."
     )
     assert (died.source, died.is_bug) == (dm.ErrorSource.LIBRARY, True)
@@ -1000,7 +1000,7 @@ def test_a_diagnostics_view_refused_after_a_thread_died_says_whose_death_it_was(
         "This session's diagnostics tables failed when a library thread died: "
         "RuntimeError('boom'). The log holds the traceback. This is a bug in deephaven-massive. "
         "Turn on dm.enable_debug_logging(), reproduce it, and report it with the log and "
-        "m.streams() at https://github.com/chipkent/deephaven-massive/issues. Open a new "
+        "m.streams() at https://github.com/deephaven-examples/deephaven-massive/issues. Open a new "
         "dm.MassiveSession() to go on."
     )
     assert diagnostics_died(KeyboardInterrupt()) == (
@@ -1015,7 +1015,7 @@ def test_an_item_the_writer_has_no_rule_for_is_a_defect(dh_exec_ctx: ExecutionCo
     expected = (
         "The diagnostics tables' queue holds an unknown item: 'text'. This is a bug in "
         "deephaven-massive. Turn on dm.enable_debug_logging(), reproduce it, and report it with "
-        "the log and m.streams() at https://github.com/chipkent/deephaven-massive/issues."
+        "the log and m.streams() at https://github.com/deephaven-examples/deephaven-massive/issues."
     )
     with pytest.raises(BrokenGuaranteeError, match=rf"^{re.escape(expected)}$"):
         diagnostics._apply(["text"])

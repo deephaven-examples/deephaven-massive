@@ -7,9 +7,14 @@ with a body, a changed-file list, and a diff, as the hook and the workflow do.
 from __future__ import annotations
 
 import importlib.util
+import io
 import json
+import os
 import pathlib
+import re
 import subprocess
+import sys
+import textwrap
 from typing import TYPE_CHECKING
 
 import pytest
@@ -18,7 +23,10 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from types import ModuleType
 
-_SCRIPT = pathlib.Path(__file__).resolve().parents[2] / "scripts" / "check_pr_body.py"
+_ROOT = pathlib.Path(__file__).resolve().parents[2]
+_SCRIPT = _ROOT / "scripts" / "check_pr_body.py"
+#: The Conventional PR workflow, which builds the file list CI passes to the script.
+_WORKFLOW = _ROOT / ".github" / "workflows" / "conventional-pr-check.yml"
 
 
 @pytest.fixture(scope="module")
@@ -111,7 +119,7 @@ def test_a_question_mark_in_a_quote_code_span_or_link_asks_nothing(check: Module
         '- The owner, 2026-11-14: "Shouldn\'t it accept validly specified symbols?" Yes.\n'
         "  > Q: Should the converters raise by default? A: yes, as the rest of the API does.\n"
         "- The call `m.stocks.trades(symbols=?)` is refused.\n"
-        "- See https://github.com/chipkent/deephaven-massive/pull/613?diff=split.\n"
+        "- See https://github.com/deephaven-examples/deephaven-massive/pull/613?diff=split.\n"
     )
     assert check.find_problems(body, [], "") == []
 
@@ -357,6 +365,75 @@ def test_main_reads_a_body_file_and_reports_the_exit_status(
     assert check.main(["--body-file", str(body)]) == 0
 
 
+@pytest.mark.parametrize(
+    "errors",
+    [
+        pytest.param("strict", id="a-UTF-8-locale-such-as-en_US"),
+        pytest.param("surrogateescape", id="the-C-locale"),
+    ],
+)
+def test_a_rule_file_name_the_encoding_cannot_read_is_printed_and_written_escaped(
+    *,
+    check: ModuleType,
+    tmp_path: pathlib.Path,
+    monkeypatch: pytest.MonkeyPatch,
+    errors: str,
+) -> None:
+    # A Latin-1 byte, as the workflow's `--changed-file` and `git diff -z` read it, decodes to a
+    # lone surrogate; written as it is, the message would raise instead of printing.
+    name = os.fsdecode(b".claude/skills/caf\xe9/SKILL.md")
+    body = tmp_path / "body.md"
+    body.write_text("## Summary\n\nA new skill.\n")
+    output = tmp_path / "out.txt"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(output))
+    printed = io.BytesIO()
+    stdout = io.TextIOWrapper(printed, encoding="utf-8", errors=errors)
+    monkeypatch.setattr(sys, "stdout", stdout)
+    assert check.main(["--body-file", str(body), "--changed-file", name]) == 1
+    message = (
+        r"The pull request changes a rule (.claude/skills/caf\xe9/SKILL.md) without the "
+        "question and the owner's dated answer that approve it (AGENTS.md, an approval is a "
+        "decision file or the owner's answer to a question)."
+    )
+    stdout.flush()
+    assert printed.getvalue().decode() == f"{message}\n"
+    written = output.read_text(encoding="utf-8").splitlines()
+    assert written[1:-1] == [message]
+    assert written[0] == f"error_message<<{written[-1]}"
+
+
+#: A rewrite of a rule in a diff that also adds a Latin-1 line, `café` with a byte UTF-8 never
+#: uses alone, as `git diff` writes a Latin-1 text file to the workflow's `--diff-file`.
+_LATIN_1_DIFF = (
+    b"diff --git a/x.txt b/x.txt\n--- a/x.txt\n+++ b/x.txt\n@@ -0,0 +1 @@\n+caf\xe9\n"
+    + AGENTS_DIFF.encode()
+)
+
+
+def test_a_diff_file_with_a_byte_utf_8_cannot_read_is_read_and_checked(
+    *,
+    check: ModuleType,
+    tmp_path: pathlib.Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("GITHUB_OUTPUT", str(tmp_path / "out.txt"))
+    body, diff = tmp_path / "body.md", tmp_path / "diff.patch"
+    diff.write_bytes(_LATIN_1_DIFF)
+    arguments = ["--body-file", str(body), "--diff-file", str(diff)]
+    body.write_text("## Summary\n\nClean.\n")
+    assert check.main(arguments) == 0
+    body.write_text(ANSWERED)
+    assert check.main([*arguments, "--changed-file", "AGENTS.md"]) == 1
+    assert "Decisions touched" in capsys.readouterr().out
+    body.write_text(ANSWERED + "\n- Decisions touched: none.\n")
+    assert check.main([*arguments, "--changed-file", "AGENTS.md"]) == 0
+
+
+def test_a_readable_rule_file_name_is_printed_as_it_is(check: ModuleType) -> None:
+    assert check.readable(".claude/skills/café/SKILL.md") == ".claude/skills/café/SKILL.md"
+
+
 def test_main_without_a_draft_in_the_worktree_passes_and_says_so(
     *,
     check: ModuleType,
@@ -379,39 +456,278 @@ def _fake_run(outputs: dict[str, str]) -> Callable[[list[str]], str]:
     return run
 
 
+#: The flags that keep the user's settings out of the diff the rules read.
+_DIFF = (
+    "git diff --no-color --no-ext-diff --no-textconv --no-relative --src-prefix=a/ --dst-prefix=b/"
+)
+#: The file list, NUL-separated and of the whole repository.
+_NAMES = "git diff --name-only -z --no-relative"
+
 _LISTING = "gh api repos/{owner}/{repo}/contents/docs/dev/decisions?ref=main --jq .[].name"
 
 
-def test_main_reads_a_pull_request_with_gh(
-    check: ModuleType, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+#: A skill path git quotes in a plain `--name-only` list, as it quotes every non-ASCII name.
+_SKILL = ".claude/skills/café/SKILL.md"
+
+
+@pytest.fixture
+def pull_request_7(
+    check: ModuleType, tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> dict[str, str]:
+    """A clone whose `origin` holds `main` and pull request 7, as GitHub serves them.
+
+    The pull request rewrites a rule of `AGENTS.md` and adds a skill. Its commit is reachable
+    only from `refs/pull/7/head`, and the clone is made as a remote one is, holding only what
+    `origin`'s branches reach, so it holds the commit only once the check fetches it. After
+    the pull request branched, `main` gained `later.md`, which a two-dot diff would count as
+    the pull request's and a three-dot one, as GitHub's and the workflow's, does not.
+
+    Returns:
+        The fields `gh pr view 7` gives for the base and the commits. The clone is the working
+        directory.
+    """
+    # The user's own git settings (signing, hooks, a default branch) stay out of the test, and
+    # so does the repository a git hook running these tests points at (`GIT_INDEX_FILE`).
+    for name in [name for name in os.environ if name.startswith("GIT_")]:
+        monkeypatch.delenv(name)
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(tmp_path / "gitconfig"))
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    for role in ("AUTHOR", "COMMITTER"):
+        monkeypatch.setenv(f"GIT_{role}_NAME", "Test")
+        monkeypatch.setenv(f"GIT_{role}_EMAIL", "test@example.com")
+
+    def _git(repo: pathlib.Path, *args: str) -> str:
+        return str(check._run(["git", "-C", str(repo), *args])).strip()
+
+    origin = tmp_path / "origin"
+    _git(tmp_path, "init", "-q", "-b", "main", str(origin))
+    (origin / "AGENTS.md").write_text("- **Old rule.** Text.\n")
+    _git(origin, "add", "AGENTS.md")
+    _git(origin, "commit", "-q", "-m", "rules")
+    _git(origin, "checkout", "-q", "-b", "fix/rule")
+    (origin / "AGENTS.md").write_text("- **New rule.** Text.\n")
+    (origin / _SKILL).parent.mkdir(parents=True)
+    (origin / _SKILL).write_text("A skill.\n")
+    _git(origin, "add", "AGENTS.md", _SKILL)
+    _git(origin, "commit", "-q", "-m", "new rule")
+    head = _git(origin, "rev-parse", "HEAD")
+    _git(origin, "update-ref", "refs/pull/7/head", head)
+    _git(origin, "checkout", "-q", "main")
+    _git(origin, "branch", "-q", "-D", "fix/rule")
+    (origin / "later.md").write_text("Later.\n")
+    _git(origin, "add", "later.md")
+    _git(origin, "commit", "-q", "-m", "later")
+    clone = tmp_path / "clone"
+    # A local clone would copy every object, the pull request's commit too, so a check that
+    # never fetched it would still pass.
+    _git(tmp_path, "clone", "-q", "--no-local", str(origin), str(clone))
+    with pytest.raises(subprocess.CalledProcessError):
+        _git(clone, "cat-file", "-e", f"{head}^{{commit}}")
+    monkeypatch.chdir(clone)
+    base = _git(origin, "rev-parse", "main")
+    return {"baseRefName": "main", "baseRefOid": base, "headRefOid": head}
+
+
+def _gh_then_git(check: ModuleType, outputs: dict[str, str]) -> Callable[[list[str]], str]:
+    """A stand-in for the script's runner that fakes gh and runs git for real.
+
+    Args:
+        check: The script, whose own runner runs git.
+        outputs: gh's answer to each command, keyed by the command's words.
+
+    Returns:
+        The runner: a gh command not in `outputs` fails as gh would.
+    """
+    fake, real = _fake_run(outputs), check._run
+
+    def run(command: list[str]) -> str:
+        return real(command) if command[0] == "git" else fake(command)
+
+    return run
+
+
+_VIEW = "gh pr view 7 --json body,baseRefName,baseRefOid,headRefOid"
+
+
+def test_a_pull_request_s_diff_and_files_come_from_git_as_the_workflow_builds_them(
+    check: ModuleType, monkeypatch: pytest.MonkeyPatch, pull_request_7: dict[str, str]
 ) -> None:
-    view = {"body": CLEAN, "files": [{"path": "AGENTS.md"}], "baseRefName": "main"}
-    outputs = {
-        "gh pr view 7 --json body,files,baseRefName": json.dumps(view),
-        "gh pr diff 7": AGENTS_DIFF,
-        _LISTING: "0104-canonical-ticker-refused.md\nREADME.md\n",
-    }
-    monkeypatch.setattr(check, "_run", _fake_run(outputs))
+    # gh answers only the body, the commits, and the decisions: `gh pr diff` refuses a diff
+    # past 20,000 lines, so a call to it fails here.
+    view = {"body": CLEAN, **pull_request_7}
+    outputs = {_VIEW: json.dumps(view), _LISTING: "0104-canonical-ticker-refused.md\nREADME.md\n"}
+    monkeypatch.setattr(check, "_run", _gh_then_git(check, outputs))
+    body, changed, diff, decisions = check._from_pull_request(7)
+    assert body == CLEAN
+    assert changed == [_SKILL, "AGENTS.md"]
+    assert "-- **Old rule.** Text.\n+- **New rule.** Text.\n" in diff
+    assert "later.md" not in diff
+    assert decisions == ["0104-canonical-ticker-refused.md"]
+
+
+def test_main_reads_a_pull_request_with_gh_and_git(
+    *,
+    check: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    pull_request_7: dict[str, str],
+) -> None:
+    view = {"body": CLEAN, **pull_request_7}
+    outputs = {_VIEW: json.dumps(view), _LISTING: "0104-canonical-ticker-refused.md\n"}
+    monkeypatch.setattr(check, "_run", _gh_then_git(check, outputs))
     assert check.main(["--pr", "7"]) == 1
     assert "Decisions touched" in capsys.readouterr().out
 
 
+@pytest.mark.parametrize(
+    "setting",
+    [
+        # Each of these two changes the `diff --git a/... b/...` header the rule check reads.
+        ("diff.noprefix", "true"),
+        ("color.ui", "always"),
+        # A textconv filter that prints nothing leaves the rewrite no deleted line.
+        ("diff.blank.textconv", "true"),
+    ],
+    ids=["noprefix", "color", "textconv"],
+)
+def test_the_user_s_diff_settings_never_hide_a_rule_rewrite(
+    *,
+    check: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    pull_request_7: dict[str, str],
+    setting: tuple[str, str],
+) -> None:
+    check._run(["git", "config", *setting])
+    # The textconv filter applies to the files given its driver, here AGENTS.md.
+    pathlib.Path(".git/info/attributes").write_text("AGENTS.md diff=blank\n")
+    view = {"body": ANSWERED, **pull_request_7}
+    outputs = {_VIEW: json.dumps(view), _LISTING: "0104-canonical-ticker-refused.md\n"}
+    monkeypatch.setattr(check, "_run", _gh_then_git(check, outputs))
+    assert check.main(["--pr", "7"]) == 1
+    assert "Decisions touched" in capsys.readouterr().out
+
+
+def test_a_rule_rewrite_is_read_from_a_subdirectory_with_relative_diffs(
+    *,
+    check: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    pull_request_7: dict[str, str],
+) -> None:
+    # `diff.relative` would limit both the diff and the file list to `docs/`.
+    check._run(["git", "config", "diff.relative", "true"])
+    pathlib.Path("docs").mkdir()
+    monkeypatch.chdir("docs")
+    view = {"body": ANSWERED, **pull_request_7}
+    outputs = {_VIEW: json.dumps(view), _LISTING: "0104-canonical-ticker-refused.md\n"}
+    monkeypatch.setattr(check, "_run", _gh_then_git(check, outputs))
+    assert check.main(["--pr", "7"]) == 1
+    assert "Decisions touched" in capsys.readouterr().out
+
+
+def test_a_file_name_the_encoding_cannot_read_is_listed_and_checked(
+    *,
+    check: ModuleType,
+    tmp_path: pathlib.Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    pull_request_7: dict[str, str],
+) -> None:
+    # The pull request also adds a file whose name is Latin-1, a byte UTF-8 never uses alone.
+    # It is staged by name only, since some file systems refuse to create such a file.
+    origin, head = tmp_path / "origin", pull_request_7["headRefOid"]
+    name = os.fsdecode(b"docs/caf\xe9.md")
+
+    def _git(*args: str) -> str:
+        return str(check._run(["git", "-C", str(origin), *args])).strip()
+
+    blob = tmp_path / "blob"
+    blob.write_text("Latin-1.\n")
+    entry = f"100644,{_git('hash-object', '-w', str(blob))},{name}"
+    _git("checkout", "-q", "--detach", head)
+    _git("update-index", "--add", "--cacheinfo", entry)
+    _git("commit", "-q", "-m", "a Latin-1 name")
+    head = _git("rev-parse", "HEAD")
+    _git("update-ref", "refs/pull/7/head", head)
+    _git("checkout", "-q", "main")
+    view = {"body": ANSWERED, **pull_request_7, "headRefOid": head}
+    outputs = {_VIEW: json.dumps(view), _LISTING: "0104-canonical-ticker-refused.md\n"}
+    monkeypatch.setattr(check, "_run", _gh_then_git(check, outputs))
+    assert check._from_pull_request(7)[1] == [_SKILL, "AGENTS.md", name]
+    assert check.main(["--pr", "7"]) == 1
+    assert "Decisions touched" in capsys.readouterr().out
+
+
+#: The workflow's lines that build the changed-file list and the script's arguments from it.
+_WORKFLOW_LIST = re.compile(
+    r'^ *(git -C "\$repo" diff --name-only .*?^ *done < "\$RUNNER_TEMP/files")$',
+    re.MULTILINE | re.DOTALL,
+)
+
+
+def test_the_workflow_s_file_list_matches_the_one_the_pr_form_builds(
+    check: ModuleType, tmp_path: pathlib.Path, pull_request_7: dict[str, str]
+) -> None:
+    # The workflow fetches the base and the pull request into `pr/base` and `pr/head`.
+    base, head = pull_request_7["baseRefOid"], pull_request_7["headRefOid"]
+    check._run(["git", "fetch", "-q", "origin", f"+{base}:refs/pr/base", f"+{head}:refs/pr/head"])
+    match = _WORKFLOW_LIST.search(_WORKFLOW.read_text())
+    assert match is not None
+    script = textwrap.dedent(match.group(1)) + "\nprintf '%s\\0' \"${args[@]}\"\n"
+    env = {**os.environ, "repo": str(pathlib.Path.cwd()), "RUNNER_TEMP": str(tmp_path)}
+    printed = subprocess.run(  # noqa: S603 - a fixed argv running the workflow's own lines
+        ["bash", "-c", script],  # noqa: S607 - bash from PATH, as the workflow's runner finds it
+        check=True,
+        capture_output=True,
+        text=True,
+        env=env,
+    ).stdout
+    arguments = printed.split("\0")[:-1]
+    assert arguments[::2] == ["--changed-file"] * 2
+    assert arguments[1::2] == check._diff(base, head)[1] == [_SKILL, "AGENTS.md"]
+
+
+def test_a_pull_request_origin_does_not_hold_stops_with_what_to_do(
+    *,
+    check: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    pull_request_7: dict[str, str],
+) -> None:
+    # gh reads another repository than `origin`, whose pull request 7 is another change.
+    missing = "0" * 40
+    view = {"body": CLEAN, **pull_request_7, "headRefOid": missing}
+    outputs = {_VIEW: json.dumps(view), _LISTING: "0104-canonical-ticker-refused.md\n"}
+    monkeypatch.setattr(check, "_run", _gh_then_git(check, outputs))
+    with pytest.raises(SystemExit) as stopped:
+        check.main(["--pr", "7"])
+    assert stopped.value.code == 2
+    err = capsys.readouterr().err
+    base = pull_request_7["baseRefOid"]
+    assert f"git could not fetch pull request 7's commits {base} and {missing} from" in err
+    assert err.endswith(
+        "Run the check from a clone whose origin is the repository gh reads "
+        "(gh repo set-default --view).\n"
+    )
+
+
 def test_a_cited_decision_is_resolved_against_the_pull_request_s_base(
-    check: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path
+    *,
+    check: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    pull_request_7: dict[str, str],
 ) -> None:
     # The worktree holds decision 120; the reviewed PR's base does not.
-    monkeypatch.chdir(tmp_path)
-    folder = tmp_path / "docs" / "dev" / "decisions"
+    folder = pathlib.Path("docs") / "dev" / "decisions"
     folder.mkdir(parents=True)
     (folder / "0120-local-only.md").write_text("# 120. Local only\n")
-    view = {"body": "- Owner-approved (decision 120).\n", "files": [], "baseRefName": "main"}
-    outputs = {
-        "gh pr view 7 --json body,files,baseRefName": json.dumps(view),
-        "gh pr diff 7": "",
-        _LISTING: "0104-canonical-ticker-refused.md\n",
-    }
-    monkeypatch.setattr(check, "_run", _fake_run(outputs))
+    view = {"body": "- Owner-approved (decision 120).\n", **pull_request_7}
+    outputs = {_VIEW: json.dumps(view), _LISTING: "0104-canonical-ticker-refused.md\n"}
+    monkeypatch.setattr(check, "_run", _gh_then_git(check, outputs))
     assert check.main(["--pr", "7"]) == 1
+    assert "An approval is claimed ('Owner-approved')" in capsys.readouterr().out
 
 
 def test_the_branch_is_measured_against_its_pull_request_s_base(
@@ -422,8 +738,8 @@ def test_the_branch_is_measured_against_its_pull_request_s_base(
     (tmp_path / ".git-pr-body.md").write_text("<!-- base: fix/stale -->\n" + CLEAN)
     outputs = {
         "gh pr view --json baseRefName": json.dumps({"baseRefName": "fix/below"}),
-        "git diff origin/fix/below...HEAD": "",
-        "git diff --name-only origin/fix/below...HEAD": "src/x.py\n",
+        f"{_DIFF} origin/fix/below...HEAD": "",
+        f"{_NAMES} origin/fix/below...HEAD": "src/x.py\0",
     }
     monkeypatch.setattr(check, "_run", _fake_run(outputs))
     assert check.main([]) == 0
@@ -461,8 +777,8 @@ def test_a_stacked_branch_before_its_pull_request_is_measured_against_the_branch
     (tmp_path / ".git-pr-body.md").write_text("## Summary\n\nAdds a column.\n")
     outputs = {
         **_STACKED,
-        "git diff origin/feat/problems-table...HEAD": "",
-        "git diff --name-only origin/feat/problems-table...HEAD": "src/x.py\n",
+        f"{_DIFF} origin/feat/problems-table...HEAD": "",
+        f"{_NAMES} origin/feat/problems-table...HEAD": "src/x.py\0",
     }
     monkeypatch.setattr(check, "_run", _fake_run(outputs))
     assert check.main([]) == 0
@@ -478,8 +794,8 @@ def test_a_declared_base_is_used_before_the_open_pull_requests_are_searched(
     )
     outputs = {
         "git rev-list --count origin/feat/problems-table..HEAD": "2\n",
-        "git diff origin/feat/problems-table...HEAD": "",
-        "git diff --name-only origin/feat/problems-table...HEAD": "src/x.py\n",
+        f"{_DIFF} origin/feat/problems-table...HEAD": "",
+        f"{_NAMES} origin/feat/problems-table...HEAD": "src/x.py\0",
     }
     monkeypatch.setattr(check, "_run", _fake_run(outputs))
     assert check.main([]) == 0
@@ -500,8 +816,8 @@ def test_a_declared_base_that_already_holds_the_branch_is_ignored(
     outputs = {
         **_STACKED,
         "git rev-list --count origin/fix/mine..HEAD": "0\n",
-        "git diff origin/feat/problems-table...HEAD": "",
-        "git diff --name-only origin/feat/problems-table...HEAD": ".claude/skills/x/SKILL.md\n",
+        f"{_DIFF} origin/feat/problems-table...HEAD": "",
+        f"{_NAMES} origin/feat/problems-table...HEAD": ".claude/skills/x/SKILL.md\0",
     }
     monkeypatch.setattr(check, "_run", _fake_run(outputs))
     assert check.main([]) == 1
@@ -522,8 +838,8 @@ def test_a_declared_base_git_cannot_find_is_ignored(
     )
     outputs = {
         **_STACKED,
-        "git diff origin/feat/problems-table...HEAD": "",
-        "git diff --name-only origin/feat/problems-table...HEAD": "src/x.py\n",
+        f"{_DIFF} origin/feat/problems-table...HEAD": "",
+        f"{_NAMES} origin/feat/problems-table...HEAD": "src/x.py\0",
     }
     monkeypatch.setattr(check, "_run", _fake_run(outputs))
     assert check.main([]) == 0
@@ -552,8 +868,8 @@ def test_a_branch_cut_from_main_is_measured_against_main_and_told_how_to_declare
     outputs = {
         **_STACKED,
         "git rev-list --count origin/main..HEAD": "2\n",
-        "git diff origin/main...HEAD": "",
-        "git diff --name-only origin/main...HEAD": ".claude/skills/x/SKILL.md\n",
+        f"{_DIFF} origin/main...HEAD": "",
+        f"{_NAMES} origin/main...HEAD": ".claude/skills/x/SKILL.md\0",
     }
     monkeypatch.setattr(check, "_run", _fake_run(outputs))
     assert check.main([]) == 1
@@ -570,8 +886,8 @@ def test_a_branch_whose_open_pull_requests_cannot_be_listed_is_measured_against_
     outputs = {
         "git branch --show-current": "fix/mine\n",
         "git rev-list --count origin/main..HEAD": "2\n",
-        "git diff origin/main...HEAD": "",
-        "git diff --name-only origin/main...HEAD": ".claude/skills/x/SKILL.md\n",
+        f"{_DIFF} origin/main...HEAD": "",
+        f"{_NAMES} origin/main...HEAD": ".claude/skills/x/SKILL.md\0",
     }
     monkeypatch.setattr(check, "_run", _fake_run(outputs))
     assert check.main([]) == 1

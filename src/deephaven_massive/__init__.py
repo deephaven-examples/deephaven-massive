@@ -97,11 +97,11 @@ Server:
         import deephaven_massive as dm
 
 Next steps:
-    - The README and its tutorial: https://github.com/chipkent/deephaven-massive
+    - The README and its tutorial: https://github.com/deephaven-examples/deephaven-massive
     - Every dataset's arguments, plans, and columns:
-      https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/README.md
+      https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/README.md
     - Error messages and their fixes:
-      https://github.com/chipkent/deephaven-massive/blob/main/docs/troubleshooting.md
+      https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/troubleshooting.md
     - `help()` on any object, such as `help(m.stocks.bars)`.
 
 Attributes:

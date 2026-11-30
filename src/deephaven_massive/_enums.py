@@ -26,7 +26,7 @@ private. `subscription_of` maps an asset class to the subscription that covers i
 from __future__ import annotations
 
 from enum import Enum, StrEnum
-from typing import TypeVar, overload
+from typing import TypeVar, assert_never, overload
 
 __all__ = [
     "AssetClass",
@@ -38,6 +38,7 @@ __all__ = [
     "Direction",
     "FuturesVenue",
     "HistorySource",
+    "IndexPrefix",
     "Locale",
     "Market",
     "NotBars",
@@ -482,9 +483,8 @@ class OnError(StrEnum):
     One bad symbol or row never stops a table by default. The members:
 
     - `RAISE`: fail whatever met the problem. A check at the call raises, and so does a call
-      with `wait=True`. A live table fails. A watchlist read by `fetch()` or `history()` fails
-      only the symbols it met, and `m.symbol_reads()` shows them `FAILED`. A bad watchlist row
-      under `noncanonical_symbols` is the exception: it fails the whole result.
+      with `wait=True`. A live table fails, a watchlist read by `fetch()` or `history()`
+      included: one symbol's problem fails the whole table, not only that symbol.
     - `LOG`: skip the value and keep going. `m.problems()` lists each problem, and the first
       of each cause on each table logs one WARNING that points there; the rest log at DEBUG.
       A row of Massive's data the library can't read whole is never published, under any
@@ -632,6 +632,51 @@ class ChannelFamily(StrEnum):
 
     TICK = "TICK"
     FMV = "FMV"
+
+
+class IndexPrefix(StrEnum):
+    """How a REST dataset's rows get an index underlying its `I:` prefix (internal).
+
+    Massive's options endpoints disagree on how they write an index underlying: the chain and
+    the snapshots write `I:SPX`, the contracts list writes `SPX` beside the contract's CFI code,
+    and the open interest and the unusual trades write `SPX` with no code at all (the greeks
+    carry no code either, and are read the same way).
+    The library publishes only the canonical `I:SPX`, so each dataset says which of its rows'
+    columns can tell an index from a stock, and the REST transport restores the prefix that way.
+    """
+
+    NONE = "NONE"
+    """Massive writes an index with its `I:`, or the rows name no underlying."""
+    FROM_CFI = "FROM_CFI"
+    """Each row carries its contract's CFI code (`Cfi`), which marks an option on an index."""
+    BY_ROOT = "BY_ROOT"
+    """`Underlying` is bare beside a contract: one lookup of Massive's contracts reference per
+    option root (`_ingest/option_roots.py`)."""
+    BY_UNDERLYING = "BY_UNDERLYING"
+    """`Symbol` is the bare underlying, with no contract: one lookup of Massive's contracts list
+    per bare ticker (`_ingest/option_roots.py`). The dataset's symbols are stock and index
+    tickers (`DatasetSpec.symbols_class`)."""
+
+    @property
+    def prefixed_by_lookup(self) -> str | None:
+        """The column whose bare index tickers get their `I:` by a lookup, once the rows are read.
+
+        Until the lookup, a row of such a dataset may name an index bare in that column (`SPX`
+        for `I:SPX`), so the column is canonical only after it.
+
+        Returns:
+            `Underlying` for `BY_ROOT`, `Symbol` for `BY_UNDERLYING`; None for `NONE` and
+            `FROM_CFI`, whose rows arrive canonical.
+        """
+        match self:
+            case IndexPrefix.NONE | IndexPrefix.FROM_CFI:
+                return None
+            case IndexPrefix.BY_ROOT:
+                return "Underlying"
+            case IndexPrefix.BY_UNDERLYING:
+                return "Symbol"
+            case _:
+                assert_never(self)
 
 
 def _require_enum(value: object, enum_type: type[_E], name: str) -> _E:

@@ -30,25 +30,39 @@ diagnostics show. It owns:
   flat-file read reads every symbol waiting at once, in one scan, and a result has at most
   one scan in flight, since a scan downloads the same files whatever the number of symbols.
 
+**Siblings.** Symbols Massive is sent alike (`FollowPlan.sent_as`), such as `DJT` and `I:DJT` of
+a table of underlyings of the options contracts list, get one answer holding the rows of both,
+and a read gives each its own rows only when it asked for both: a read that asked for one lists
+the other's rows as `unrequested_symbols`. So the siblings the table holds are always read
+together, in one read, as a static read of the same table reads them. A symbol queued for a
+read (an add, or a retry come due) pulls each sibling the table holds into the queue with it
+(`_pull_in`), and the siblings wait whole while a read of any of them is in flight.
+
 **A symbol's life.** Added, it is `QUEUED`; a read of it makes it `LOADING`; its rows make it
 `DONE`. A failure that may pass (its error `is_retryable`) makes it `RETRYING`, read again 2, 8,
-and 30 seconds after the first, second, and third failure (`RETRY_DELAYS`), then every
-`RETRY_EVERY`, until it has failed for `MassiveConfig.max_outage`: a failure that lands that long or
-longer after the first failure of its run makes it `FAILED`, with an error that names the
-limit (`_outage_failure`), as a `poll()` table fails after its cycles have failed that long.
-Any other failure makes it `FAILED` at once. Removed, it is `REMOVED`: under `Reread.ALWAYS`
-an empty download replaces its rows in the result, freeing them, and a re-add reads it again;
-under `Reread.NEVER` its download is kept, so a re-add shows the
-earlier download at once, with no request. A `FAILED` symbol is read again on every re-add. Each add
-and removal moves the symbol to a new *generation*: the outcome of a read of an older one is
-dropped, so no removed or overtaken read ever lands, and a symbol is never read twice at once (a
-re-add during a read waits for it to end). When the result stops (released and unused, or failed),
-every symbol still following is `STOPPED`, and stays so: a read that starts after the stop
-changes nothing.
+and 30 seconds after the first, second, and third failure, then every minute, until it has
+failed for `MassiveConfig.max_outage`: a failure that lands that long or longer after the first
+failure of its run makes it `FAILED`, with an error that names the limit, as a `poll()` table
+fails after its cycles have failed that long. Any other failure makes it `FAILED` at once.
+That rule, and each symbol's count of reads and run of failures, is `_tables/symbol_retry.py`'s
+(`SymbolRun`); the coordinator keeps one per symbol and schedules the retries it decides.
+A `RETRYING` or `FAILED` symbol is a span of `m.problems()`: a refusal of the symbol is a
+`refused_symbols` span, carrying the call's setting; any other final failure is
+`symbol_read_failed`. A final failure is the symbol's alone unless its cause is set to `RAISE`
+(`call_failure.fails_call`), which fails the table too.
+Removed, it is `REMOVED`: under `Reread.ALWAYS` an empty download replaces its rows in the
+result, freeing them, and a re-add reads it again; under `Reread.NEVER` its download is kept, so
+a re-add shows the earlier download at once, with no request. A `FAILED` symbol is read again
+on every re-add. Each add and removal, and each pull-in by a sibling, moves the symbol to a
+new *generation*: the outcome of a read of an older one is dropped, so no removed or overtaken
+read ever lands, and a symbol is never read twice at once (a re-add during a read waits for it
+to end). When the result stops (released and unused, or failed), every symbol still following
+is `STOPPED`, and stays so: a read that starts after the stop changes nothing.
 
-**Whole-table failures.** A read that raises (`AuthenticationError`, a session closed during
-the read, or a defect) and a symbol table that fails or, under
-`noncanonical_symbols=RAISE`, gains a bad row fail the result (`FollowedRead.fail_table`):
+**Whole-table failures.** A read that raises (`AuthenticationError`, a refusal of the feed, a
+session closed during the read, or a defect), a symbol's final failure whose cause is set to
+`RAISE` (a refused symbol under `refused_symbols=RAISE`), and a symbol table that fails or,
+under `noncanonical_symbols=RAISE`, gains a bad row fail the result (`FollowedRead.fail_table`):
 the coordinator records the failure and publishes it, never the listener. So does a call that
 did not wait whose call-time symbols (the table's symbols when the watch started) all end
 `FAILED`, such as on a plan without the dataset, which refuses every symbol: the table fails
@@ -80,7 +94,7 @@ import logging
 import threading
 import time
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Final, Protocol, TypeAlias
+from typing import TYPE_CHECKING, Final, Protocol, TypeAlias, assert_never
 
 from deephaven_massive._datasets.column_descriptions import TRANSPORT_LABELS
 from deephaven_massive._enums import Reread
@@ -89,7 +103,6 @@ from deephaven_massive._errors import (
     BrokenGuaranteeError,
     ErrorSource,
     MassiveError,
-    copy_error,
     every_symbol_failed,
     failure_text,
     library_bug,
@@ -102,6 +115,7 @@ from deephaven_massive._log_limits import (
     prose_list,
 )
 from deephaven_massive._tables import poll
+from deephaven_massive._tables.call_failure import call_failure
 from deephaven_massive._tables.diagnostics import (
     FLAT_FILES_AND_REST,
     SYMBOLS_LISTED,
@@ -111,8 +125,15 @@ from deephaven_massive._tables.diagnostics import (
 from deephaven_massive._tables.execution_context import entered
 from deephaven_massive._tables.liveness import QueueWorker
 from deephaven_massive._tables.poll import SymbolRowError
-from deephaven_massive._tables.problem_events import ProblemCause, SpanTracker
 from deephaven_massive._tables.symbol_read_rows import SymbolReadRow, SymbolReadState
+from deephaven_massive._tables.symbol_retry import (
+    SPAN_CAUSES,
+    Failed,
+    Retry,
+    SymbolRun,
+    is_symbol_refusal,
+)
+from deephaven_massive._tables.symbol_spans import SymbolSpans
 from deephaven_massive._tables.transports import SymbolFailure, SymbolRows
 
 if TYPE_CHECKING:
@@ -124,14 +145,12 @@ if TYPE_CHECKING:
     from deephaven_massive._config import MassiveConfig
     from deephaven_massive._tables.followed_read import FollowPlan
     from deephaven_massive._tables.poll import PollClock
-    from deephaven_massive._tables.problem_events import Problem
+    from deephaven_massive._tables.problem_events import Problem, ProblemCause
     from deephaven_massive._tables.read_pool import ReadPool
     from deephaven_massive._tables.transports import SymbolOutcome
 
 __all__ = [
     "CLOCK",
-    "RETRY_DELAYS",
-    "RETRY_EVERY",
     "CoordinatedRead",
     "FirstRead",
     "FollowCoordinator",
@@ -144,13 +163,6 @@ logger = logging.getLogger(__name__)
 CLOCK: PollClock = poll.CLOCK
 """The coordinator's time source; tests replace it with a virtual clock."""
 
-RETRY_DELAYS: Final = (2.0, 8.0, 30.0)
-"""Seconds after a symbol's first, second, and third transient failure before it is read again:
-soon, since most such failures (a rate-limit pause, a dropped connection) pass in seconds."""
-
-RETRY_EVERY: Final = 60.0
-"""Seconds between a symbol's later reads, until it has failed for `MassiveConfig.max_outage`."""
-
 _FOLLOWING: Final = frozenset(
     {SymbolReadState.QUEUED, SymbolReadState.LOADING, SymbolReadState.RETRYING}
 )
@@ -158,12 +170,6 @@ _FOLLOWING: Final = frozenset(
 
 _ENDED: Final = frozenset({SymbolReadState.FAILED, SymbolReadState.REMOVED, SymbolReadState.CLOSED})
 """The states a stop leaves as they are; every other becomes `STOPPED`."""
-
-_TROUBLE_CAUSES: Final = {
-    SymbolReadState.RETRYING: ProblemCause.SYMBOL_READ_RETRYING,
-    SymbolReadState.FAILED: ProblemCause.SYMBOL_READ_FAILED,
-}
-"""The cause of each state whose symbols are spans of `m.problems()`."""
 
 
 class FollowedReadRows(Protocol):
@@ -400,17 +406,15 @@ class _Symbol:
     """One symbol of one followed read; touched only by the coordinator thread.
 
     Attributes:
-        state: Its `m.symbol_reads()` state.
+        run: Its `m.symbol_reads()` state, its reads begun since it was last added with a read
+            queued, and its run of failures, if any, with when its next read is due
+            (`SymbolRun`); made anew on each such add.
         in_table: Whether the symbol table holds it now.
-        generation: Moves on every add and removal; a read's outcome counts only at the
-            generation it was started for.
+        generation: Moves on every add and removal, and on a pull-in by a sibling
+            (`_pull_in`); a read's outcome counts only at the generation it was started for.
         reading: The generation a read in flight was started for, or None.
         waiting: Whether it waits for a read slot (its result's queue).
-        attempts: Reads begun since it was last added with a read queued.
-        failing_since: When the first failure of the run it is in landed (monotonic seconds):
-            its first failure since it was last added or last got rows; None before one.
-        due: When its next read is due (monotonic seconds), while `RETRYING`.
-        next_attempt_at: The same instant, epoch nanoseconds.
+        next_attempt_at: When its next read is due, epoch nanoseconds, while `RETRYING`.
         added_at: When its row last entered the table, epoch nanoseconds.
         read_at: When the download whose rows the result holds began, or None.
         rows: Its rows in the result (0 for none).
@@ -424,15 +428,12 @@ class _Symbol:
             it is not counted: it was never shown, or it left the table.
     """
 
-    state: SymbolReadState
     in_table: bool
     generation: int
     added_at: int
+    run: SymbolRun = field(default_factory=SymbolRun)
     reading: int | None = None
     waiting: bool = False
-    attempts: int = 0
-    failing_since: float | None = None
-    due: float | None = None
     next_attempt_at: int | None = None
     read_at: int | None = None
     rows: int = 0
@@ -451,12 +452,12 @@ class _Counted:
     Attributes:
         state: Its state, which counts it as loading, retrying, or failed.
         rows: Its rows in the result.
-        cause: Its latest failure's cause, which groups a retrying or failed symbol.
+        span: The cause of its span of `m.problems()` (`SymbolRun.cause`), or None for none.
     """
 
     state: SymbolReadState
     rows: int
-    cause: str
+    span: ProblemCause | None
 
 
 @dataclass(slots=True)
@@ -472,7 +473,7 @@ class _Progress:
         members: The symbols the table holds now.
         loading: How many of them still wait for their rows (`QUEUED`, `LOADING`, `RETRYING`).
         rows: Their rows in the result, in all.
-        troubled: Of them, the `RETRYING` and `FAILED` ones, by state, then by cause.
+        troubled: Of them, the ones that hold a span of `m.problems()`, by its cause.
         members_changed: Whether `members` changed since `symbols` was last made.
         troubled_changed: Whether `troubled` changed since its spans were last reported.
         symbols: The `SymbolCount` and `Symbols` shown (`symbol_list_text`).
@@ -481,8 +482,8 @@ class _Progress:
     members: set[str] = field(default_factory=set)
     loading: int = 0
     rows: int = 0
-    troubled: dict[SymbolReadState, dict[str, set[str]]] = field(
-        default_factory=lambda: {SymbolReadState.RETRYING: {}, SymbolReadState.FAILED: {}}
+    troubled: dict[ProblemCause, set[str]] = field(
+        default_factory=lambda: {cause: set() for cause in SPAN_CAUSES}
     )
     members_changed: bool = True
     troubled_changed: bool = True
@@ -496,7 +497,9 @@ class _Progress:
             symbol: Its state.
         """
         before = symbol.counted
-        after = _Counted(symbol.state, symbol.rows, symbol.cause or "") if symbol.in_table else None
+        after = (
+            _Counted(symbol.run.state, symbol.rows, symbol.run.cause) if symbol.in_table else None
+        )
         if before == after:
             return
         for counted, sign in ((before, -1), (after, 1)):
@@ -504,17 +507,13 @@ class _Progress:
                 continue
             self.loading += sign * (counted.state in _FOLLOWING)
             self.rows += sign * counted.rows
-            causes = self.troubled.get(counted.state)
-            if causes is None:
+            if counted.span is None:
                 continue
             self.troubled_changed = True
-            names = causes.setdefault(counted.cause, set())
             if sign > 0:
-                names.add(name)
-                continue
-            names.discard(name)
-            if not names:
-                del causes[counted.cause]
+                self.troubled[counted.span].add(name)
+            else:
+                self.troubled[counted.span].discard(name)
         if (before is None) != (after is None):
             self.members_changed = True
             if after is None:
@@ -531,15 +530,22 @@ class _Result:
     Attributes:
         read: The result's handle.
         symbols: Every symbol it has followed, by name.
+        siblings: Every symbol it has followed, grouped by the value it is sent as
+            (`FollowPlan.sent_as`), so a symbol finds its siblings without a pass over every
+            symbol.
         queue: The symbols waiting for a read, in the order they began to wait: a dict used as
             an ordered set, so taking a symbol out costs no scan.
         scanning: Whether a flat-file scan of the result is in flight.
         seq: The number of the result's latest download.
         ended: Whether it failed or stopped: no read starts, and no download is published.
+        stopped: Whether the coordinator has applied its stop (`_Stop`): every symbol it was
+            following is `STOPPED`, and `_show` writes their rows in the same batch. Set only
+            by `_stopped`, on the coordinator thread, so `_forget` acts on a stop only once it
+            is applied.
         dirty: The symbols whose `m.symbol_reads()` row changed since it was last written.
         warned: The causes of failure already logged at WARNING for the result.
         transports: The sources its reads have used.
-        spans: Its `symbol_read_retrying` and `symbol_read_failed` spans of `m.problems()`.
+        spans: Its symbols' spans of `m.problems()`, by cause (`SPAN_CAUSES`).
         progress: Its `m.streams()` progress, kept current by `_show`.
         shown: The `m.streams()` progress last written, to skip an unchanged write.
         decided_at_step: The latest update cycle of the symbol table whose change the
@@ -558,14 +564,16 @@ class _Result:
     read: CoordinatedRead
     decided_at_step: int
     symbols: dict[str, _Symbol] = field(default_factory=dict)
+    siblings: dict[str, list[str]] = field(default_factory=dict)
     queue: dict[str, None] = field(default_factory=dict)
     scanning: bool = False
     seq: int = 0
     ended: bool = False
+    stopped: bool = False
     dirty: set[str] = field(default_factory=set)
     warned: set[str] = field(default_factory=set)
     transports: set[str] = field(default_factory=set)
-    spans: dict[SymbolReadState, SpanTracker] = field(default_factory=dict)
+    spans: SymbolSpans | None = None
     progress: _Progress = field(default_factory=_Progress)
     shown: object = None
     call_time: dict[str, MassiveError | None] | None = None
@@ -599,33 +607,30 @@ def _cause(error: MassiveError) -> str:
     return " ".join(parts)
 
 
-def _outage_failure(
-    name: str, error: MassiveError, *, failing_for: float, limit: float
-) -> MassiveError:
-    """Return a symbol's final error once its failures have lasted `MassiveConfig.max_outage`.
+def _failure_level(error: MassiveError, *, first: bool, fails_table: bool) -> int:
+    """Return the level of the record that says a symbol has failed for good.
 
-    A copy of the latest error (`copy_error`: its class, status, `request_id`, source, and
-    whether it is retryable or a bug) whose message says how long the symbol failed and the
-    limit, then quotes the latest error; chained to it, so its log record carries that error's
-    traceback too.
+    The first failure of each cause on a result is logged at WARNING (a bug at ERROR, with its
+    traceback), and the later ones at DEBUG. A failure that fails the table is at DEBUG, since
+    the table's failure is its alarm (`_fail`). A refusal of the symbol that does not is a
+    `refused_symbols` span, which the session's problem reporter logs once per table at WARNING
+    under `LOG` and at DEBUG under `IGNORE`, so it is at DEBUG here too.
 
     Args:
-        name: The symbol.
-        error: Its latest failure, one that may pass.
-        failing_for: Seconds since the run's first failure.
-        limit: `MassiveConfig.max_outage`, in seconds.
+        error: The symbol's final failure.
+        first: Whether it is the first failure of its cause on the result.
+        fails_table: Whether the failure fails the table (`call_failure.fails_call`).
 
     Returns:
-        The error, such as `"AAPL has failed for 340 s, as long as max_outage=300 s allows.
-        The latest error: Massive answered ..."`.
+        `logging.ERROR`, `logging.WARNING`, or `logging.DEBUG`.
     """
-    failure = copy_error(
-        error,
-        f"{name} has failed for {failing_for:.0f} s, as long as max_outage={limit:g} s "
-        f"allows. The latest error: {error}",
-    )
-    failure.__cause__ = error
-    return failure
+    if not first or fails_table:
+        return logging.DEBUG
+    if error.is_bug:
+        return logging.ERROR
+    if is_symbol_refusal(error):
+        return logging.DEBUG
+    return logging.WARNING
 
 
 def _transport(read: CoordinatedRead, outcome: SymbolOutcome) -> str:
@@ -936,8 +941,7 @@ class FollowCoordinator:
             for name, generation in message.generations.items():
                 symbol = result.symbols[name]
                 if symbol.generation == generation and symbol.in_table:
-                    symbol.state = SymbolReadState.LOADING
-                    symbol.attempts += 1
+                    symbol.run.started()
                     result.dirty.add(name)
         elif isinstance(message, _Outcome):
             self._landed(result, message)
@@ -1020,14 +1024,8 @@ class FollowCoordinator:
                 if isinstance(outcome, SymbolFailure)
             )
             for name, outcome in first.outcomes.items():
-                symbol = _Symbol(
-                    state=SymbolReadState.LOADING,
-                    in_table=True,
-                    generation=1,
-                    added_at=first.began_at,
-                    attempts=1,
-                )
-                result.symbols[name] = symbol
+                symbol = self._new_symbol(result, name, generation=1, added_at=first.began_at)
+                symbol.run = SymbolRun(SymbolReadState.LOADING, attempts=1)
                 if isinstance(outcome, SymbolRows):  # its rows are in the result's seed
                     symbol.kept = True
                 self._record(result, name, outcome, began_at=first.began_at, seconds=first.seconds)
@@ -1052,15 +1050,13 @@ class FollowCoordinator:
         """
         symbol = result.symbols.get(name)
         if symbol is None:
-            symbol = result.symbols[name] = _Symbol(
-                state=SymbolReadState.QUEUED, in_table=True, generation=0, added_at=now
-            )
+            symbol = self._new_symbol(result, name, generation=0, added_at=now)
         symbol.in_table = True
         symbol.generation += 1
         symbol.added_at = now
         result.dirty.add(name)
         if result.ended:
-            symbol.state = SymbolReadState.STOPPED
+            symbol.run.state = SymbolReadState.STOPPED
             logger.debug(
                 "call %d follow %s: added after the result failed or stopped; not read",
                 result.read.call,
@@ -1068,7 +1064,7 @@ class FollowCoordinator:
             )
             return
         if result.read.reread is Reread.NEVER and symbol.kept:
-            symbol.state = SymbolReadState.DONE
+            symbol.run.state = SymbolReadState.DONE
             logger.debug(
                 "call %d follow %s: back in the table; its download of %s is kept (NEVER), "
                 "no request",
@@ -1077,9 +1073,8 @@ class FollowCoordinator:
                 _ns_text(required(symbol.read_at, f"{name}'s kept download's start")),
             )
             return
-        symbol.state = SymbolReadState.QUEUED
-        symbol.attempts = 0
-        symbol.due = symbol.next_attempt_at = symbol.failing_since = None
+        symbol.run = SymbolRun()
+        symbol.next_attempt_at = None
         self._enqueue(result, name)
 
     def _remove(self, result: _Result, name: str) -> None:
@@ -1095,13 +1090,13 @@ class FollowCoordinator:
         symbol = result.symbols[name]
         symbol.in_table = False
         symbol.generation += 1
-        symbol.state = SymbolReadState.REMOVED
+        symbol.run.state = SymbolReadState.REMOVED
         # A call-time symbol deleted before it failed settles the check; a failed one only
         # leaves it.
         pending = result.call_time
         if pending is not None and name in pending and (pending.pop(name) is None or not pending):
             result.call_time = None
-        symbol.due = symbol.next_attempt_at = None
+        symbol.run.due = symbol.next_attempt_at = None
         result.dirty.add(name)
         if symbol.waiting:
             symbol.waiting = False
@@ -1119,14 +1114,74 @@ class FollowCoordinator:
             symbol.read_at = None
             symbol.rows = 0
 
+    @staticmethod
+    def _new_symbol(result: _Result, name: str, *, generation: int, added_at: int) -> _Symbol:
+        """Start following a symbol the result never followed: in the table, and its siblings'.
+
+        Args:
+            result: The result's state.
+            name: The symbol.
+            generation: Its first generation.
+            added_at: When its row entered the table, epoch nanoseconds.
+
+        Returns:
+            Its new state.
+        """
+        symbol = result.symbols[name] = _Symbol(
+            in_table=True, generation=generation, added_at=added_at
+        )
+        result.siblings.setdefault(result.read.plan.sent_as(name), []).append(name)
+        return symbol
+
     def _enqueue(self, result: _Result, name: str) -> None:
-        """Put a symbol at the end of its result's queue of symbols waiting for a read.
+        """Queue a symbol for a read, and pull in each sibling the table holds (`_pull_in`).
 
         Only a symbol that was not waiting comes here: a new add, or a retry come due.
 
         Args:
             result: The result's state.
             name: The symbol.
+        """
+        self._wait(result, name)
+        for sibling in result.siblings[result.read.plan.sent_as(name)]:
+            other = result.symbols[sibling]
+            if other.in_table and not other.waiting:
+                self._pull_in(result, sibling)
+
+    def _pull_in(self, result: _Result, name: str) -> None:
+        """Queue a sibling of a symbol just queued, so their read asks for both.
+
+        Its generation moves, so a read of it in flight, which did not ask for the queued
+        symbol and so lists that symbol's rows as `unrequested_symbols`, lands overtaken and is
+        dropped; its rows stay in the result until the read of both lands. A pending retry is
+        cancelled, since it is read now. Its run is kept, whatever its state: a run made anew
+        here would restart its `max_outage` clock on every retry of its sibling, so a pair
+        failing together would never end `FAILED`. A dropped read still counts in its
+        attempts.
+
+        Args:
+            result: The result's state.
+            name: The sibling, in the table and not waiting.
+        """
+        symbol = result.symbols[name]
+        symbol.generation += 1
+        symbol.run.state = SymbolReadState.QUEUED
+        symbol.run.due = symbol.next_attempt_at = None
+        result.dirty.add(name)
+        self._wait(result, name)
+        logger.debug(
+            "call %d follow %s: queued to be read with a sibling, which Massive is sent alike",
+            result.read.call,
+            name,
+        )
+
+    @staticmethod
+    def _wait(result: _Result, name: str) -> None:
+        """Put a symbol at the end of its result's queue of symbols waiting for a read.
+
+        Args:
+            result: The result's state.
+            name: The symbol, not waiting.
         """
         result.symbols[name].waiting = True
         result.queue[name] = None
@@ -1204,13 +1259,13 @@ class FollowCoordinator:
                     parts_before=symbol.parts,
                 )
             self._call_time_outcome(result, name, None)
-            symbol.state = SymbolReadState.DONE
+            symbol.run.succeeded()
             symbol.kept = True
             symbol.rows = outcome.table.size
             symbol.read_at = began_at
             symbol.error = outcome.skipped  # why a read that succeeded gave it no rows, if so
             symbol.cause = None
-            symbol.due = symbol.next_attempt_at = symbol.failing_since = None
+            symbol.next_attempt_at = None
             logger.debug(
                 "call %d %s: %d rows in %.1f s from %s (download %d, decided at step %d)",
                 read.call,
@@ -1225,15 +1280,14 @@ class FollowCoordinator:
         self._failed(result, name, outcome)
 
     def _failed(self, result: _Result, name: str, outcome: SymbolFailure) -> None:
-        """Make a failed symbol `RETRYING` or `FAILED`, and log it.
+        """Make a failed symbol `RETRYING` or `FAILED`, log it, and fail the table if it must.
 
-        A failure that may pass retries on `RETRY_DELAYS`, then every `RETRY_EVERY`, until one
-        lands `MassiveConfig.max_outage` seconds or more after the run's first failure landed.
-        A read's own time is not counted, since it may have spent most of it receiving pages.
-        The limit is a threshold checked as each failure lands, not a wall-clock bound: the
-        retry delays and each read's own length can carry a symbol past it before the failure
-        that ends it lands. That failure is final, and its error names the limit
-        (`_outage_failure`). Any other failure is final at once.
+        The symbol's run decides which (`SymbolRun.failed`): a failure that may pass is read
+        again after its delay, until one lands `MassiveConfig.max_outage` seconds or more
+        after the run's first failure landed; that failure, and any other, is final. A
+        read's own time is not counted, since it may have spent most of it receiving pages.
+        A retry goes on the heap of retries, due at the run's time. A final failure whose
+        cause the call set to `RAISE` (`call_failure.fails_call`) fails the table too.
 
         Args:
             result: The result's state.
@@ -1242,45 +1296,41 @@ class FollowCoordinator:
         """
         symbol = result.symbols[name]
         error = outcome.error
-        now = CLOCK.monotonic()
-        if symbol.failing_since is None:
-            symbol.failing_since = now
-        failing_for = now - symbol.failing_since
         limit = result.read.core.config.max_outage
         symbol.cause = _cause(error)
-        attempts = max(symbol.attempts, 1)
-        if error.is_retryable and failing_for < limit:
-            delay = RETRY_DELAYS[attempts - 1] if attempts <= len(RETRY_DELAYS) else RETRY_EVERY
-            symbol.error = failure_text(error)
-            symbol.state = SymbolReadState.RETRYING
-            symbol.due = now + delay
-            heapq.heappush(
-                self._retries, (symbol.due, next(self._retry_numbers), id(result.read), name)
-            )
-            symbol.next_attempt_at = _now_ns() + int(delay * 1e9)
-            logger.debug(
-                "call %d follow %s: attempt %d failed in a way that may pass, %.0f s into its "
-                "run of failures (max_outage %g s); read again in %.0f s: %s",
-                result.read.call,
-                name,
-                attempts,
-                failing_for,
-                limit,
-                delay,
-                symbol.error,
-            )
-            return
-        if error.is_retryable:  # final only for its run's length
-            error = _outage_failure(name, error, failing_for=failing_for, limit=limit)
+        step = symbol.run.failed(error, name=name, now=CLOCK.monotonic(), limit=limit)
+        match step:
+            case Retry():
+                symbol.error = failure_text(error)
+                heapq.heappush(
+                    self._retries, (step.due, next(self._retry_numbers), id(result.read), name)
+                )
+                symbol.next_attempt_at = _now_ns() + int(step.delay * 1e9)
+                logger.debug(
+                    "call %d follow %s: attempt %d failed in a way that may pass, %.0f s into "
+                    "its run of failures (max_outage %g s); read again in %.0f s: %s",
+                    result.read.call,
+                    name,
+                    step.attempts,
+                    step.failing_for,
+                    limit,
+                    step.delay,
+                    symbol.error,
+                )
+                return
+            case Failed():
+                error, attempts = step.error, step.attempts
+            case _:
+                assert_never(step)
         symbol.error = failure_text(error)
-        symbol.state = SymbolReadState.FAILED
-        symbol.due = symbol.next_attempt_at = None
+        symbol.next_attempt_at = None
         first = symbol.cause not in result.warned
         result.warned.add(symbol.cause)
-        mark_failure_logged(error)
-        level = logging.WARNING if first else logging.DEBUG
-        if error.is_bug and first:
-            level = logging.ERROR
+        fatal = call_failure(name, error, result.read.plan.policy)
+        if fatal is not error:
+            # Logged below. A table it fails logs it in `_fail`, at WARNING, as its alarm.
+            mark_failure_logged(error)
+        level = _failure_level(error, first=first, fails_table=fatal is not None)
         logger.log(
             level,
             "%s call %d: %s failed after %d %s and is left out of the result. %s To read it "
@@ -1294,6 +1344,8 @@ class FollowCoordinator:
             exc_info=error if level == logging.ERROR else None,  # a bug, with its traceback
         )
         self._call_time_outcome(result, name, error)
+        if fatal is not None:  # a cause set to RAISE; a no-op when the check above failed it
+            self._fail(result, fatal)
 
     def _call_time_outcome(self, result: _Result, name: str, error: MassiveError | None) -> None:
         """Take a symbol's outcome toward the call-time check of a call that did not wait.
@@ -1320,7 +1372,9 @@ class FollowCoordinator:
                 name,
             )
             return
-        pending[name] = error  # final: the symbol's next outcome needs a re-add, which drops it
+        if pending[name] is not None:  # a sibling's pull-in read it again; counted already
+            return
+        pending[name] = error
         result.call_time_open -= 1
         if result.call_time_open:
             return
@@ -1376,8 +1430,8 @@ class FollowCoordinator:
         if (
             result.ended
             or symbol is None
-            or symbol.state is not SymbolReadState.RETRYING
-            or symbol.due != due
+            or symbol.run.state is not SymbolReadState.RETRYING
+            or symbol.run.due != due
         ):
             logger.debug(
                 "call %d follow %s: a cancelled or replaced retry came due; dropped",
@@ -1385,8 +1439,8 @@ class FollowCoordinator:
                 name,
             )
             return
-        symbol.state = SymbolReadState.QUEUED
-        symbol.due = symbol.next_attempt_at = None
+        symbol.run.state = SymbolReadState.QUEUED
+        symbol.run.due = symbol.next_attempt_at = None
         result.dirty.add(name)
         self._enqueue(result, name)
         touched[id(result.read)] = result
@@ -1404,22 +1458,33 @@ class FollowCoordinator:
     def _schedule(self, result: _Result) -> None:
         """Start the reads the result's queue allows: REST groups, or one flat-file scan.
 
-        A REST read takes up to `FollowPlan.symbols_per_read` waiting symbols, in queue order.
-        A symbol whose earlier read is still in flight waits for it.
+        A REST read takes up to `FollowPlan.symbols_per_read` groups of waiting siblings, in
+        queue order, and never splits a group. A symbol whose earlier read is still in flight
+        waits for it, and its siblings with it.
 
         Args:
             result: The result's state.
         """
         if result.ended or (result.read.plan.one_scan and result.scanning):
             return
-        ready = [name for name in result.queue if result.symbols[name].reading is None]
-        if not ready:
+        sent_as = result.read.plan.sent_as
+        waiting: dict[str, list[str]] = {}
+        busy: set[str] = set()
+        for name in result.queue:
+            waiting.setdefault(sent_as(name), []).append(name)
+            if result.symbols[name].reading is not None:
+                busy.add(sent_as(name))
+        groups = [group for key, group in waiting.items() if key not in busy]
+        if not groups:
             return
-        for name in ready:
+        for name in itertools.chain.from_iterable(groups):
             del result.queue[name]
             result.symbols[name].waiting = False
-        size = len(ready) if result.read.plan.one_scan else result.read.plan.symbols_per_read
-        batches = [ready[i : i + size] for i in range(0, len(ready), size)]
+        size = len(groups) if result.read.plan.one_scan else result.read.plan.symbols_per_read
+        batches = [
+            list(itertools.chain.from_iterable(groups[i : i + size]))
+            for i in range(0, len(groups), size)
+        ]
         if result.read.plan.one_scan:
             result.scanning = True
         for batch in batches:
@@ -1525,10 +1590,11 @@ class FollowCoordinator:
             result: The result's state.
         """
         result.ended = True
+        result.stopped = True
         for name, symbol in result.symbols.items():
-            if symbol.state not in _ENDED:
-                symbol.state = SymbolReadState.STOPPED
-                symbol.due = symbol.next_attempt_at = None
+            if symbol.run.state not in _ENDED:
+                symbol.run.state = SymbolReadState.STOPPED
+                symbol.run.due = symbol.next_attempt_at = None
                 result.dirty.add(name)
         result.queue.clear()
         logger.debug("call %d follow: stopped", result.read.call)
@@ -1597,12 +1663,12 @@ class FollowCoordinator:
             stream_id=result.read.call,
             symbol=name,
             dataset=result.read.dataset,
-            state=symbol.state,
+            state=symbol.run.state,
             transport=symbol.transport,
             added_at=symbol.added_at,
             read_at=symbol.read_at if symbol.in_table or symbol.kept else None,
             rows=symbol.rows if symbol.in_table else 0,
-            attempts=symbol.attempts,
+            attempts=symbol.run.attempts,
             next_attempt_at=symbol.next_attempt_at,
             error=symbol.error,
             updated_at=now,
@@ -1612,38 +1678,46 @@ class FollowCoordinator:
     def _report_troubled(result: _Result) -> None:
         """Report the result's `RETRYING` and `FAILED` symbols as spans of `m.problems()`.
 
-        Each symbol in one of those states is one span, `symbol_read_retrying` or
-        `symbol_read_failed`, with its latest error; a span ends when the symbol leaves the
-        state (it is read, retried, removed, or the result stops).
+        Each symbol in one of those states is one span, with its latest error, under the cause
+        its run gives (`SymbolRun.cause`): `symbol_read_retrying`, `refused_symbols`, which
+        carries the read's setting of that cause, or `symbol_read_failed`. A span ends when
+        the symbol leaves the state (it is read, retried, removed, or the result stops).
 
         Args:
             result: The result's state.
         """
         read = result.read
-        found = []
-        for state, cause in _TROUBLE_CAUSES.items():
-            tracker = result.spans.get(state)
-            if tracker is None:
-                tracker = result.spans[state] = SpanTracker(
-                    cause, dataset=read.dataset, stream_id=read.call, where=f"call {read.call}"
-                )
-            names = {name for names in result.progress.troubled[state].values() for name in names}
-            spans = tracker.update(
-                {name: (name, None, result.symbols[name].error or "", 0) for name in names}
+        if result.spans is None:
+            result.spans = SymbolSpans(
+                dataset=read.dataset,
+                stream_id=read.call,
+                where=f"call {read.call}",
+                refused_symbols=read.plan.policy.refused_symbols,
             )
-            if spans is not None:
-                found.append(spans)
+        found = result.spans.update(
+            {
+                cause: {name: result.symbols[name].error or "" for name in names}
+                for cause, names in result.progress.troubled.items()
+            }
+        )
         if found:
-            read.core.problems(found)
+            read.core.problems(list(found))
 
     def _forget(self, result: _Result) -> None:
         """Forget a result once its blink table has shut down: no event of it matters any more.
+
+        The table's shutdown callback sets `shut_down` and then queues the result's stop, on
+        whichever thread drops the table: for a failure this batch published, the update-graph
+        thread that delivers it, which can run before the batch ends. So the result is
+        forgotten only once that stop is applied (`stopped`); forgotten on `ended` and
+        `shut_down` alone, the stop would find no result, and the symbols would never show
+        `STOPPED`.
 
         Args:
             result: A result this batch touched.
         """
         key = id(result.read)
-        if result.ended and result.read.shut_down and key in self._results:
+        if result.stopped and result.read.shut_down and key in self._results:
             del self._results[key]
             with self._lock:
                 self._following.pop(key, None)

@@ -29,9 +29,6 @@ settings from it and leaves every other setting at its default:
 | `rest_requests_per_minute` | Each subscription Massive limits by the minute, and its limit | The rate-limit tests skip, and other tests run slower |
 | `websocket_hosts` | `indices: business.massive.com`, when Massive serves your index values from that host | The library picks the host, which may not serve your index values |
 
-Leave `websocket_hosts` out when you list `indices` in `delayed_subscriptions`. The library
-refuses that pair ([`websocket_hosts`](configuration.md#setting-details)).
-
 Keep only the settings your key needs. A file that sets all three looks like this:
 
 ```yaml
@@ -131,17 +128,66 @@ read, and a `verifies` test asserts the answer the library assumes. The summary 
 question under `ran, evidence to read` once its tests all pass and none of them asserts its
 answer. Both kinds name their questions by number.
 
+<a id="massive-problems"></a>
+
+### Checks of Massive's open problems
+
+Some problems in Massive's data and documentation are confirmed and not yet fixed, each tracked
+by an open GitHub issue here. Each has checks marked `massive_issue(N)`, with N the issue's
+number. A check asserts what Massive's fix would bring, so while the problem lasts it fails as
+expected: pytest shows it as `XFAIL`, which is not a failure. The day Massive fixes the problem,
+the check passes, and pytest reports it as a failure, `[XPASS(strict)]`, whose reason names the
+issue to close. A check whose request Massive refuses skips as any other test does, and one that
+fails otherwise (a request fails or returns nothing) is a plain failure that says nothing about
+the problem.
+
+The `XFAIL` line gives only the issue, so each check also records what it found in the run's
+evidence, with Massive's values, whichever way it went: a line such as `Massive problem present:
+neither GET /futures/v1/snapshot nor ... held ['6A:XF:AUDUSD:F7', ...]`, or `Massive problem
+fixed: ...`. The futures checks also record each request that looks tickers up by
+`ticker.any_of` on the futures snapshot or contracts list, as sent, with the `request_id`
+Massive gave it, so a report to Massive can cite the request.
+
+The checks of Massive's documentation read the vendored copy of its docs, so they run in CI too,
+and a refresh that brings Massive's fix fails CI with the issue to close, its report showing
+what the docs say now.
+
+The end of a run lists each issue its checks touched, under one of four headings:
+
+```text
+Massive problems FIXED in every check that ran, close the issue once all its checks have run, 1 of 18:
+    #803: test_crypto_range_day_bar_volume_equals_prev_and_grouped_daily
+Massive problems fixed in some checks, read each check, 1 of 18:
+    #779: test_an_index_day_bar_covers_the_new_york_day, test_massive_documents_the_day_its_index_bars_cover
+Massive problems still present, 15 of 18:
+    #797: test_the_prev_bar_of_an_index_equals_its_range_day_bar
+    ...
+Massive problems not judged (a check failed, was skipped, was refused, or did not run), 1 of 18:
+    #778: test_streamed_futures_trades_carry_their_session_end_date [skipped: <its reason>]
+```
+
+A problem is fixed in some checks when one of its checks shows the fix and another does not:
+it still shows the problem, such as Massive correcting its documentation but not its data, or
+it failed, was skipped, was refused, or did not run. Read each check's message before closing
+such an issue. A check whose setup or cleanup failed counts as failed, whatever its call showed.
+
+A run sees only the checks it selected. A CI run reads only the documentation, so a fix there
+lists an issue such as #779 as FIXED though its live check never ran. Close an issue only once
+every check of it has shown the fix. The live-run program's `REPORT.md` also lists the checks of
+an issue that did not run that day.
+
 <a id="read-the-end-of-a-run"></a>
 
 ### Read the end of a run
 
 Each command writes its evidence to `live-evidence-<UTC time>.log` at the repository root, line
 by line, so a run cut short keeps what it recorded. Before pytest's short summary, the run
-prints up to four sections:
+prints up to five sections:
 
 | Section | What it holds |
 |---|---|
 | `smoke coverage` | The smoke tests that passed, passed with drift, were refused, were skipped, and failed. Refusals are grouped by subscription and call, with Massive's text once. Drift is a library WARNING or a row of `m.problems()`, each listed. |
+| `Massive problems, by GitHub issue` | Each issue whose checks ran, as fixed, fixed in some checks, still present, or not judged ([Checks of Massive's open problems](#massive-problems)) |
 | `open questions` | The questions the run touched, in groups: `verified`, `ran, evidence to read`, `refused by Massive`, `not listed as delayed`, and `not verified`. Under each refused or unlisted question, each distinct reason follows, Massive's refusal or the library's message quoted. |
 | `live debug log` | The path of the run's debug log |
 | `live evidence` | The evidence file's lines again |
@@ -178,7 +224,7 @@ Find each one's lines under `live evidence` at the end of the run, or in
 | `test_an_index_minute_file_holds_its_chicago_day` | Does an index minute file hold every minute that REST has for its Chicago day? | Its evidence lists any minute the file lacks. |
 | `test_index_day_windows_and_files_across_many_indices` | Do index day bars still cover the Chicago day, from midnight to midnight in Chicago, as the library's windows assume? | Always. Attach its verdict lines (a), (b), and (c). |
 | `test_futures_bar_buckets_against_the_bars_inside_them` | Does each futures bar of a session or longer hold the whole sessions that open in its UTC days? | Always. Attach its `VERDICT` lines. |
-| `test_snapshot_gamma_against_black_scholes_per_dollar_and_per_cent` | Is `GreeksGamma` per $0.01, as Massive's description says? It compares each call with Black-Scholes gamma. | A call matches another unit. |
+| `test_snapshot_gamma_against_black_scholes_per_dollar_and_per_cent` | Is `Gamma` per $1, as the dataset page says, or per $0.01, as Massive's own description says? It compares each call with Black-Scholes gamma. | A call matches $0.01 or another unit. |
 | `test_what_massive_calls_the_overnight_stock_session` | What does `/v1/marketstatus/now` report during Massive's overnight stock session, beside SPY's snapshot `market_status`? Run it from 21:00 to 04:00 New York time on a night before a trading day. | The test fails on a status the tests don't know, or `market` reads `closed` while the snapshot says `overnight_trading`. |
 | `test_which_day_massive_counts_overnight_stock_trades_in` | Which trading day does Massive's SPY day bar count a 21:00 trade in? It compares the day bar's open with the first minute's open from 21:00, from midnight, and from 04:00. Run it after 20:00 on the trading day that follows an overnight session. | Always, once it no longer skips: the library dates a 21:00 trade by its calendar day until this is read. |
 | A quiet stocks connection, in the [`stream-day` group](#live-run-groups) of a tester's results | What does Massive send on a stocks connection while no stock trades? [Live-run groups](#live-run-groups) says what to read. | Always, with the longest gap between `status` lines. |
@@ -209,7 +255,7 @@ contradicts:
 
 | Where | What to record |
 |---|---|
-| [`m.indices.bars`](datasets/indices.bars.md) and [`m.indices.values`](datasets/indices.values.md) of `I:SPX`: `m.indices.bars("I:SPX", dm.Timespan.MINUTE).last_by()` and `m.indices.values("I:SPX").last_by()` | Massive documents `delayed.massive.com` and `socket.massive.com` for index bars, but only `business.massive.com` for index values, and the library allows that host only for real-time streams. On a key Massive serves index data delayed, set `delayed_subscriptions={dm.Subscription.INDICES}`, and expect a bar each minute in market hours. Then add `websocket_hosts={dm.AssetClass.INDICES: "business.massive.com"}`, and record whether the library refuses it, with the exact message. Expect a refusal; open an issue with the message, since such a key then has no documented host for index values. On a key Massive serves index data in real time, set nothing for indices and expect bars; then set that host and expect values. Open an issue for any table that stays empty in market hours. |
+| [`m.indices.bars`](datasets/indices.bars.md) and [`m.indices.values`](datasets/indices.values.md) of `I:SPX`: `m.indices.bars("I:SPX", dm.Timespan.MINUTE).last_by()` and `m.indices.values("I:SPX").last_by()` | Massive documents `delayed.massive.com` and `socket.massive.com` for index bars, but only `business.massive.com` for index values, and a host set in `websocket_hosts` is used as given, whatever `delayed_subscriptions` lists. On a key Massive serves index data delayed, set `delayed_subscriptions={dm.Subscription.INDICES}`, and expect a bar each minute in market hours. Then add `websocket_hosts={dm.AssetClass.INDICES: "business.massive.com"}`: expect the session to open, and both tables to stream from that host. Record the `indices` rows of `m.connections()` (their `Host`, `Recency`, and `LastError`), the rows each table gets, and any error with Massive's text. On a key Massive serves index data in real time, set nothing for indices and expect bars; then set that host and expect values. Open an issue for any table that stays empty in market hours. |
 
 <a id="live-run-program"></a>
 
@@ -225,6 +271,8 @@ results issue. Open the zip's `REPORT.md` first. It gives:
 - a table of each group's checks
 - what Massive refused, by day, with its text
 - each open question the checks answer, with its status
+- Massive's open problems by GitHub issue: fixed, fixed in some checks, still present, or not
+  judged, then a table of each check with Massive's values
 - the checks still unverified
 
 `checks.csv` has one line per check. A comment on that issue can ask them to pack the results again, to rerun a group
@@ -271,6 +319,8 @@ The program reruns a check by itself:
 | Last result | When it runs again |
 |---|---|
 | Passed | Not again |
+| Showed Massive's fix of an open problem | Not again |
+| Showed an open Massive problem still present | At its group's first attempt each day |
 | Failed | Once more |
 | Refused by Massive, or skipped as not listed as delayed | At its group's first attempt each day, and that evening once another check of its subscription stops being refused |
 | Skipped for the moment, such as a closed market | Up to three attempts in all |

@@ -92,6 +92,8 @@ Create a session with `m = dm.MassiveSession()`. A dataset method, such as `m.st
 | [`m.options.contract_details`](options.contract_details.md) | The options contracts you name: call or put, exercise style, expiration, and strike. | `fetch()`, `poll()` |
 | [`m.options.daily_open_close`](options.daily_open_close.md) | The open, high, low, close, and volume of each options contract on one day. | `fetch()`, `poll()` |
 | [`m.options.open_interest`](options.open_interest.md) | The open interest of each US-listed options contract at the end of each trading day. | `fetch()`, `poll()` |
+| [`m.options.open_interest_by_underlying`](options.open_interest_by_underlying.md) | Each underlying's open interest at the end of each trading day, calls and puts split out. | `fetch()`, `poll()` |
+| [`m.options.greeks`](options.greeks.md) | The end-of-day greeks and implied volatility of each US-listed options contract. | `fetch()`, `poll()` |
 | [`m.options.unusual_trades`](options.unusual_trades.md) | Large trades and sweeps of US-listed options contracts, flagged by Massive. | `fetch()`, `poll()` |
 
 ## Futures
@@ -320,7 +322,7 @@ Massive refuses the files of an exchange your plan doesn't include. `history()` 
 
 ### on_error
 
-A `dm.ErrorPolicy` that sets what each kind of problem does in this call, such as `dm.ErrorPolicy(noncanonical_symbols=dm.OnError.RAISE)`. A problem is one bad symbol, row, file line, or refused futures exchange, and each kind is a cause. Each cause the policy leaves unset follows the session's `MassiveConfig.on_error`, then `dm.ErrorPolicy.DEFAULTS`. Leave `on_error` out, or pass None, to take every cause from the session. By default every cause logs, except `refused_venues`, which raises. `help(dm.ErrorPolicy)` lists the causes. [Bad symbols and rows](https://github.com/chipkent/deephaven-massive/blob/main/docs/configuration.md#on-error) says what each value does.
+A `dm.ErrorPolicy` that sets what each kind of problem does in this call, such as `dm.ErrorPolicy(noncanonical_symbols=dm.OnError.RAISE)`. A problem is one bad symbol, row, file line, or refused futures exchange, and each kind is a cause. Each cause the policy leaves unset follows the session's `MassiveConfig.on_error`, then `dm.ErrorPolicy.DEFAULTS`. Leave `on_error` out, or pass None, to take every cause from the session. By default every cause logs, except `refused_venues`, which raises. `help(dm.ErrorPolicy)` lists the causes. [Bad symbols and rows](https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/configuration.md#on-error) says what each value does.
 
 A live call whose policy changes any cause's setting gets its own stream in `m.streams()`.
 

@@ -189,7 +189,7 @@ class EconomyNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/economy.treasury_yields.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/economy.treasury_yields.md.
 
         Raises:
             TypeError: If an argument has the wrong type.
@@ -243,7 +243,7 @@ class EconomyNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/economy.inflation.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/economy.inflation.md.
 
         Raises:
             TypeError: If an argument has the wrong type.
@@ -297,7 +297,7 @@ class EconomyNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/economy.inflation_expectations.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/economy.inflation_expectations.md.
 
         Raises:
             TypeError: If an argument has the wrong type.
@@ -351,7 +351,7 @@ class EconomyNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/economy.labor_market.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/economy.labor_market.md.
 
         Raises:
             TypeError: If an argument has the wrong type.
@@ -406,7 +406,7 @@ class EconomyNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/economy.funding_conditions.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/economy.funding_conditions.md.
 
         Raises:
             TypeError: If an argument has the wrong type.

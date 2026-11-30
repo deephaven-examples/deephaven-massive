@@ -240,7 +240,7 @@ def test_a_static_symbol_table_row_that_is_not_canonical_is_skipped(
     expected = (
         "m.stocks.trades(): No row of the symbol table is a ticker this dataset takes, so the "
         "result would follow nothing. The table holds 'msft' and 'nvda'. Fix or delete those "
-        "rows, or report them at https://github.com/chipkent/deephaven-massive/issues if "
+        "rows, or report them at https://github.com/deephaven-examples/deephaven-massive/issues if "
         "Massive itself writes them."
     )
     only_bad = trades(massive_session, new_table([string_col("Symbol", ["nvda", "msft"])]))
@@ -272,7 +272,7 @@ def test_a_static_symbol_tables_skipped_and_refused_values_are_problems_of_the_s
         for r in problem_rows()
     ]
     assert rows == [
-        ("noncanonical_symbols", "msft", None, None, "stocks.trades: A symb"),
+        ("noncanonical_symbols", "msft", None, None, "'msft' is not Massive"),
         ("noncanonical_symbols", "no pe!", None, None, "canonicalize_symbols "),
     ]
     stream_ids = {r["StreamId"] for r in problem_rows()}
@@ -296,10 +296,7 @@ def msft_refused(refusal: Callable[..., str]) -> str:
     return (
         f"stocks.trades: A symbol table holds 'msft'. {refusal(AssetClass.STOCKS, 'msft')} Fix "
         "the row, or convert the table with dm.canonicalize_symbols(table, dm.AssetClass.STOCKS, "
-        "convention=dm.SymbolConvention.YAHOO), naming the convention your tickers come from. If "
-        "Massive itself writes 'msft', report it at "
-        "https://github.com/chipkent/deephaven-massive/issues, since the library does not know "
-        "that form yet."
+        "convention=dm.SymbolConvention.YAHOO), naming the convention your tickers come from."
     )
 
 

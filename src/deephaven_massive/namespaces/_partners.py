@@ -425,7 +425,7 @@ class PartnersBenzingaNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/partners.benzinga.analysts.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/partners.benzinga.analysts.md.
 
         Raises:
             TypeError: If an argument has the wrong type.
@@ -481,7 +481,7 @@ class PartnersBenzingaNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/partners.benzinga.analyst_insights.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/partners.benzinga.analyst_insights.md.
 
         Raises:
             TypeError: If an argument has the wrong type.
@@ -538,7 +538,7 @@ class PartnersBenzingaNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/partners.benzinga.ratings.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/partners.benzinga.ratings.md.
 
         Raises:
             TypeError: If an argument has the wrong type.
@@ -589,7 +589,7 @@ class PartnersBenzingaNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/partners.benzinga.consensus_ratings.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/partners.benzinga.consensus_ratings.md.
 
         Raises:
             TypeError: If an argument has the wrong type.
@@ -642,7 +642,7 @@ class PartnersBenzingaNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/partners.benzinga.bulls_bears_say.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/partners.benzinga.bulls_bears_say.md.
 
         Raises:
             TypeError: If an argument has the wrong type.
@@ -699,7 +699,7 @@ class PartnersBenzingaNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/partners.benzinga.guidance.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/partners.benzinga.guidance.md.
 
         Raises:
             TypeError: If an argument has the wrong type.
@@ -757,7 +757,7 @@ class PartnersBenzingaNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/partners.benzinga.earnings.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/partners.benzinga.earnings.md.
 
         Raises:
             TypeError: If an argument has the wrong type.
@@ -811,7 +811,7 @@ class PartnersBenzingaNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/partners.benzinga.firms.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/partners.benzinga.firms.md.
 
         Raises:
             TypeError: If an argument has the wrong type.
@@ -869,7 +869,7 @@ class PartnersBenzingaNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/partners.benzinga.news.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/partners.benzinga.news.md.
 
         Raises:
             TypeError: If an argument has the wrong type.
@@ -956,7 +956,7 @@ class PartnersEtfGlobalNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/partners.etf_global.analytics.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/partners.etf_global.analytics.md.
 
         Raises:
             TypeError: If an argument has the wrong type.
@@ -1012,7 +1012,7 @@ class PartnersEtfGlobalNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/partners.etf_global.constituents.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/partners.etf_global.constituents.md.
 
         Raises:
             TypeError: If an argument has the wrong type.
@@ -1069,7 +1069,7 @@ class PartnersEtfGlobalNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/partners.etf_global.fund_flows.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/partners.etf_global.fund_flows.md.
 
         Raises:
             TypeError: If an argument has the wrong type.
@@ -1125,7 +1125,7 @@ class PartnersEtfGlobalNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/partners.etf_global.profiles.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/partners.etf_global.profiles.md.
 
         Raises:
             TypeError: If an argument has the wrong type.
@@ -1180,7 +1180,7 @@ class PartnersEtfGlobalNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/partners.etf_global.taxonomies.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/partners.etf_global.taxonomies.md.
 
         Raises:
             TypeError: If an argument has the wrong type.
@@ -1266,7 +1266,7 @@ class PartnersTmxNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/partners.tmx.corporate_events.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/partners.tmx.corporate_events.md.
 
         Raises:
             TypeError: If an argument has the wrong type.
@@ -1356,7 +1356,7 @@ class PartnersFableNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/partners.fable.merchant_aggregates.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/partners.fable.merchant_aggregates.md.
 
         Raises:
             TypeError: If an argument has the wrong type.
@@ -1413,7 +1413,7 @@ class PartnersFableNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/partners.fable.merchant_hierarchy.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/partners.fable.merchant_hierarchy.md.
 
         Raises:
             TypeError: If an argument has the wrong type.

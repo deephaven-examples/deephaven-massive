@@ -31,7 +31,7 @@ import pyarrow.compute as pc
 
 from deephaven_massive._enums import OnError
 from deephaven_massive._error_policy import ResolvedPolicy, policy_hint
-from deephaven_massive._log_limits import prose_list
+from deephaven_massive._log_limits import counted, prose_list
 from deephaven_massive._massive import DriftReport, RowFault
 from deephaven_massive._on_error import effect_of
 from deephaven_massive._tables.problem_events import (
@@ -50,6 +50,7 @@ __all__ = [
     "FAULT",
     "MARK_COLUMNS",
     "REASON",
+    "SYMBOL_SENT",
     "WITHHELD_LISTED",
     "Failure",
     "Withheld",
@@ -79,6 +80,14 @@ SENT: Final = "__sent"
 """The mark column of each row's symbol as Massive sent it, null when it has none."""
 MARK_COLUMNS: Final = (FAULT, FIELD, REASON, SENT)
 """The columns `with_marks` adds after a batch's own, which `withhold_rows` removes."""
+
+SYMBOL_SENT: Final = "__symbol_sent"
+"""The column a caller keeps each published row's `SENT` under, past `withhold_rows`.
+
+Appended to the rows before `withhold_rows`, which takes only the mark columns off, so that a
+step after it can still name a row by its symbol as Massive sent it. The REST reader carries it
+on the rows of a read by symbol (`rest.RestReader._page_rows`).
+"""
 
 _TEXT: Final = pa.string()
 
@@ -260,7 +269,10 @@ class WithheldGroup:
 
     Attributes:
         fault: Their fault.
-        symbol: Their canonical symbol, or None when it could not be read or they have none.
+        symbol: The symbol the payload's consumer gives rows to by (a stream's symbol, a
+            request's asked symbol), as the rows read when withheld: canonical, or bare where
+            an index lookup gives it its `I:` only later (`IndexPrefix.prefixed_by_lookup`);
+            None when it is not known: the rows have none, or it could not be read.
         sent: Their symbol as Massive sent it, or None.
         field: The column that could not be read.
         rows: How many.
@@ -376,7 +388,7 @@ class Withheld:
                 policy=setting_of(policy, fault),
             )
 
-        groups = self._groups_for(holds)
+        groups = _by_sent(self._groups_for(holds))
         shown = [
             event(g, g.fault, rows=g.rows, reason=g.reason) for g in groups[:EVENTS_PER_PAYLOAD]
         ]
@@ -405,6 +417,29 @@ class Withheld:
         ]
 
 
+def _by_sent(groups: Sequence[WithheldGroup]) -> list[WithheldGroup]:
+    """Merge the groups that share a fault, a symbol as Massive sent it, and a field.
+
+    `m.problems()` lists withheld rows by the symbol as Massive sent it, so groups split only
+    by the symbol their consumer gives rows to (two contracts of one bare underlying) are one
+    event, with the first one's reason.
+
+    Args:
+        groups: The groups, in the order of their first row.
+
+    Returns:
+        One group per fault, symbol as sent, and field, in the order of its first row.
+    """
+    merged: dict[tuple[RowFault, str | None, str], WithheldGroup] = {}
+    for group in groups:
+        key = (group.fault, group.sent, group.field)
+        if key in merged:
+            merged[key] = replace(merged[key], rows=merged[key].rows + group.rows)
+        else:
+            merged[key] = group
+    return list(merged.values())
+
+
 def withhold_rows(rows: _Rows, *, symbol: str | None) -> Withheld:
     """Take a payload's marked rows out, and group them for counting and reporting.
 
@@ -414,7 +449,9 @@ def withhold_rows(rows: _Rows, *, symbol: str | None) -> Withheld:
 
     Args:
         rows: The payload's rows, with the mark columns.
-        symbol: The rows' canonical symbol column, or None for a dataset whose rows name none.
+        symbol: The column of the canonical symbol the payload's consumer gives rows to by
+            (`WithheldGroup.symbol`), or None when the rows name none or that column is
+            canonical only after a later step.
 
     Returns:
         The rows to publish, and the withheld rows grouped.
@@ -531,7 +568,7 @@ def failure_of(
     if not failing:
         return None
     total = sum(count for _, count in failing)
-    rows, them = ("1 row", "it") if total == 1 else (f"{total} rows", "them")
+    rows, them = counted(total, "row"), "it" if total == 1 else "them"
     listed = prose_list((f"{count} under {fault.value}" for fault, count in failing), "causes")
     came = "" if where is None else f", from {where}"
     hint = policy_hint(

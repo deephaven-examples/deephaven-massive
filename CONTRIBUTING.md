@@ -60,7 +60,7 @@ terminology), the section models, and the pass bar the `writing-user-docs` skill
 grades against.
 `tests/test_docs.py` runs every Python block on the user pages against the fake Massive servers.
 Docstrings cite a page or section by its full GitHub URL, so the link opens from an IDE or
-the console: `https://github.com/chipkent/deephaven-massive/blob/main/` followed by the page,
+the console: `https://github.com/deephaven-examples/deephaven-massive/blob/main/` followed by the page,
 such as `docs/datasets/<dataset>.md` or `README.md#<anchor>`. The same test checks that every
 citation is a URL and that every cited page and anchor exists.
 

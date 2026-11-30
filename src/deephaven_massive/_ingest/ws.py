@@ -12,9 +12,10 @@ one connection, and the group that shares connections between sessions, to
 `_ingest/ws_connection.py` (`Connection`, `ConnectionGroup`); the session's side of
 everything else belongs here:
 
-- **Refusals.** A refused topic fails exactly the streams that want it, with
-  `EntitlementError`; nothing tears down the connection, and no connection moves to another
-  host. A refusal that names no topic applies to the whole step in flight.
+- **Refusals.** A refused topic is its symbol's `refused_symbols` problem in each stream that
+  wants it, and fails a stream only when every symbol the stream started with is refused, or
+  under `RAISE`. Nothing tears down the connection, and no connection moves to another host.
+  A refusal that names no topic applies to the whole step in flight.
 - **Rows and drift.** Rows go to the connection's flush thread (`Flusher`), which publishes
   them. A row the library cannot read whole is withheld, counted, and reported, and fails only
   a stream whose policy is `RAISE` for its cause. A connection logs one WARNING per outage,
@@ -114,6 +115,7 @@ from deephaven_massive._ingest.ws_connection import (
     Connection,
     ConnectionGroup,
     ConnectionStream,
+    stream_copy,
 )
 from deephaven_massive._log_limits import bounded_list, mark_failure_logged, prose_list
 from deephaven_massive._on_error import effect_of
@@ -203,7 +205,9 @@ class _PairState:
         return self.waits.update({pair: (pair, None, why, 0) for pair in self.waiting})
 
 
-def _weakly(owner_ref: Callable[[], WsConnections | None], method: str, *args: object) -> None:
+def _weakly(
+    owner_ref: Callable[[], WsConnections | None], method: str, *args: object, **kwargs: object
+) -> None:
     """Call a session's `WsConnections` method through a weak reference, if it still exists.
 
     The blink table's shutdown callback and a watchlist's change callback are held from Java
@@ -217,11 +221,12 @@ def _weakly(owner_ref: Callable[[], WsConnections | None], method: str, *args: o
         owner_ref: Returns the session's `WsConnections`, or None once it is freed: a weak
             reference.
         method: The method's name, `"_shut_down"` or `"_symbols_changed"`.
-        *args: Its arguments.
+        *args: Its positional arguments.
+        **kwargs: Its keyword arguments.
     """
     owner = owner_ref()
     if owner is not None:
-        getattr(owner, method)(*args)
+        getattr(owner, method)(*args, **kwargs)
 
 
 def _wanted(
@@ -388,6 +393,9 @@ class WsConnections:
         self._closing: Final = threading.Event()
         # The crypto pairs each stream does not subscribe, by stream; guarded by the group's lock.
         self._pair_states: dict[int, _PairState] = {}
+        # The symbols each opening symbol table's watch replays, its call-time symbols, by
+        # stream, with the thread that replays them; guarded by the group's lock.
+        self._replays: dict[int, tuple[int, set[str]]] = {}
         self._closed = False
 
     @property
@@ -482,7 +490,7 @@ class WsConnections:
                 # so a finished session is freed without waiting for a JVM collection.
                 on_shutdown=functools.partial(_weakly, weakref.ref(self), "_shut_down", stream_id),
                 on_symbols=functools.partial(
-                    _weakly, weakref.ref(self), "_symbols_changed", stream_id
+                    _weakly, weakref.ref(self), "_symbols_changed", stream_id, dataset=spec.name
                 ),
             )
         except BaseException:
@@ -499,15 +507,31 @@ class WsConnections:
                 topics,
                 static,
                 refusal_note=refusal_note(spec),
+                # A symbol list's symbols, its crypto pairs included; a table's come with its
+                # watch's replay below, and `dm.ALL` has none.
+                call_time=(pairs | (wanted or frozenset())) or None if static else None,
             )
             if asset_class is AssetClass.CRYPTO:  # its pairs are split by the stream's policy
                 with self._lock:
                     self._pair_states[stream_id] = _PairState(spec.name, request.on_error)
             self._attach(stream)
             if pairs:
-                self._submit_change(self._change_pairs, stream_id, added=pairs, removed=frozenset())
+                self._submit_change(
+                    self._change_pairs,
+                    stream_id,
+                    dataset=spec.name,
+                    added=pairs,
+                    removed=frozenset(),
+                )
             if opened.watch is not None:
-                opened.watch.start()
+                with self._lock:
+                    self._replays[stream_id] = (threading.get_ident(), set())
+                try:
+                    opened.watch.start()  # replays the table's rows on this thread
+                finally:
+                    with self._lock:
+                        replayed = frozenset(self._replays.pop(stream_id)[1])
+                connection.post(connection.settle_call_time, stream_id, replayed)
         except BaseException:
             release_scope(core.exec_ctx, opened.handle.scope)
             self._abandon(connection, stream_id)
@@ -674,7 +698,7 @@ class WsConnections:
                 connection.flusher.routes.add(stream.channel, stream.sink)
                 connection.post(connection.add_stream, stream)
         if failure is not None:
-            stream.sink.fail(failure)
+            stream.sink.fail(stream_copy(failure, stream.plan.dataset))
 
     def _abandon(self, connection: Connection, stream_id: int) -> None:
         """Return the lease of a stream whose open failed, and let its connection go idle.
@@ -743,7 +767,7 @@ class WsConnections:
             logger.exception("Releasing stream %d failed. %s", stream_id, LIBRARY_BUG)
 
     def _symbols_changed(
-        self, stream_id: int, added: frozenset[str], removed: frozenset[str]
+        self, stream_id: int, added: frozenset[str], removed: frozenset[str], *, dataset: str
     ) -> None:
         """A reactive symbol table changed: post the change to the stream's connection.
 
@@ -761,14 +785,23 @@ class WsConnections:
             stream_id: The stream.
             added: Canonical symbols the table now holds.
             removed: Canonical symbols it no longer holds.
+            dataset: The stream's dataset, such as `"crypto.trades"`.
         """
         with self._lock:
             connection = self.group.streams.get(stream_id)
+            replay = self._replays.get(stream_id)
+            # The watch's replay, on the thread that started it: the stream's call-time symbols.
+            # A change an update cycle delivers once the replay is done, before the opening
+            # thread takes the replay, is a later one, never the call's.
+            if replay is not None and replay[0] == threading.get_ident():
+                replay[1].update(added)
         if connection is None:
             return
         asset_class = connection.asset_class
         if asset_class is AssetClass.CRYPTO:
-            self._submit_change(self._change_pairs, stream_id, added=added, removed=removed)
+            self._submit_change(
+                self._change_pairs, stream_id, dataset=dataset, added=added, removed=removed
+            )
             return
         if asset_class is AssetClass.FUTURES and added:
             try:
@@ -784,6 +817,7 @@ class WsConnections:
         change: Callable[[int, frozenset[str], frozenset[str]], None],
         stream_id: int,
         *,
+        dataset: str,
         added: frozenset[str],
         removed: frozenset[str],
     ) -> None:
@@ -794,12 +828,18 @@ class WsConnections:
         Args:
             change: `_change_pairs`, the only change that runs on the worker.
             stream_id: The stream.
+            dataset: The stream's dataset, which starts the message of a failed change.
             added: Canonical symbols to subscribe.
             removed: Canonical symbols to unsubscribe.
         """
         try:
             self._changes.submit(
-                self._run_change, change, stream_id=stream_id, added=added, removed=removed
+                self._run_change,
+                change,
+                stream_id=stream_id,
+                dataset=dataset,
+                added=added,
+                removed=removed,
             )
         except RuntimeError as error:
             self._drop_change(stream_id, added, removed, error=error)
@@ -830,6 +870,7 @@ class WsConnections:
         change: Callable[[int, frozenset[str], frozenset[str]], None],
         *,
         stream_id: int,
+        dataset: str,
         added: frozenset[str],
         removed: frozenset[str],
     ) -> None:
@@ -837,16 +878,18 @@ class WsConnections:
 
         Nothing reads the worker's futures, so an exception that escaped here would vanish.
         Any exception of the change is a defect of the library: it is logged at ERROR with its
-        trace, and it fails the stream (`Flusher.fail`), if the stream still exists. A
-        `MassiveError` that already names itself a defect (`ErrorSource.LIBRARY`) fails the
-        stream with its own message, ended with `LIBRARY_BUG` unless it holds it already; any
-        other exception is wrapped once in a `MassiveError` that names the change and asks for
-        a bug report. Either way the message
-        asks for the report exactly once.
+        trace, and it fails the stream (`Flusher.fail`), if the stream still exists. The
+        message starts with the stream's dataset and number (`crypto.trades stream 3`), as
+        every other failure of a stream names its table. A `MassiveError` that already names
+        itself a defect (`ErrorSource.LIBRARY`) fails the stream with its own message, ended
+        with `LIBRARY_BUG` unless it holds it already; any other exception is wrapped once in
+        a `MassiveError` that names the change and asks for a bug report. Either way the
+        message asks for the report exactly once.
 
         Args:
             change: `_change_pairs`, the only change that runs on the worker.
             stream_id: The stream.
+            dataset: The stream's dataset, such as `"crypto.trades"`.
             added: Canonical symbols the table now holds.
             removed: Canonical symbols it no longer holds.
         """
@@ -855,12 +898,15 @@ class WsConnections:
         except Exception as error:  # a defect: logged with its trace, and it fails the stream
             if isinstance(error, MassiveError) and error.source is ErrorSource.LIBRARY:
                 # Its own message, ended with how to report it unless it already says so.
-                failure = MassiveError(failure_text(error), source=ErrorSource.LIBRARY)
+                failure = MassiveError(
+                    f"{dataset} stream {stream_id}: {failure_text(error)}",
+                    source=ErrorSource.LIBRARY,
+                )
             else:
                 failure = MassiveError(
                     library_bug(
-                        f"Stream {stream_id} could not follow a change of its symbol table, "
-                        f"which added {prose_list(sorted(added), 'symbols')} and removed "
+                        f"{dataset} stream {stream_id} could not follow a change of its symbol "
+                        f"table, which added {prose_list(sorted(added), 'symbols')} and removed "
                         f"{prose_list(sorted(removed), 'symbols')}: {error!r}"
                     ),
                     source=ErrorSource.LIBRARY,
@@ -1237,7 +1283,13 @@ class WsConnections:
             if state is None:
                 return
             state.retry_due = False
-        self._submit_change(self._change_pairs, stream_id, added=frozenset(), removed=frozenset())
+        self._submit_change(
+            self._change_pairs,
+            stream_id,
+            dataset=state.dataset,
+            added=frozenset(),
+            removed=frozenset(),
+        )
 
     def _fail(self, stream_id: int, failure: MassiveError) -> None:
         """Fail a stream from the `symbol changes` worker, if it still exists.

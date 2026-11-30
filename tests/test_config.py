@@ -506,12 +506,42 @@ def test_currencies_cannot_be_delayed(base: MassiveConfig) -> None:
 
 
 def test_the_delayed_fix_is_a_sentence_naming_the_setting() -> None:
-    assert delayed_fix(Subscription.OPTIONS) == (
+    assert delayed_fix(Subscription.OPTIONS, listed=set()) == (
         "Pass delayed_subscriptions={dm.Subscription.OPTIONS} to dm.MassiveConfig."
     )
-    assert delayed_fix(Subscription.OPTIONS, purpose="To use Massive's delayed options feed") == (
+    assert delayed_fix(
+        Subscription.OPTIONS, listed=set(), purpose="To use Massive's delayed options feed"
+    ) == (
         "To use Massive's delayed options feed, pass delayed_subscriptions="
         "{dm.Subscription.OPTIONS} to dm.MassiveConfig."
+    )
+
+
+def test_the_delayed_fix_keeps_the_subscriptions_already_listed() -> None:
+    # The set to pass holds what the user listed and the new member, in the enum's order, so
+    # pasting it loses nothing; the member already listed is not repeated.
+    listed = {Subscription.INDICES, Subscription.STOCKS}
+    assert delayed_fix(Subscription.OPTIONS, listed=listed) == (
+        "Pass delayed_subscriptions={dm.Subscription.STOCKS, dm.Subscription.OPTIONS, "
+        "dm.Subscription.INDICES} to dm.MassiveConfig."
+    )
+    assert delayed_fix(Subscription.STOCKS, listed=listed) == (
+        "Pass delayed_subscriptions={dm.Subscription.STOCKS, dm.Subscription.INDICES} to "
+        "dm.MassiveConfig."
+    )
+    # The advice works: the set it names is a valid setting that keeps every member.
+    both = {Subscription.STOCKS, Subscription.OPTIONS, Subscription.INDICES}
+    assert MassiveConfig(api_key="k", delayed_subscriptions=both).delayed_subscriptions == both
+
+
+def test_the_delayed_fix_without_a_known_set_says_what_to_add() -> None:
+    # A connection shared by sessions knows no one session's set, so it names the member to add.
+    assert delayed_fix(Subscription.FUTURES) == (
+        "Add dm.Subscription.FUTURES to delayed_subscriptions in dm.MassiveConfig."
+    )
+    assert delayed_fix(Subscription.FUTURES, purpose="To use Massive's delayed futures feed") == (
+        "To use Massive's delayed futures feed, add dm.Subscription.FUTURES to "
+        "delayed_subscriptions in dm.MassiveConfig."
     )
 
 
@@ -548,32 +578,30 @@ def test_forex_and_crypto_cannot_pin_a_delayed_feed(
         dataclasses.replace(base, websocket_hosts={asset_class: "delayed.massive.com"})
 
 
-def test_a_listed_subscription_cannot_pin_another_host(base: MassiveConfig) -> None:
-    listed = {Subscription.STOCKS}
-    pinned = {AssetClass.STOCKS: "socket.massive.com"}
-    refusal = (
-        "delayed_subscriptions includes dm.Subscription.STOCKS, whose streams use Massive's "
-        "delayed feed 'delayed.massive.com', but websocket_hosts pins stocks to "
-        "'socket.massive.com'. Remove dm.Subscription.STOCKS from delayed_subscriptions, or "
-        "remove the stocks pin from websocket_hosts."
-    )
-    with pytest.raises(ValueError, match=rf"^{re.escape(refusal)}$"):
-        dataclasses.replace(base, delayed_subscriptions=listed, websocket_hosts=pinned)
-    # The message's two fixes.
-    assert dataclasses.replace(base, websocket_hosts=pinned).websocket_hosts == pinned
-    assert dataclasses.replace(base, delayed_subscriptions=listed).delayed_subscriptions == listed
-
-
-def test_a_pin_that_agrees_is_accepted(base: MassiveConfig) -> None:
-    cfg = dataclasses.replace(
-        base,
-        delayed_subscriptions={Subscription.STOCKS},
-        websocket_hosts={
-            AssetClass.STOCKS: "delayed.massive.com",
-            AssetClass.OPTIONS: "o.example.com",
-        },
-    )
-    assert cfg.websocket_hosts[AssetClass.STOCKS] == "delayed.massive.com"
+@pytest.mark.parametrize(
+    ("listed", "pinned"),
+    [
+        # A key Massive serves index data delayed: index values have one documented host,
+        # business.massive.com, and the key's snapshots need the listing.
+        ({Subscription.INDICES}, {AssetClass.INDICES: "business.massive.com"}),
+        # The delayed-data refusal's advice, "pass delayed_subscriptions={dm.Subscription.STOCKS}
+        # to dm.MassiveConfig", followed with stocks pinned to the real-time host.
+        ({Subscription.STOCKS}, {AssetClass.STOCKS: "socket.massive.com"}),
+        (
+            {Subscription.STOCKS, Subscription.OPTIONS},
+            {AssetClass.STOCKS: "delayed.massive.com", AssetClass.OPTIONS: "o.example.com"},
+        ),
+    ],
+    ids=["index values", "the real-time host", "a delayed pin beside another"],
+)
+def test_a_listed_subscription_may_pin_any_host(
+    base: MassiveConfig, listed: set[Subscription], pinned: dict[AssetClass, str]
+) -> None:
+    # The pin is used as given, and whether Massive serves the key there is Massive's answer
+    # when the stream opens; the library never refuses the pair.
+    cfg = dataclasses.replace(base, delayed_subscriptions=listed, websocket_hosts=pinned)
+    assert cfg.delayed_subscriptions == listed
+    assert dict(cfg.websocket_hosts) == pinned
 
 
 def test_on_error_is_a_policy(base: MassiveConfig) -> None:
@@ -856,6 +884,7 @@ on_error:
   noncanonical_symbols: raise
   unreadable_symbols: ignore
   unavailable_symbols: raise
+  refused_symbols: ignore
   malformed_rows: ignore
   refused_venues: log
 connection_taken: reconnect
@@ -883,6 +912,7 @@ connection_taken: reconnect
             noncanonical_symbols=OnError.RAISE,
             unreadable_symbols=OnError.IGNORE,
             unavailable_symbols=OnError.RAISE,
+            refused_symbols=OnError.IGNORE,
             malformed_rows=OnError.IGNORE,
             refused_venues=OnError.LOG,
         ),
@@ -1210,9 +1240,9 @@ _EMPTY = "the value is empty. Write a value, or leave the setting out to keep it
             "on_error: {malformed_row: raise}\n",
             (
                 ", line 1, column 12: In on_error, 'malformed_row' is not a cause. Write "
-                "noncanonical_symbols, unreadable_symbols, unavailable_symbols, unreadable_keys, "
-                "unconvertible_values, malformed_rows, unlisted_contracts, unscheduled_products, "
-                "or refused_venues."
+                "noncanonical_symbols, unreadable_symbols, unavailable_symbols, refused_symbols, "
+                "unrequested_symbols, unreadable_keys, unconvertible_values, malformed_rows, "
+                "unlisted_contracts, unscheduled_products, or refused_venues."
             ),
         ),
         (
@@ -1573,7 +1603,7 @@ def test_each_websocket_hosts_row_gives_its_rule_and_the_host_used_without_a_pin
     ) in reference
     assert (
         "| `websocket_hosts.stocks` | Sets the WebSocket host stocks streams come from. | A "
-        "lower-case hostname, such as `socket.massive.com`; a `delayed.` host exactly when "
+        "lower-case hostname, such as `socket.massive.com`; a `delayed.` host only when "
         "`delayed_subscriptions` lists `stocks` | `delayed.massive.com` when "
         "`delayed_subscriptions` lists `stocks`, else `socket.massive.com` |"
     ) in reference
@@ -1631,8 +1661,7 @@ def test_the_reference_takes_each_entry_from_the_docstring_without_its_default()
     assert "Defaults to" not in texts["reconnect_backoff"]
     assert "EntitlementError" not in texts["delayed_subscriptions"]
     assert texts["on_error.unavailable_symbols"] == (
-        "Decides what happens to a symbol Massive has no data for: it answers HTTP 404, or its "
-        "crypto ticker list doesn't hold the pair."
+        "Decides what happens to a symbol Massive has no data for."
     )
     details = _config._setting_details()
     assert details["s3_bucket"] == ["Change it only with `s3_endpoint_url`."]
@@ -1743,7 +1772,9 @@ def test_the_hosts_the_settings_name_are_the_ones_massive_s_pages_document() -> 
     # pages reaches the generated channels with the next refresh, and this then fails until
     # the prose follows.
     doc = re.sub(r"\s+", " ", inspect.getdoc(MassiveConfig) or "")
-    fmv = re.search(r"Fair market value \(FMV\) streams always use `([a-z.]+)`", doc)
+    fmv = re.search(
+        r"Fair market value streams are the exception: they always use `([a-z.]+)`", doc
+    )
     index_values = re.search(r"Set `indices` to `([a-z.]+)` to stream index values", doc)
     assert fmv is not None
     assert index_values is not None

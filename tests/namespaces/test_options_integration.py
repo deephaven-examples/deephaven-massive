@@ -7,6 +7,10 @@ from the wire REST client, because "a key is missing" and "a key holds an empty 
 once the library has read them; the library's own answer is recorded beside them. The underlying
 and contract-symbol tests send values the library refuses or used to (`tests/_live/bad_values.py`)
 and record whether Massive refuses them too. How to run these tests is in `docs/live-tests.md`.
+
+A test marked `massive_issue` checks an open Massive problem: it asserts what Massive's fix
+brings, so it fails as expected while the problem lasts, and a pass means Massive fixed it
+(`tests/_live/massive_problems.py`).
 """
 
 from __future__ import annotations
@@ -35,6 +39,7 @@ from deephaven_massive._massive import (
 )
 from tests._live import bad_values, calendar, greeks, option_requests, refusals
 from tests._live.feeds import with_delayed
+from tests._live.massive_problems import expect_fixed
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Mapping
@@ -869,7 +874,7 @@ def test_admin_messages_stream_every_exchange_on_the_real_time_feed(
     assert all(row["Timestamp"] is not None and row["Message"] is not None for row in rows)
 
 
-_ADMIN_PAGE = "https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/options.admin_messages.md"
+_ADMIN_PAGE = "https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/options.admin_messages.md"
 """The dataset page of the admin messages, whose table of the plans that include them every
 refusal of them links."""
 
@@ -946,15 +951,16 @@ def test_snapshot_gamma_against_black_scholes_per_dollar_and_per_cent(
     table_rows: TableRows,
     evidence: Evidence,
 ) -> None:
-    """Whether `GreeksGamma` of the options snapshot is per $0.01 of the underlying, or per $1.
+    """Whether `Gamma` of the options snapshot is per $0.01 of the underlying, or per $1.
 
-    Massive's description, which the dataset page quotes, says per $0.01. Reads SPY's price
-    from its option chain (or its previous close, when the chain carries none), up to five
-    calls near the money that expire in 20 to 50 days, their snapshots, and the latest
-    3-month Treasury yield as the risk-free rate, with no dividend yield. For each call it
-    records `GreeksGamma`, the Black-Scholes gamma per $1 from the call's strike, its time to
-    expiry, and its `ImpliedVolatility` (`tests/_live/greeks.py`), their ratio, and the unit
-    the ratio matches. Passes when the snapshots returned their calls, whatever the unit: the
+    Massive's description says per $0.01; the dataset page says per $1, from this test's
+    evidence (the field's `DESCRIPTION_FIXES` entry). Reads SPY's price from its
+    option chain (or its previous close, when the chain carries none), up to five calls near
+    the money that expire in 20 to 50 days, their snapshots, and the latest 3-month Treasury
+    yield as the risk-free rate, with no dividend yield. For each call it records `Gamma`,
+    the Black-Scholes gamma per $1 from the call's strike, its time to expiry, and its
+    `ImpliedVolatility` (`tests/_live/greeks.py`), their ratio, and the unit the ratio
+    matches. Passes when the snapshots returned their calls, whatever the unit: the
     evidence, read by a person, settles it.
     """
     today = calendar.today()
@@ -976,14 +982,14 @@ def test_snapshot_gamma_against_black_scholes_per_dollar_and_per_cent(
             volatility=row["ImpliedVolatility"],
             rate=rate,
         )
-        unit = greeks.gamma_unit(row["GreeksGamma"], textbook)
+        unit = greeks.gamma_unit(row["Gamma"], textbook)
         units.append(unit)
         evidence(
-            f"{row['Symbol']}: GreeksGamma {row['GreeksGamma']}, Black-Scholes per $1 "
-            f"{textbook:.6g}, ratio {row['GreeksGamma'] / textbook:.4g}: {unit}"
+            f"{row['Symbol']}: Gamma {row['Gamma']}, Black-Scholes per $1 "
+            f"{textbook:.6g}, ratio {row['Gamma'] / textbook:.4g}: {unit}"
         )
     assert units, "the snapshots returned no row"
-    evidence(f"units: {units}; Massive's description says per $0.01")
+    evidence(f"units: {units}; Massive's description says per $0.01, the dataset page per $1")
 
 
 def _risk_free_rate(
@@ -1004,7 +1010,7 @@ def _calls_near_the_money(
 ) -> tuple[float, list[str]]:
     """Return SPY's price and up to `_GAMMA_CONTRACTS` calls nearest it that carry greeks.
 
-    The price is the chain's `UnderlyingAssetPrice`, or SPY's previous close when the chain
+    The price is the chain's `UnderlyingPrice`, or SPY's previous close when the chain
     carries none, as on a plan without Stocks data.
     """
     window = {
@@ -1013,7 +1019,7 @@ def _calls_near_the_money(
     }
     calls = partial(live_session.options.chain, "SPY", contract_type=dm.ContractType.CALL)
     first = table_rows(calls(limit=1, filters=window).fetch(wait=True))
-    spot = first[0]["UnderlyingAssetPrice"] if first else None
+    spot = first[0]["UnderlyingPrice"] if first else None
     if spot is None:
         bars = table_rows(live_session.stocks.previous_day_bar("SPY").fetch(wait=True))
         assert len(bars) == 1, f"SPY has {len(bars)} previous-day bars, not one"
@@ -1021,7 +1027,7 @@ def _calls_near_the_money(
         assert spot is not None, "SPY's previous-day bar has no close"
     near = {"strike_price_gte": spot * 0.98, "strike_price_lte": spot * 1.02}
     chain = table_rows(calls(filters={**window, **near}).fetch(wait=True))
-    priced = [r for r in chain if r["GreeksGamma"] and r["ImpliedVolatility"]]
+    priced = [r for r in chain if r["Gamma"] and r["ImpliedVolatility"]]
     priced.sort(key=lambda r: abs(r["StrikePrice"] - spot))
     return float(spot), [r["Symbol"] for r in priced[:_GAMMA_CONTRACTS]]
 
@@ -1172,6 +1178,104 @@ def test_root_is_the_ticker_s_occ_root(
     assert all(r["OptionRoot"] == _root(r["Symbol"]) for r in library)
 
 
+@pytest.mark.settles("146")
+@pytest.mark.requests(9)
+@pytest.mark.timeout(300)
+def test_greeks_take_and_write_an_index_underlying_bare(
+    live_session: dm.MassiveSession,
+    *,
+    live_rest: RestClient,
+    table_rows: TableRows,
+    evidence: Evidence,
+) -> None:
+    """How the greeks endpoint spells an index underlying, asked for and in its rows.
+
+    Reads one page of five rows of the latest greeks for `underlying_ticker=SPX` and one for
+    `underlying_ticker=I:SPX` through the wire client (2 requests), and records each page's
+    row count and its first row's `ticker`, `root`, and `underlying_ticker`. Then reads
+    `m.options.greeks(underlying="I:SPX", limit=5)` through the library, which sends the index
+    bare (1 request, then Massive's index list in two pages and the Contract Overview of each
+    root met, 2 or so), and records each row's `Symbol`, `OptionRoot`, and `Underlying`. Fails
+    when neither raw page has a row, since the evidence would then rest on nothing. The
+    evidence settles which spelling the endpoint takes and which it writes; a refusal skips the
+    test, quoting Massive.
+    """
+    pages = {
+        spelled: _page(live_rest, option_requests.greeks(underlying=spelled, limit=5))
+        for spelled in ("SPX", "I:SPX")
+    }
+    for spelled, found in pages.items():
+        first = found[0] if found else None
+        wrote = (
+            None
+            if first is None
+            else (first.get("ticker"), first.get("root"), first.get("underlying_ticker"))
+        )
+        evidence(
+            f"GET {option_requests.GREEKS} underlying_ticker={spelled}: {len(found)} rows, "
+            f"first {wrote}"
+        )
+    library = table_rows(live_session.options.greeks(underlying="I:SPX", limit=5).fetch(wait=True))
+    evidence(
+        f"library underlying='I:SPX': "
+        f"{[(r['Symbol'], r['OptionRoot'], r['Underlying']) for r in library]}"
+    )
+    assert any(pages.values()), f"GET {option_requests.GREEKS} sent no row for SPX or I:SPX"
+
+
+@pytest.mark.settles("147")
+@pytest.mark.requests(12)
+@pytest.mark.timeout(300)
+def test_open_interest_by_underlying_names_an_index_as_the_contracts_reference_does(
+    live_session: dm.MassiveSession,
+    *,
+    live_rest: RestClient,
+    table_rows: TableRows,
+    evidence: Evidence,
+) -> None:
+    """Whether the contracts list as of a past day still classifies an index underlying.
+
+    Reads the latest day of open interest by underlying for `SPX` through the wire client (1
+    request) to learn the latest `date`, then one contract of the contracts list for `SPX` and
+    for `AAPL` as of that day and as of a year earlier (4 requests), and records each page's
+    row count and its first row's `ticker` and `cfi`. Then reads
+    `m.options.open_interest_by_underlying(["I:SPX", "AAPL", "I:DJT"])` for the latest day and
+    for the day a year earlier through the library (2 requests, then Massive's index list in two
+    pages and one contracts-list request per index ticker met, 4 or so), and records each row's
+    `Symbol` and `Date` with the problems the session reports. The evidence settles whether
+    `as_of` alone reaches a contract listed a year back, so a past day's index keeps its `I:`,
+    and shows how `DJT`, a stock and an index, is classified; a refusal skips the test, quoting
+    Massive.
+    """
+    latest = _page(
+        live_rest, option_requests.open_interest_by_underlying(underlying="SPX", limit=1)
+    )
+    evidence(f"GET {option_requests.OPEN_INTEREST_BY_UNDERLYING} underlying_ticker=SPX: {latest}")
+    assert latest, f"GET {option_requests.OPEN_INTEREST_BY_UNDERLYING} sent no row for SPX"
+    day = date.fromisoformat(str(latest[0]["date"]))
+    year_back = day - timedelta(days=365)
+    for underlying in ("SPX", "AAPL"):
+        for as_of in (day, year_back):
+            found = _page(
+                live_rest, option_requests.first_contract(underlying=underlying, as_of=as_of)
+            )
+            first = found[0] if found else None
+            wrote = None if first is None else (first.get("ticker"), first.get("cfi"))
+            evidence(
+                f"GET {option_requests.CONTRACTS} underlying_ticker={underlying} limit=1 "
+                f"as_of={as_of}: {len(found)} rows, first {wrote}"
+            )
+    for as_of in (day, year_back):
+        library = table_rows(
+            live_session.options.open_interest_by_underlying(
+                ["I:SPX", "AAPL", "I:DJT"], start=as_of, end=as_of
+            ).fetch(wait=True)
+        )
+        evidence(f"library {as_of}: {[(r['Symbol'], r['Date']) for r in library]}")
+    problems = table_rows(live_session.problems())
+    evidence(f"problems: {[(r['Cause'], r['Symbol'], r['Detail']) for r in problems]}")
+
+
 _UNDERLYING_ROOTS = ("SPX", "SPXW", "NDX", "VIX", "RUT", "DJT", "AMCR1", "AAPL")
 """Roots whose underlying the two new datasets must name as the contracts reference does: index
 roots and their weeklies, the stock `DJT`, an adjusted root, and a plain stock. `DJT` is also on
@@ -1295,8 +1399,8 @@ def test_underlying_matches_the_contracts_reference(
             live_session, source_name, ticker, day=day, table_rows=table_rows
         )
         evidence(
-            f"{source_name} {ticker} {day}: Massive {sent!r}, contracts {reference!r}, "
-            f"library {sorted(set(published))}"
+            f"{source_name} {ticker} {day}: Massive {sent!r}, "
+            f"library contract_details {reference!r}, library {sorted(set(published))}"
         )
         if reference is None:
             continue
@@ -1596,14 +1700,15 @@ def _compare_collision(
         raise
     except dm.MassiveError as error:
         evidence(
-            f"{source_name} {ticker} {day}: Massive {sent!r}, contracts {reference!r} "
-            f"(CFI {cfi!r}), library read failed: {type(error).__name__}: {error}"
+            f"{source_name} {ticker} {day}: Massive {sent!r}, "
+            f"library contract_details {reference!r} (CFI {cfi!r}), "
+            f"library read failed: {type(error).__name__}: {error}"
         )
         failed = [] if reference is None else [f"{source_name} {ticker}: library read failed"]
         return "not compared", failed
     evidence(
-        f"{source_name} {ticker} {day}: Massive {sent!r}, contracts {reference!r} (CFI {cfi!r}), "
-        f"library {sorted(set(published))}"
+        f"{source_name} {ticker} {day}: Massive {sent!r}, "
+        f"library contract_details {reference!r} (CFI {cfi!r}), library {sorted(set(published))}"
     )
     if reference is None:
         return "not compared", []
@@ -1688,3 +1793,54 @@ def test_underlying_of_a_ticker_on_the_index_list_matches_the_contracts_referenc
         )
     assert sides.get("index"), "no option on an index was compared"
     assert not problems, problems
+
+
+@pytest.mark.massive_issue(790)
+@pytest.mark.requests(3)
+@pytest.mark.timeout(100)
+def test_an_spx_option_s_underlying_is_spelled_alike_by_the_chain_and_the_reference(
+    live_rest: RestClient, *, evidence: Evidence
+) -> None:
+    """Whether the chain snapshot, the contract reference, and open interest spell SPX alike.
+
+    Reads one contract from the first page of the `SPX` option chain snapshot
+    (`underlying_asset.ticker`), that contract's reference (`underlying_ticker`), and the
+    latest open-interest row of the contract's root (`underlying_ticker`): 3 requests. Today
+    the chain snapshot, like the unified snapshot, says `I:SPX`, while the contract reference,
+    open interest, and unusual trades say `SPX`, which is ambiguous where a ticker is both a
+    stock and an index (`DJT` and `I:DJT`). The evidence first asserts that all three name
+    `SPX` once an `I:` prefix is set aside, so the spellings name one underlying. A pass means
+    all three send the same text, whichever form Massive settled on: close the issue, and see
+    whether the library's rule for reading an index option's underlying can be simplified.
+    Unusual trades, which can't be asked for one underlying, are not judged.
+    """
+    chain = live_rest.get(
+        source(Transport.REST, _CHAIN), {"underlyingAsset": "SPX"}, {"limit": 1}, bucket="options"
+    ).rows
+    assert chain, f"GET {_CHAIN} SPX sent no contract"
+    details, underlying = chain[0].get("details"), chain[0].get("underlying_asset")
+    assert isinstance(details, dict), f"a chain row without details: {chain[0]}"
+    assert isinstance(underlying, dict), f"a chain row without underlying_asset: {chain[0]}"
+    ticker, snapshot = details.get("ticker"), underlying.get("ticker")
+    assert isinstance(ticker, str), f"a chain row without details.ticker: {chain[0]}"
+    reference = live_rest.get(
+        source(Transport.REST, _CONTRACT), {"options_ticker": ticker}, {}, bucket="options"
+    ).rows
+    assert len(reference) == 1, f"GET {_CONTRACT} {ticker} sent {reference}"
+    root = _root(ticker)
+    interest = _page(live_rest, option_requests.open_interest(limit=1, root=root))
+    assert len(interest) == 1, f"GET {option_requests.OPEN_INTEREST} root={root} sent {interest}"
+    spelled = {
+        f"GET {_CHAIN} (underlyingAsset=SPX) underlying_asset.ticker": snapshot,
+        f"GET {_CONTRACT} underlying_ticker": reference[0].get("underlying_ticker"),
+        f"GET {option_requests.OPEN_INTEREST} (root={root}) underlying_ticker": (
+            interest[0].get("underlying_ticker")
+        ),
+    }
+    evidence(f"{ticker}: {spelled}")
+    for request, text in spelled.items():
+        assert isinstance(text, str), f"{request} {text!r}"
+        assert text.removeprefix("I:") == "SPX", f"{request} {text!r} does not name SPX"
+    expect_fixed(
+        evidence=evidence, fixed=len(set(spelled.values())) == 1, shown=f"{ticker}: {spelled}"
+    )

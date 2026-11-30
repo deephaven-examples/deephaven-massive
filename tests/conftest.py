@@ -93,7 +93,9 @@ from tests._live import (
     contracts,
     debug_log_file,
     events,
+    evidence_layout,
     key_check,
+    massive_problems,
     pacing,
     parallel,
     recency,
@@ -103,6 +105,7 @@ from tests._live import (
     ticker_lists,
     week_windows,
 )
+from tests._live.arrow_rows import snapshot_rows
 from tests._live.live_run import upgrade_check
 from tests.embedded_server import CYCLE_MILLIS
 
@@ -1780,7 +1783,8 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
     names its tier: `-m integration` runs every live test but those, and
     `-m integration_smoke`, for one, runs only that tier.
     Last, every soak test gets a time limit of its run (`soak_seconds`) plus `_SOAK_MARGIN`, in
-    place of the suite's 60 s.
+    place of the suite's 60 s, and every check of an open Massive problem (`massive_issue`)
+    becomes a strict expected failure of the problem (`massive_problems.track`).
 
     Args:
         config: The pytest configuration, for the `-m` expression and the deselection hook.
@@ -1789,7 +1793,8 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
     Raises:
         pytest.UsageError: If a test of a `*_integration.py` file lacks the `integration`
             marker, a test of another file has it, or a test has one of the separate tiers'
-            markers without `integration`; the message lists them.
+            markers without `integration`; the message lists them. Also when a test's
+            `massive_issue` marker names other than one issue number.
     """
     wrong = [
         item.nodeid
@@ -1827,6 +1832,7 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
     for item in items:
         if item.get_closest_marker(_SOAK) is not None:
             item.add_marker(pytest.mark.timeout(limit))
+        massive_problems.track(item)
 
 
 def _arrange_live_tests(config: pytest.Config, items: list[pytest.Item]) -> None:
@@ -1943,15 +1949,31 @@ _CALL_FAILED: Final = pytest.StashKey[bool]()
 """Whether a test's call failed, so the leak check does not wait on what its traceback holds."""
 
 
+def _forget_last_error() -> None:
+    """Drop the error pytest keeps for post-mortem debugging of the test that just ran.
+
+    pytest stores a call's exception in `sys.last_value` and its siblings until the next
+    test's call. The process's exit reads a stored error as one that escaped pytest
+    (`_final_jvm_exit`), and its traceback keeps the test's frames alive.
+    """
+    del sys.last_type, sys.last_value, sys.last_traceback
+    if sys.version_info >= (3, 12):
+        del sys.last_exc
+
+
 @pytest.hookimpl(wrapper=True)
 def pytest_runtest_makereport(
     item: pytest.Item, call: pytest.CallInfo[None]
 ) -> Generator[None, pytest.TestReport, pytest.TestReport]:
-    """Note a failed call, so the leak check of its teardown returns at once.
+    """Note a failed call, so the leak check of its teardown returns at once, and judge a check.
 
     A failed assertion's traceback keeps the test's frame, and with it the test's sessions,
     alive until pytest drops the report; waiting 30 s for them to go would only delay the
-    failure already reported.
+    failure already reported. A check of an open Massive problem that failed as expected keeps
+    its traceback just the same, so it counts as failed here, and the error pytest stores for
+    debugging is dropped (`_forget_last_error`). Each report of such a check gets
+    its issue and outcome (`massive_problems.judge`) in its `user_properties`, which the
+    terminal summary reads.
 
     Args:
         item: The test.
@@ -1964,8 +1986,19 @@ def pytest_runtest_makereport(
         The report, unchanged.
     """
     report = yield
-    if call.when == "call" and report.failed:
+    expected = call.when == "call" and report.skipped and hasattr(report, "wasxfail")
+    if call.when == "call" and (report.failed or expected):
         item.stash[_CALL_FAILED] = True
+    # pytest stores only an `Exception`, so not the outcome `pytest.xfail()` raises.
+    stored = getattr(sys, "last_value", None)  # absent when no call stored one
+    if expected and call.excinfo is not None and stored is call.excinfo.value:
+        # An expected failure has nothing to debug, and a run whose only other outcomes are
+        # passes must exit 0, not as if an error escaped pytest (`_final_jvm_exit`).
+        _forget_last_error()
+    issue = massive_problems.issue_of(item)
+    if issue is not None:
+        found = massive_problems.judge(report, call)
+        report.user_properties.append(massive_problems.report_property(issue, found))
     return report
 
 
@@ -2028,12 +2061,9 @@ def pytest_runtest_call(item: pytest.Item) -> Generator[None, object, object]:
         else:
             raise
         _record(item.config, item.nodeid, reason)
-        # pytest keeps the error for post-mortem debugging until the next test's call; a skip
-        # has nothing to debug, and its traceback's frames would keep the test's sessions alive
-        # past the leak check (`_check_nothing_outlives_the_test`).
-        del sys.last_type, sys.last_value, sys.last_traceback
-        if sys.version_info >= (3, 12):
-            del sys.last_exc
+        # A skip has nothing to debug, and its traceback's frames would keep the test's
+        # sessions alive past the leak check (`_check_nothing_outlives_the_test`).
+        _forget_last_error()
         pytest.skip(reason)
 
 
@@ -2243,7 +2273,8 @@ def evidence(request: pytest.FixtureRequest) -> Callable[[str], None]:
     (`_evidence_path`), under the test's id, and flushed, so nothing recorded is lost if the
     run is cut short (a timeout that ends the process). The lines are printed again, grouped
     by test, in the "live evidence" section of the terminal summary, whatever the test's
-    outcome. Safe to call from any thread.
+    outcome. A recorded text that holds line breaks, such as Massive's error message, keeps
+    every line indented under the test's id (`evidence_layout`). Safe to call from any thread.
 
     Args:
         request: The requesting test, whose id heads its lines.
@@ -2294,11 +2325,11 @@ def _record(config: pytest.Config, test_id: str, line: str) -> None:
     with _EVIDENCE_LOCK:
         heading = not records or records[-1][0] != test_id
         records.append((test_id, line))
-        with _evidence_path(config).open("a", encoding="utf-8") as file:
-            if heading:
-                file.write(f"{datetime.now(UTC):%Y-%m-%dT%H:%M:%SZ} {test_id}\n")
-            file.write(f"    {line}\n")
-            file.flush()
+        evidence_layout.append(
+            _evidence_path(config),
+            f"{datetime.now(UTC):%Y-%m-%dT%H:%M:%SZ} {test_id}" if heading else None,
+            line,
+        )
 
 
 def _skip_reason(report: pytest.TestReport) -> str:
@@ -2438,6 +2469,28 @@ def _settled_summary(terminalreporter: pytest.TerminalReporter, config: pytest.C
         terminalreporter.write_line(line)
 
 
+def _problems_summary(terminalreporter: pytest.TerminalReporter) -> None:
+    """Print, by GitHub issue, which open Massive problems the run's checks found fixed or present.
+
+    Nothing is printed when no check of a Massive problem (`massive_issue`) ran.
+
+    Args:
+        terminalreporter: The terminal reporter, whose statistics hold every phase's report.
+    """
+    reports = [
+        report
+        for kind in ("failed", "skipped", "error", "xfailed")
+        for report in terminalreporter.stats.get(kind, [])
+        if isinstance(report, pytest.TestReport)
+    ]
+    lines = massive_problems.problem_lines(massive_problems.checks_run(reports))
+    if not lines:
+        return
+    terminalreporter.write_sep("=", "Massive problems, by GitHub issue")
+    for line in lines:
+        terminalreporter.write_line(line)
+
+
 def _narrowed(config: pytest.Config) -> bool:
     """Return whether the run's paths may leave some live tests uncollected.
 
@@ -2456,13 +2509,14 @@ def _narrowed(config: pytest.Config) -> bool:
 def pytest_terminal_summary(
     terminalreporter: pytest.TerminalReporter, config: pytest.Config
 ) -> None:
-    """Print the smoke tier's coverage, the run's debug log, then the live tests' evidence.
+    """Print the smoke tier's coverage, Massive's problems, the debug log, then the evidence.
 
     Args:
         terminalreporter: The terminal reporter that writes the summary.
         config: The pytest configuration, whose stash holds the evidence.
     """
     _smoke_coverage(terminalreporter)
+    _problems_summary(terminalreporter)
     _settled_summary(terminalreporter, config)
     if _DEBUG_LOG in config.stash:
         terminalreporter.write_sep("=", "live debug log")
@@ -2480,7 +2534,8 @@ def pytest_terminal_summary(
         if test_id != current:
             terminalreporter.write_line(test_id)
             current = test_id
-        terminalreporter.write_line(f"    {line}")
+        for indented in evidence_layout.indented_lines(line):
+            terminalreporter.write_line(indented)
 
 
 _OWNER_SETTINGS: Final = pytest.StashKey["MassiveConfig | None"]()
@@ -2811,22 +2866,13 @@ def table_rows() -> Callable[[Table], list[dict[str, Any]]]:
     """Return a function that snapshots a table into row dictionaries, instants as epoch ns.
 
     Unlike `dh_to_pylist`, every timestamp column becomes an `int` of nanoseconds since the
-    epoch, so evidence shows exact values.
+    epoch, so evidence shows exact values. A column Deephaven sent run-end or dictionary
+    encoded is decoded first (`tests/_live/arrow_rows.py`).
 
     Returns:
         A function mapping a table to one `{column: value}` dictionary per row.
     """
-
-    def read(table: Table) -> list[dict[str, Any]]:
-        data = dh_arrow.to_arrow(table)
-        columns = [
-            column.cast(pa.int64()) if pa.types.is_timestamp(column.type) else column
-            for column in data.columns
-        ]
-        rows: list[dict[str, Any]] = pa.table(columns, names=data.column_names).to_pylist()
-        return rows
-
-    return read
+    return snapshot_rows
 
 
 @pytest.fixture
@@ -2848,7 +2894,7 @@ def stream_report(
         lines = [
             f"connection {r['Transport']} {r['AssetClass']}/{r['Family']} host={r['Host']} "
             f"recency={r['Recency']} evidence={r['Evidence']!r} state={r['State']} "
-            f"topics={r['Topics']} acked={r['AckedTopics']} pending={r['PendingTopics']} "
+            f"topics={r['Topics']} acked={r['ConfirmedTopics']} pending={r['PendingTopics']} "
             f"error={r['LastError']!r}"
             for r in table_rows(session.connections())
         ]
@@ -3101,7 +3147,7 @@ def wait_acked(
 
     Returns:
         A function `(session, topics, deadline)`, the deadline a `time.monotonic()` value: it
-        returns the sum of `AckedTopics` over the session's connections once it reaches
+        returns the sum of `ConfirmedTopics` over the session's connections once it reaches
         `topics`, once one of the session's streams has `FAILED`, or once the deadline has
         passed, whichever comes first.
     """
@@ -3109,7 +3155,7 @@ def wait_acked(
     def wait(session: MassiveSession, topics: int, deadline: float) -> int:
         pause = threading.Event()  # never set; only paces the polling
         while True:
-            acked = sum(int(r["AckedTopics"] or 0) for r in table_rows(session.connections()))
+            acked = sum(int(r["ConfirmedTopics"] or 0) for r in table_rows(session.connections()))
             failed = any(r["State"] == "FAILED" for r in table_rows(session.streams()))
             if acked >= topics or failed or time.monotonic() >= deadline:
                 return acked

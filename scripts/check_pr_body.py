@@ -31,7 +31,7 @@ the reader (`plan-parallel-prs`, section 6). Three ways to run it, each with onl
 standard library:
 
     uv run python scripts/check_pr_body.py              # the branch: .git-pr-body.md and git diff
-    uv run python scripts/check_pr_body.py --pr 613     # a pull request, read with gh
+    uv run python scripts/check_pr_body.py --pr 613     # a pull request, read with gh and git
     python3 -I scripts/check_pr_body.py --body-file b.md --diff-file d.patch \
         --changed-file AGENTS.md
 
@@ -326,6 +326,21 @@ def rule_deletions(diff: str) -> bool:
     return False
 
 
+def readable(path: str) -> str:
+    r"""Return a path as a message can print and write it in any locale.
+
+    Args:
+        path: A path as git lists it, decoded as `os.fsdecode` decodes it, so each byte the
+            encoding cannot read is a lone surrogate.
+
+    Returns:
+        The path's bytes read as UTF-8, each byte UTF-8 cannot read written as a `\xNN`
+        escape: `caf\xe9` for `café` written in Latin-1. A lone surrogate left in the message
+        would make writing it raise, to standard output or to `GITHUB_OUTPUT`.
+    """
+    return os.fsencode(path).decode("utf-8", "backslashreplace")
+
+
 def check_rule_change(body: str, changed: list[str], diff: str) -> list[str]:
     """Return the problems of a pull request that edits AGENTS.md or a skill.
 
@@ -345,8 +360,9 @@ def check_rule_change(body: str, changed: list[str], diff: str) -> list[str]:
         return []
     problems = []
     if not is_answered_question(body):
+        shown = ", ".join(readable(path) for path in rule_files)
         problems.append(
-            f"The pull request changes a rule ({', '.join(rule_files)}) without the question "
+            f"The pull request changes a rule ({shown}) without the question "
             f"and the owner's dated answer that approve it (AGENTS.md, an approval is a "
             f"decision file or the owner's answer to a question)."
         )
@@ -390,11 +406,32 @@ def find_problems(
 
 
 def _run(command: list[str]) -> str:
-    return subprocess.run(command, check=True, capture_output=True, text=True).stdout  # noqa: S603 - fixed argv, no shell
+    """Run a command and return its output, decoded as the file system decodes a file name.
+
+    Args:
+        command: The program and its arguments, run without a shell.
+
+    Returns:
+        The standard output. A byte the encoding cannot read, such as one in a file name git
+        lists with `-z`, decodes as `os.fsdecode` decodes it instead of raising, so such a name
+        is read and checked like any other.
+    """
+    return subprocess.run(  # noqa: S603 - fixed argv, no shell
+        command,
+        check=True,
+        capture_output=True,
+        encoding=sys.getfilesystemencoding(),
+        errors=sys.getfilesystemencodeerrors(),
+    ).stdout
 
 
-def _from_gh(number: int) -> tuple[str, list[str], str, list[str]]:
-    """Read a pull request's body, file list, diff, and its base's decision files with gh.
+def _from_pull_request(number: int) -> tuple[str, list[str], str, list[str]]:
+    """Read a pull request's body, file list, diff, and its base's decision files.
+
+    The body and the commits come from gh. The diff and the file list come from git, as the
+    Conventional PR workflow builds them, since GitHub's diff API refuses a pull request past
+    20,000 lines. The commits are fetched by the hashes gh gives, so the diff is the pull
+    request's own even when `origin` is another repository: git then fails to fetch them.
 
     Args:
         number: The pull request number.
@@ -402,16 +439,56 @@ def _from_gh(number: int) -> tuple[str, list[str], str, list[str]]:
     Returns:
         The body, the changed paths, the unified diff, and the decision file names on the
         pull request's base branch, read from the repository rather than this worktree.
+
+    Raises:
+        SystemExit: With status 2, after saying so, when `origin` lacks the commits.
     """
-    fields = "body,files,baseRefName"
+    fields = "body,baseRefName,baseRefOid,headRefOid"
     view = json.loads(_run(["gh", "pr", "view", str(number), "--json", fields]))
-    diff = _run(["gh", "pr", "diff", str(number)])
+    base, head = str(view["baseRefOid"]), str(view["headRefOid"])
+    try:
+        _run(["git", "fetch", "-q", "--no-tags", "origin", base, head])
+    except subprocess.CalledProcessError as error:
+        sys.stderr.write(
+            f"git could not fetch pull request {number}'s commits {base} and {head} from "
+            f"origin: {error.stderr.strip()}\nRun the check from a clone whose origin is the "
+            f"repository gh reads (gh repo set-default --view).\n"
+        )
+        raise SystemExit(2) from error
+    diff, changed = _diff(base, head)
     contents = (
         f"repos/{{owner}}/{{repo}}/contents/{DECISIONS_DIR.as_posix()}?ref={view['baseRefName']}"
     )
     listing = _run(["gh", "api", contents, "--jq", ".[].name"])
     decisions = [name for name in listing.splitlines() if name[:1].isdigit()]
-    return str(view["body"]), [str(f["path"]) for f in view["files"]], diff, decisions
+    return str(view["body"]), changed, diff, decisions
+
+
+def _diff(base: str, head: str) -> tuple[str, list[str]]:
+    """Diff a branch against its base as GitHub does, whatever the user's git settings.
+
+    Args:
+        base: The base commit or branch.
+        head: The branch's commit.
+
+    Returns:
+        The unified diff from the merge base, with `a/` and `b/` prefixes and no color as the
+        rule checks read it, and the changed paths unquoted. Both cover the whole repository
+        wherever the script runs (`--no-relative`), and the diff shows each file's own text,
+        never a `textconv` filter's rendering of it.
+    """
+    span = f"{base}...{head}"
+    plain = [
+        "--no-color",
+        "--no-ext-diff",
+        "--no-textconv",
+        "--no-relative",
+        "--src-prefix=a/",
+        "--dst-prefix=b/",
+    ]
+    diff = _run(["git", "diff", *plain, span])
+    names = _run(["git", "diff", "--name-only", "-z", "--no-relative", span])
+    return diff, [name for name in names.split("\0") if name]
 
 
 def _base(body: str) -> tuple[str, str]:
@@ -507,9 +584,8 @@ def _from_branch() -> tuple[str, list[str], str, str]:
     body = BODY_FILE.read_text()
     base, how = _base(body)
     sys.stdout.write(f"Comparing the branch with {base} ({how}).\n")
-    diff = _run(["git", "diff", f"{base}...HEAD"])
-    names = _run(["git", "diff", "--name-only", f"{base}...HEAD"])
-    return body, [line for line in names.splitlines() if line], diff, base
+    diff, changed = _diff(base, "HEAD")
+    return body, changed, diff, base
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -523,7 +599,7 @@ def main(argv: list[str] | None = None) -> int:
     """
     parser = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
     source = parser.add_mutually_exclusive_group()
-    source.add_argument("--pr", type=int, help="the pull request number, read with gh")
+    source.add_argument("--pr", type=int, help="the pull request number, read with gh and git")
     source.add_argument("--body-file", type=pathlib.Path, help="a file holding the body")
     parser.add_argument(
         "--changed-file", action="append", default=[], help="a changed path (with --body-file)"
@@ -535,10 +611,18 @@ def main(argv: list[str] | None = None) -> int:
     decisions: list[str] | None = None
     base = ""
     if args.pr is not None:
-        body, changed, diff, decisions = _from_gh(args.pr)
+        body, changed, diff, decisions = _from_pull_request(args.pr)
     elif args.body_file is not None:
         body, changed = args.body_file.read_text(), args.changed_file
-        diff = args.diff_file.read_text() if args.diff_file else ""
+        # Read as `_run` reads git's own diff, so a byte UTF-8 cannot read, such as one in a
+        # Latin-1 file the pull request changes, is checked like any other instead of raising.
+        diff = (
+            args.diff_file.read_text(
+                encoding=sys.getfilesystemencoding(), errors=sys.getfilesystemencodeerrors()
+            )
+            if args.diff_file
+            else ""
+        )
     elif BODY_FILE.exists():
         body, changed, diff, base = _from_branch()
     else:

@@ -17,6 +17,7 @@ from deephaven_massive._tables.problem_events import (
 from deephaven_massive._tables.withheld import (
     MARK_COLUMNS,
     REASON,
+    SYMBOL_SENT,
     Withheld,
     WithheldGroup,
     failure_of,
@@ -183,6 +184,21 @@ def test_a_payload_read_whole_is_returned_without_the_mark_columns() -> None:
     assert withheld.counts() == {}
 
 
+def test_a_column_beside_the_marks_stays_on_the_published_rows() -> None:
+    # A caller keeps each published row's symbol as sent by copying `SENT` under `SYMBOL_SENT`
+    # before the mark columns come off.
+    rows = with_marks(
+        rows_of(["A", "B", "C"]), {VALUES: one_mark(1)}, sent=pa.array(["a", "b", "c"])
+    )
+    withheld = withhold_rows(rows.append_column(SYMBOL_SENT, rows.column(SENT)), symbol="Symbol")
+    assert withheld.rows.to_pydict() == {
+        "Symbol": ["A", "C"],
+        "Price": [0.0, 2.0],
+        SYMBOL_SENT: ["a", "c"],
+    }
+    assert withheld.total == 1
+
+
 def test_withheld_rows_are_taken_out_and_grouped() -> None:
     rows = with_marks(
         rows_of(["A", None, "A", "B", "A"]),
@@ -206,6 +222,26 @@ def test_withheld_rows_are_taken_out_and_grouped() -> None:
     nameless = withhold_rows(rows, symbol=None)
     assert {g.symbol for g in nameless.groups} == {None}
     assert nameless.total == 3
+
+
+def test_events_list_the_rows_by_the_symbol_as_massive_sent_it() -> None:
+    # Two contracts of the bare SPX are one event of SPX, with the first group's reason.
+    groups = (
+        WithheldGroup(SYMBOLS, "O:SPX1", "SPX", "Underlying", 1, "first"),
+        WithheldGroup(SYMBOLS, "O:SPX2", "SPX", "Underlying", 2, "second"),
+        WithheldGroup(VALUES, "O:SPX2", "SPX", "Price", 1, "price"),
+    )
+    found = Withheld(pa.table({}), groups, "first").events(
+        dataset="options.open_interest",
+        transport=Transport.REST,
+        where="GET /options/v1/open-interest",
+        stream_id=7,
+        policy=DEFAULT_POLICY,
+    )
+    assert [(e.symbol, e.field, e.rows, e.detail) for e in found] == [
+        ("SPX", "Underlying", 3, "first"),
+        ("SPX", "Price", 1, "price"),
+    ]
 
 
 def test_counts_give_a_symbol_stream_its_own_rows_and_every_unread_symbol() -> None:

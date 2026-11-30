@@ -208,7 +208,7 @@ class MassiveConfig:
 
     `MassiveConfig.from_file()` builds one from a settings file instead; see there. Every
     setting, with its settings-file spelling, its values, and its default, is on
-    https://github.com/chipkent/deephaven-massive/blob/main/docs/configuration.md.
+    https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/configuration.md.
 
     Attributes:
         api_key: The Massive API key. Defaults to the `MASSIVE_API_KEY` environment variable;
@@ -224,8 +224,7 @@ class MassiveConfig:
             label. Defaults to an empty set.
 
             Massive labels such data `DELAYED` in its answers, and its delayed feed runs 15
-            minutes late, or 10 for futures. Fair market value (FMV) streams always use
-            `business.massive.com`, the one host Massive documents for them. Never list
+            minutes late, or 10 for futures. Never list
             `dm.Subscription.CURRENCIES`, the one subscription for forex and crypto: Massive has
             no delayed feed for it.
 
@@ -255,31 +254,26 @@ class MassiveConfig:
             the library picks, such as `business.massive.com` for index values. Defaults to an empty
             mapping.
 
-            Set `indices` to `business.massive.com` to stream index values when Massive serves
-            your index values there. Massive's documentation lists no other host for them,
-            delayed or real-time. Set
-            nothing else unless Massive tells you to.
+            Set `indices` to `business.massive.com` to stream index values. Massive's
+            documentation lists no other host for them, delayed or real-time. Set nothing
+            else unless Massive tells you to.
 
-            Without an entry, a subscription listed in `delayed_subscriptions` streams from
-            `delayed.massive.com`, and every other from `socket.massive.com`. Massive documents
-            those two hosts for every other stream. An entry moves every stream of its asset
-            class, except Fair Market Value (FMV) streams, which always use
-            `business.massive.com`.
+            A host you set moves every stream of its asset class. Fair market value streams
+            are the exception: they always use `business.massive.com`.
 
-            An entry must agree with `delayed_subscriptions`. Give a class a host whose name
-            starts with `delayed.` exactly when its subscription is listed there, and never give
-            one to forex or crypto. Write a hostname alone, with no scheme, port, or path.
+            The host you set is used as given, whatever Massive's label says. When Massive
+            doesn't serve your key there, the stream fails with Massive's refusal.
 
-            The library opens a stream from a host set here whatever Massive's label says. Its
-            `Recency` in `m.connections()` shows the label:
+            `Recency` in `m.connections()` shows how Massive labels the data it serves you
+            there:
 
-            - `DELAYED`: Massive labels the data `DELAYED`, or `delayed_subscriptions` lists its
-              subscription.
+            - `DELAYED`: Massive labels the data `DELAYED`.
             - `REALTIME`: Massive labels the data `REAL-TIME`.
             - `UNKNOWN`: Massive gave no label the library knows.
 
-            Reading the label costs one REST request, when the first stream of a class set here
-            opens in a session. A subscription listed in `delayed_subscriptions` costs none.
+            Write the lower-case hostname alone: `business.massive.com`, not
+            `wss://business.massive.com/indices` or `Business.massive.com`. The table above
+            says when a class may take a `delayed.` host.
         subscription_confirmation_timeout: Sets how many seconds Massive has to confirm a stream's
             channel before the library asks again. Defaults to 5 seconds.
 
@@ -314,25 +308,24 @@ class MassiveConfig:
 
             Sessions with the same key and streaming settings share one connection whatever
             this setting. See
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/troubleshooting.md#live-table-messages.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/troubleshooting.md#live-table-messages.
         max_outage: Sets how many seconds a live table waits out an outage or Massive's rate
             limits before it fails. Defaults to 300 seconds.
 
-            Set `0` to fail at the first outage. Each kind of table counts its own time:
+            Set a larger value when your tables should ride out longer outages, or `0` when a
+            table must fail at the first one. A stream or `poll()` table fails once its outage
+            lasts `max_outage`:
 
-            - A stream counts the time its connection is down.
-            - A `poll()` table counts the time its polls keep failing or stop arriving. A poll
-              that would wait longer than `max_outage` for Massive's rate limits gives up, and
-              counts as a failed poll.
-            - A watchlist's `fetch()` or `history()` counts the time each symbol's reads keep
-              failing with a temporary error. Then `m.symbol_reads()` shows that symbol
-              `FAILED`. Delete its row and add it back to read it again.
-            - Any other `fetch()` or `history()` without `wait=True` counts the time it waits
-              out Massive's rate limits.
+            - A stream's outage is the time its connection is down.
+            - A `poll()` table's outage is the time its polls keep failing or waiting for
+              Massive's answer.
 
-            Until the limit passes, `m.problems()` lists the problem with the time it began. A
-            failed table stays failed, so call the method again for a new one. See
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/troubleshooting.md#live-table-messages.
+            A symbol whose reads keep failing with a temporary error stops being read after
+            `max_outage`, in a `poll()` and in a `fetch()` or `history()` of a watchlist. Its
+            row in `m.problems()` says why.
+
+            A failed table stays failed, so call the method again for a new one. See
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/troubleshooting.md#live-table-messages.
         flat_file_symbol_threshold: Sets how many symbols in a list make a `history()` call read
             Massive's flat files instead of a request per symbol, when both can serve it. Defaults
             to 50.
@@ -513,7 +506,7 @@ class MassiveConfig:
         so a ticker such as `ON` or `NO` stays text, and an enum word is taken only as spelled
         exactly (`raise`, not `Raise`). Every setting's spelling, values, and default, with an
         example file, are on
-        https://github.com/chipkent/deephaven-massive/blob/main/docs/configuration.md.
+        https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/configuration.md.
 
         Example:
             ::
@@ -764,11 +757,13 @@ DELAYED_PREFIX: Final = "delayed."
 def _check_delayed_subscriptions(
     delayed: frozenset[Subscription], websocket_hosts: Mapping[AssetClass, str]
 ) -> None:
-    """Refuse a `delayed_subscriptions` Massive cannot serve, or one a host pin contradicts.
+    """Refuse a `delayed_subscriptions` Massive cannot serve, or a `delayed.` pin it doesn't cover.
 
     A host whose name starts with `delayed.` is a delayed feed: pinning one is asking for
-    delayed data, which only a listed subscription may do, and a listed subscription may pin
-    nothing else.
+    delayed data, which only a listed subscription may do, so the `DELAYED` label the library
+    shows for a listed subscription stays honest. Any other pinned host is used as given,
+    listed or not: whether Massive serves the key there is Massive's answer, given when the
+    stream opens.
 
     Args:
         delayed: The validated `delayed_subscriptions`.
@@ -777,8 +772,8 @@ def _check_delayed_subscriptions(
     Raises:
         ValueError: If `delayed` holds `dm.Subscription.CURRENCIES` (Massive has no delayed
             forex or crypto feed), or `websocket_hosts` pins a `delayed.` host for forex or crypto,
-            or for a class whose subscription is not listed, or pins any other host for one
-            that is. Each message names both settings and what to change.
+            or for a class whose subscription is not listed. Each message names both settings
+            and what to change.
     """
     if Subscription.CURRENCIES in delayed:
         raise ValueError(
@@ -787,49 +782,60 @@ def _check_delayed_subscriptions(
             "dm.Subscription.CURRENCIES from delayed_subscriptions."
         )
     for asset_class, host in websocket_hosts.items():
+        if not host.startswith(DELAYED_PREFIX):
+            continue
         subscription = subscription_of(asset_class)
-        listed = subscription in delayed
-        pins_delayed = host.startswith(DELAYED_PREFIX)
-        if pins_delayed and subscription is Subscription.CURRENCIES:
+        if subscription is Subscription.CURRENCIES:
             raise ValueError(
                 f"websocket_hosts pins {asset_class} to {host!r}, but Massive has no delayed "
                 f"forex or crypto feed. Remove the {asset_class} pin from websocket_hosts."
             )
-        if pins_delayed and not listed:
+        if subscription not in delayed:
             purpose = f"To stream delayed {asset_class} data"
             raise ValueError(
                 f"websocket_hosts pins {asset_class} to the delayed feed {host!r}, but "
                 f"delayed_subscriptions does not include dm.Subscription.{subscription.name}. "
-                f"{delayed_fix(subscription, purpose=purpose)}"
-            )
-        if listed and not pins_delayed:
-            raise ValueError(
-                f"delayed_subscriptions includes dm.Subscription.{subscription.name}, whose "
-                f"streams use Massive's delayed feed {DELAYED_HOST!r}, but websocket_hosts pins "
-                f"{asset_class} to {host!r}. Remove dm.Subscription.{subscription.name} from "
-                f"delayed_subscriptions, or remove the {asset_class} pin from websocket_hosts."
+                f"{delayed_fix(subscription, listed=delayed, purpose=purpose)}"
             )
 
 
-def delayed_fix(subscription: Subscription, *, purpose: str | None = None) -> str:
+def delayed_fix(
+    subscription: Subscription,
+    *,
+    listed: AbstractSet[Subscription] | None = None,
+    purpose: str | None = None,
+) -> str:
     """Return the sentence that tells the user how to ask for a subscription's delayed data.
 
-    The one place the setting's spelling appears in the library's messages.
+    The one place the setting's spelling appears in the library's messages. With the user's
+    current `delayed_subscriptions`, the advice is the whole set to pass, the subscriptions
+    already listed included, so pasting it loses none of them.
 
     Args:
         subscription: The subscription.
+        listed: The session's `MassiveConfig.delayed_subscriptions`; None (absent) where no
+            one session's set is known, such as a connection shared by sessions.
         purpose: What the setting achieves, as a clause that starts the sentence, such as
             `"To use Massive's delayed options feed"`; None (absent) for a sentence that
             starts with the imperative.
 
     Returns:
-        `"Pass delayed_subscriptions={dm.Subscription.OPTIONS} to dm.MassiveConfig."`, or,
-        with a purpose, `"To use Massive's delayed options feed, pass
-        delayed_subscriptions={dm.Subscription.OPTIONS} to dm.MassiveConfig."`.
+        `"Pass delayed_subscriptions={dm.Subscription.STOCKS, dm.Subscription.OPTIONS} to
+        dm.MassiveConfig."`, the members in `Subscription` order, or, without `listed`, `"Add
+        dm.Subscription.OPTIONS to delayed_subscriptions in dm.MassiveConfig."`; with a
+        purpose, `"To use Massive's delayed options feed, pass ..."`.
     """
-    advice = (
-        f"pass delayed_subscriptions={{dm.Subscription.{subscription.name}}} to dm.MassiveConfig."
-    )
+    if listed is None:
+        advice = (
+            f"add dm.Subscription.{subscription.name} to delayed_subscriptions in dm.MassiveConfig."
+        )
+    else:
+        members = ", ".join(
+            f"dm.Subscription.{member.name}"
+            for member in Subscription
+            if member is subscription or member in listed
+        )
+        advice = f"pass delayed_subscriptions={{{members}}} to dm.MassiveConfig."
     if purpose is None:
         return f"{advice[:1].upper()}{advice[1:]}"
     return f"{purpose}, {advice}"
@@ -1715,6 +1721,8 @@ _EXAMPLE: Final[Mapping[str, _Example]] = {
             noncanonical_symbols=OnError.RAISE,
             unreadable_symbols=OnError.LOG,
             unavailable_symbols=OnError.LOG,
+            refused_symbols=OnError.LOG,
+            unrequested_symbols=OnError.LOG,
             unreadable_keys=OnError.LOG,
             unconvertible_values=OnError.LOG,
             malformed_rows=OnError.LOG,
@@ -1761,6 +1769,8 @@ _CAUSE_COMMENTS: Final[Mapping[str, str]] = {
     "noncanonical_symbols": "A watchlist value that isn't Massive's exact ticker.",
     "unreadable_symbols": "A symbol in Massive's data that the library can't read.",
     "unavailable_symbols": "A symbol Massive has no data for.",
+    "refused_symbols": "A symbol Massive refuses.",
+    "unrequested_symbols": "A row Massive sent for a symbol the call didn't ask for.",
     "unreadable_keys": "A row of Massive's data whose key the library can't read.",
     "unconvertible_values": "A row of Massive's data with a value the library can't read.",
     "malformed_rows": "A flat-file line that isn't a readable row.",
@@ -1790,7 +1800,7 @@ _ENUM_IN_CODE: Final = re.compile(
 `raise`."""
 
 _DOCS_PAGE_URL: Final = re.compile(
-    r"https://github\.com/chipkent/deephaven-massive/blob/main/docs/([\w-]+\.md)#([\w-]+)"
+    r"https://github\.com/deephaven-examples/deephaven-massive/blob/main/docs/([\w-]+\.md)#([\w-]+)"
 )
 """A docstring's full link to a section of another page under `docs/`, which the console opens
 and the settings page, itself under `docs/`, writes as a relative link."""
@@ -1977,8 +1987,7 @@ def _value_forms() -> dict[str, str]:
         rule = (
             "never a `delayed.` host"
             if subscription is Subscription.CURRENCIES
-            else "a `delayed.` host exactly when `delayed_subscriptions` lists "
-            f"`{subscription.value}`"
+            else f"a `delayed.` host only when `delayed_subscriptions` lists `{subscription.value}`"
         )
         forms[_host_path(asset_class)] = f"A lower-case hostname, such as `{example}`; {rule}"
     return forms

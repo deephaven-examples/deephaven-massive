@@ -26,7 +26,8 @@ gate, and what to do when a refresh adds something new.
     `UNDECLARED_FIELDS`, `OPTIONAL_FIELDS`, `DESCRIPTION_FIXES`, `RESULT_KEYS`,
     `PARAM_UNITS`, `KINDS`, `PROJECTIONS`, `TRANSPORT_ONLY`, `VENUES`, and `SPELLINGS` and
     `SHARED_DESCRIPTIONS`, which give one field one name across datasets;
-  - `refresh/exclusions.py`: `EXCLUSIONS`, `SAMPLE_ERRORS`, and `IGNORED_KEYS`.
+  - `refresh/exclusions.py`: `EXCLUSIONS`, `SAMPLE_ERRORS`, `IGNORED_KEYS`, and
+    `ANSWER_FIELDS`.
 - **The dataset reference**, `docs/datasets/`: an index, `README.md`, and one page per dataset,
   `<dataset>.md` (`stocks.trades.md`, `snapshots.md`), each with Massive's plan tables for
   its pages, rendered by
@@ -116,9 +117,10 @@ source for good, or defers it with an issue. The module docstring of `refresh/ex
 explains the three choices, and the coverage test in `tests/datasets/test_catalog.py` says what
 it expects when it fails. An exclusion never means "not yet".
 
-Which endpoints the library supports: every documented one, plus a new one the specification
-has before the documentation catches up. A deprecated or sunset endpoint is excluded with its
-reason, and an undocumented one is not supported.
+Which endpoints the library supports: every documented one. A deprecated or sunset endpoint is
+excluded with its reason, and an undocumented one, which the specification has before the
+documentation catches up, is excluded as undocumented (the `docs` gate asks for it) until a
+page names it; the gate then stops on the exclusion, and the next refresh adds the dataset.
 
 A new dataset's columns must not bring a second name for a field another dataset already has.
 The `field-spelling` gate catches the fields Massive documents with the same text; it cannot

@@ -607,7 +607,7 @@ def test_adjusted_is_a_typed_bool(massive_session: dm.MassiveSession) -> None:
         match=whole(
             "stocks.bars passes adjusted in params, not as build_query(adjusted=). This is a bug "
             "in deephaven-massive. Turn on dm.enable_debug_logging(), reproduce it, and report it "
-            "with the log and m.streams() at https://github.com/chipkent/deephaven-massive/issues."
+            "with the log and m.streams() at https://github.com/deephaven-examples/deephaven-massive/issues."
         ),
     ):
         build_query(
@@ -1106,7 +1106,7 @@ def test_a_fixed_parameter_is_sent_and_reserved(massive_session: dm.MassiveSessi
         match=whole(
             "stocks.dividends takes frequency both typed and fixed. This is a bug in "
             "deephaven-massive. Turn on dm.enable_debug_logging(), reproduce it, and report it "
-            "with the log and m.streams() at https://github.com/chipkent/deephaven-massive/issues."
+            "with the log and m.streams() at https://github.com/deephaven-examples/deephaven-massive/issues."
         ),
     ):
         build(massive_session, fixed, params={"frequency": 2})
@@ -1206,14 +1206,17 @@ def test_adjustment_notes_name_the_price_and_volume_columns() -> None:
     assert notes == {"Close": ADJUSTED_PRICE, "Volume": ADJUSTED_VOLUME}
     assert "never adjusts for cash dividends" in ADJUSTED_PRICE
     # Only stocks and options have an adjustment choice; their bars, previous day's bar, and
-    # open-close carry it. The options open interest and unusual trades note their bare
-    # `UnderlyingTicker`, and the admin messages what their archive's texts leave out.
+    # open-close carry it. The options open interest, greeks, and unusual trades note their bare
+    # `UnderlyingTicker`, the open interest by underlying its bare `Symbol`, and the admin
+    # messages what their archive's texts leave out.
     noted = sorted(name for name, spec in CATALOG.by_name.items() if spec.column_notes)
     assert noted == [
         "options.admin_messages",
         "options.bars",
         "options.daily_open_close",
+        "options.greeks",
         "options.open_interest",
+        "options.open_interest_by_underlying",
         "options.previous_day_bar",
         "options.unusual_trades",
         "stocks.bars",

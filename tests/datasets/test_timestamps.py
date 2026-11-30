@@ -90,7 +90,7 @@ def test_a_field_that_is_not_an_epoch_has_no_unit() -> None:
     message = (
         "The library read field 'p' of stocks/T as an epoch timestamp, which it is not. This is "
         "a bug in deephaven-massive. Turn on dm.enable_debug_logging(), reproduce it, and report "
-        "it with the log and m.streams() at https://github.com/chipkent/deephaven-massive/issues."
+        "it with the log and m.streams() at https://github.com/deephaven-examples/deephaven-massive/issues."
     )
     with pytest.raises(ValueError, match=f"^{re.escape(message)}$"):
         time_unit(stream, stream.field("Price"))

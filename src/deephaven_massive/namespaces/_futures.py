@@ -344,7 +344,7 @@ class FuturesNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/futures.trades.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/futures.trades.md.
 
         Raises:
             TypeError: If `symbols` is of another type, `venues` isn't a set of
@@ -394,7 +394,7 @@ class FuturesNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/futures.quotes.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/futures.quotes.md.
 
         Raises:
             TypeError: If `symbols` is of another type, `venues` isn't a set of
@@ -458,7 +458,7 @@ class FuturesNamespace(Namespace):
             `history()` only, for any other bars. A type checker allows a stream method on the
             result only after `isinstance(q, StreamHistoryQuery)`. Its columns, plans, and
             methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/futures.bars.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/futures.bars.md.
 
         Raises:
             TypeError: If an argument has the wrong type.
@@ -504,8 +504,11 @@ class FuturesNamespace(Namespace):
         close, volume, and settlement of its current session. `dm.ALL` with `product_code` reads
         every contract of those products.
 
-        A table of product codes is read value by value, each as if passed alone. A live table is
-        followed. In a static table, one failed code fails the call.
+        A table of product codes is read value by value, each as if passed alone. A row of a
+        code the table doesn't hold follows the `unrequested_symbols` cause of `on_error`. A
+        live table is followed. In a static table, a failed code is left out and listed in
+        `m.problems()`, and the call fails when every code fails, or when a code's problem has a
+        cause set to `dm.OnError.RAISE`.
 
         Args:
             symbols: Contract tickers, a contracts table, or `dm.ALL` for every contract.
@@ -522,7 +525,7 @@ class FuturesNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/futures.snapshots.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/futures.snapshots.md.
 
         Raises:
             TypeError: If `sort` isn't a `str`, `order` isn't a `dm.Order`, or `product_code` isn't
@@ -572,8 +575,11 @@ class FuturesNamespace(Namespace):
         ticker, and a combo, such as a spread, has the `Type` `combo`. The table works as `symbols`
         for `trades()`, `quotes()`, `bars()`, and `snapshots()`.
 
-        A table of product codes is read value by value, each as if passed alone. A live table is
-        followed. In a static table, one failed code fails the call.
+        A table of product codes is read value by value, each as if passed alone. A row of a
+        code the table doesn't hold follows the `unrequested_symbols` cause of `on_error`. A
+        live table is followed. In a static table, a failed code is left out and listed in
+        `m.problems()`, and the call fails when every code fails, or when a code's problem has a
+        cause set to `dm.OnError.RAISE`.
 
         Args:
             symbols: Only these contracts; leave it out for every contract. `dm.ALL` is refused;
@@ -593,7 +599,7 @@ class FuturesNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/futures.contracts.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/futures.contracts.md.
 
         Raises:
             TypeError: If `sort` isn't a `str`, `order` isn't a `dm.Order`, `product_code` isn't a
@@ -653,8 +659,11 @@ class FuturesNamespace(Namespace):
         currency, price quotation, and unit of measure. The dataset takes no symbols and has no
         `Symbol` column.
 
-        A table of product codes is read value by value, each as if passed alone. A live table is
-        followed. In a static table, one failed code fails the call.
+        A table of product codes is read value by value, each as if passed alone. A row of a
+        code the table doesn't hold follows the `unrequested_symbols` cause of `on_error`. A
+        live table is followed. In a static table, a failed code is left out and listed in
+        `m.problems()`, and the call fails when every code fails, or when a code's problem has a
+        cause set to `dm.OnError.RAISE`.
 
         Args:
             product_code: Only this product, such as `"ES"`, or these, such as `["ES", "NQ"]`. A
@@ -670,7 +679,7 @@ class FuturesNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/futures.products.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/futures.products.md.
 
         Raises:
             TypeError: If `sort` isn't a `str`, `order` isn't a `dm.Order`, `product_code` isn't a
@@ -722,7 +731,7 @@ class FuturesNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/futures.exchanges.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/futures.exchanges.md.
 
         Raises:
             TypeError: If `limit` isn't an `int`, or `on_error` isn't a `dm.ErrorPolicy`.
@@ -753,8 +762,11 @@ class FuturesNamespace(Namespace):
         takes no `filters`, `sort`, or `order`. The dataset takes no symbols and has no `Symbol`
         column.
 
-        A table of product codes is read value by value, each as if passed alone. A live table is
-        followed. In a static table, one failed code fails the call.
+        A table of product codes is read value by value, each as if passed alone. A row of a
+        code the table doesn't hold follows the `unrequested_symbols` cause of `on_error`. A
+        live table is followed. In a static table, a failed code is left out and listed in
+        `m.problems()`, and the call fails when every code fails, or when a code's problem has a
+        cause set to `dm.OnError.RAISE`.
 
         Args:
             product_code: Only this product, such as `"ES"`, or these, such as `["ES", "NQ"]`. A
@@ -766,7 +778,7 @@ class FuturesNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/futures.market_status.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/futures.market_status.md.
 
         Raises:
             TypeError: If `product_code` isn't a `str`, a sequence of `str`, or a table, or `limit`
@@ -811,8 +823,11 @@ class FuturesNamespace(Namespace):
         trading venue. The events cover session hours, intraday breaks, and holiday changes. The
         dataset takes no symbols and has no `Symbol` column.
 
-        A table of product codes is read value by value, each as if passed alone. A live table is
-        followed. In a static table, one failed code fails the call.
+        A table of product codes is read value by value, each as if passed alone. A row of a
+        code the table doesn't hold follows the `unrequested_symbols` cause of `on_error`. A
+        live table is followed. In a static table, a failed code is left out and listed in
+        `m.problems()`, and the call fails when every code fails, or when a code's problem has a
+        cause set to `dm.OnError.RAISE`.
 
         Args:
             product_code: Only this product, such as `"ES"`, or these, such as `["ES", "NQ"]`. A
@@ -830,7 +845,7 @@ class FuturesNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/futures.schedules.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/futures.schedules.md.
 
         Raises:
             TypeError: If `sort` isn't a `str`, `order` isn't a `dm.Order`, or `product_code` isn't

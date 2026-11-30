@@ -94,7 +94,7 @@ own Deephaven server, or one that reads flat files, which needs S3 keys the fake
 
 _YAML = re.compile(r"^```yaml\n(.*?)^```", re.DOTALL | re.MULTILINE)
 _ANCHOR = re.compile(r'<a id="([a-z0-9-]+)"></a>')
-DOCS_URL = "https://github.com/chipkent/deephaven-massive/blob/main/"
+DOCS_URL = "https://github.com/deephaven-examples/deephaven-massive/blob/main/"
 """The prefix of every section citation in a docstring: the user pages on GitHub's main branch."""
 
 _CITATION = re.compile(re.escape(DOCS_URL) + r"([A-Za-z0-9_./-]+?\.md)\b(?:#([A-Za-z0-9_-]+))?")
@@ -104,13 +104,13 @@ _BARE_CITATION = re.compile(
 )
 _LINK = re.compile(r"\]\(([^)\s]+)\)")
 _REPOSITORY_FILE = re.compile(
-    r"https://(?:github\.com/chipkent/deephaven-massive/blob/main"
-    r"|raw\.githubusercontent\.com/chipkent/deephaven-massive/main)/([^#]+)(?:#(.*))?"
+    r"https://(?:github\.com/deephaven-examples/deephaven-massive/blob/main"
+    r"|raw\.githubusercontent\.com/deephaven-examples/deephaven-massive/main)/([^#]+)(?:#(.*))?"
 )
 """A link to a file on the repository's main branch, as a page or as raw content."""
 _REPOSITORY_FILE_PREFIXES = (
-    "https://github.com/chipkent/deephaven-massive/blob/",
-    "https://raw.githubusercontent.com/chipkent/deephaven-massive/",
+    "https://github.com/deephaven-examples/deephaven-massive/blob/",
+    "https://raw.githubusercontent.com/deephaven-examples/deephaven-massive/",
 )
 """The start of every link to a file in the repository, on any branch."""
 

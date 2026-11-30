@@ -886,7 +886,7 @@ def test_a_writer_dying_as_it_releases_its_tables_leaves_the_scope_alone(
         "m.connections(): could not fail the table after a library thread died, so it stops "
         "updating with no error. This is a bug in deephaven-massive. Turn on "
         "dm.enable_debug_logging(), reproduce it, and report it with the log and m.streams() at "
-        "https://github.com/chipkent/deephaven-massive/issues."
+        "https://github.com/deephaven-examples/deephaven-massive/issues."
     )
     assert [r.getMessage() for r in caplog.records if r.name.endswith(".diagnostics")] == [unfailed]
     for scope in handed:

@@ -345,13 +345,13 @@ class _Linked(Namespace):
     __slots__ = ()
 
     def dividends(self) -> FetchQuery:
-        """Cash dividends. Columns: https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/stocks.dividends.md."""
+        """Cash dividends. Columns: https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/stocks.dividends.md."""
         raise NotImplementedError
 
     def splits(self) -> FetchQuery:
         """Splits; the page named is another dataset's.
 
-        https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/stocks.dividends.md
+        https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/stocks.dividends.md
         """
         raise NotImplementedError
 
@@ -361,14 +361,14 @@ class _Linked(Namespace):
     def financials(self) -> FetchQuery:
         """Financials; the page named only starts like this one's.
 
-        https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/stocks.financials.ratios.md
+        https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/stocks.financials.ratios.md
         """
         raise NotImplementedError
 
     def news(self) -> FetchQuery:
         """News; the page named only ends like this one's.
 
-        https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/more.stocks.news.md
+        https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/more.stocks.news.md
         """
         raise NotImplementedError
 
@@ -379,7 +379,7 @@ class _LinkedSession:
         raise NotImplementedError
 
     def news(self) -> FetchQuery:
-        """Any news: https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/reference.news.md."""
+        """Any news: https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/reference.news.md."""
         raise NotImplementedError
 
 

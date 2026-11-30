@@ -21,6 +21,7 @@ from datetime import datetime
 from types import MethodType
 from typing import TYPE_CHECKING, Any
 
+import pyarrow as pa
 import pytest
 from deephaven import arrow as dh_arrow
 from deephaven import dtypes, new_table
@@ -36,11 +37,13 @@ from deephaven_massive._enums import AssetClass, NotBars, Reread
 from deephaven_massive._errors import (
     LIBRARY_BUG,
     BrokenGuaranteeError,
+    FeedRefusalError,
     MassiveError,
+    RowDataError,
     session_closed,
 )
-from deephaven_massive._massive import Transport
-from deephaven_massive._tables import follow_coordinator
+from deephaven_massive._massive import RowFault, Transport
+from deephaven_massive._tables import follow_coordinator, symbol_retry
 from deephaven_massive._tables.diagnostics import (
     FLAT_FILES_AND_REST,
     ConnectionRow,
@@ -48,16 +51,19 @@ from deephaven_massive._tables.diagnostics import (
     StreamRow,
 )
 from deephaven_massive._tables.execution_context import entered
-from deephaven_massive._tables.follow_coordinator import RETRY_DELAYS, RETRY_EVERY, FirstRead
+from deephaven_massive._tables.follow_coordinator import FirstRead
 from deephaven_massive._tables.followed_read import FollowedRead, FollowPlan, open_followed_read
 from deephaven_massive._tables.read_pool import ReadPool
+from deephaven_massive._tables.read_tally import ReadTally
 from deephaven_massive._tables.symbol_read_rows import SymbolReadRow, SymbolReadState
+from deephaven_massive._tables.symbol_retry import RETRY_DELAYS, RETRY_EVERY
 from deephaven_massive._tables.transports import (
     SymbolFailure,
     SymbolOutcome,
     SymbolRows,
 )
 from deephaven_massive._tables.watchlist import SymbolRowRule
+from deephaven_massive._tables.withheld import Withheld, WithheldGroup
 from tests._fakes.clock import FakeClock
 from tests._fakes.followed_read import QuietRead
 
@@ -127,6 +133,11 @@ FLAT_FILES_403 = (
 def refused(status: int, symbol: str = "AAPL", *, request_id: str | None = None) -> SymbolFailure:
     text = answer(status, symbol, request_id=request_id)
     return SymbolFailure(MassiveError(text, status=status, request_id=request_id))
+
+
+def not_entitled(symbol: str = "AAPL") -> SymbolFailure:
+    """Return Massive's refusal of `symbol` (HTTP 403), as the REST client raises it."""
+    return SymbolFailure(dm.EntitlementError(answer(403, symbol), status=403))
 
 
 class Script:
@@ -202,13 +213,21 @@ def follow(
     first: FirstRead | None = None,
     one_scan: bool = False,
     symbols_per_read: int = 1,
+    sent_as: Callable[[str], str] = str,
+    refused_symbols: dm.OnError = dm.OnError.LOG,
+    unconvertible_values: dm.OnError = dm.OnError.LOG,
 ) -> Table:
     core = m._core
+    policy = dataclasses.replace(
+        core.policy, refused_symbols=refused_symbols, unconvertible_values=unconvertible_values
+    )
     plan = FollowPlan(
         Transport.FLAT_FILES if one_scan else Transport.REST,
         one_scan=one_scan,
         symbols_per_read=symbols_per_read,
         read=script.read,
+        policy=policy,
+        sent_as=sent_as,
     )
     return open_followed_read(
         core,
@@ -531,7 +550,7 @@ def test_a_retry_wakes_the_coordinator_by_itself(
     # once the coordinator waits for it, so no batch of events can find it due first.
     script = Script(massive_session)
     script.answers["AAPL"] = [refused(500), SymbolRows(rows_of(massive_session, "AAPL", 1))]
-    monkeypatch.setattr(follow_coordinator, "RETRY_DELAYS", (0.05, 0.05, 0.05))
+    monkeypatch.setattr(symbol_retry, "RETRY_DELAYS", (0.05, 0.05, 0.05))
     waiting = threading.Event()
     next_due = follow_coordinator.FollowCoordinator._next_due
 
@@ -1099,6 +1118,133 @@ def test_failed_and_retrying_symbols_are_spans_with_their_errors(
     massive_session.release(result)
 
 
+_REFUSAL_WARNINGS = {
+    dm.OnError.LOG: [
+        r"test\.trades table \d+: refused_symbols: AAPL: "
+        + re.escape(answer(403).removesuffix("."))
+        + r" \(at call \d+\)\. m\.problems\(\) lists it and every later refused_symbols "
+        r"problem of this table, which the log shows at DEBUG only\."
+    ],
+    dm.OnError.IGNORE: [],
+}
+"""The WARNINGs a followed read's refused symbol logs under each `refused_symbols` setting that
+reads the others; under RAISE the table fails instead."""
+
+
+def test_each_setting_but_raise_has_its_refusal_warnings() -> None:
+    assert set(_REFUSAL_WARNINGS) == set(dm.OnError) - {dm.OnError.RAISE}
+
+
+@pytest.mark.parametrize("setting", list(_REFUSAL_WARNINGS))
+def test_a_refused_symbol_is_a_refused_symbols_span_and_fails_only_itself(
+    setting: dm.OnError,
+    watchlist: Callable[..., InputTable],
+    *,
+    massive_session: dm.MassiveSession,
+    drain: Callable[[], None],
+    dh_to_pylist: ToList,
+    problem_rows: Callable[[], list[dict[str, Any]]],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    # Massive refuses AAPL: under a setting that reads the others it alone fails, as a
+    # refused_symbols span that carries the setting; the setting decides how loudly the log
+    # says so.
+    script = Script(massive_session)
+    script.answers["AAPL"] = [not_entitled()]
+    with caplog.at_level(logging.DEBUG, logger="deephaven_massive"):
+        result = follow(massive_session, watchlist("AAPL", "MSFT"), script, refused_symbols=setting)
+        failed = wait_state(massive_session, "AAPL", SymbolReadState.FAILED)
+        wait_state(massive_session, "MSFT", SymbolReadState.DONE)
+
+        def spans() -> list[tuple[object, ...]]:
+            return [
+                (r["Cause"], r["Symbol"], r["Detail"], r["Policy"], r["EndedAt"] is not None)
+                for r in problem_rows()
+                if r["StreamId"] is not None
+            ]
+
+        until(lambda: spans() == [("refused_symbols", "AAPL", answer(403), setting.value, False)])
+    assert (failed.error, failed.attempts) == (answer(403), 1)
+    assert stream(massive_session, drain, dh_to_pylist)["Error"] is None
+    until(lambda: {r["Ticker"] for r in dh_to_pylist(result)} == {"MSFT"})
+    warnings = [r.getMessage() for r in caplog.records if r.levelno >= logging.WARNING]
+    patterns = _REFUSAL_WARNINGS[setting]
+    assert len(warnings) == len(patterns), warnings
+    for warning, pattern in zip(warnings, patterns, strict=True):
+        assert re.fullmatch(pattern, warning), warning
+    massive_session.release(result)
+
+
+_RAISED = (
+    f"{answer(403)} Remove AAPL, or, to read the others, pass "
+    "on_error=dm.ErrorPolicy(refused_symbols=dm.OnError.LOG) to the call or to dm.MassiveConfig."
+)
+"""The Error of a followed read whose refused AAPL fails it under `refused_symbols=RAISE`."""
+
+
+def test_a_refused_symbol_fails_the_table_under_raise(
+    watchlist: Callable[..., InputTable],
+    *,
+    massive_session: dm.MassiveSession,
+    drain: Callable[[], None],
+    dh_to_pylist: ToList,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    # MSFT's read is held, so the table may still read another symbol: AAPL's refusal fails it
+    # as RAISE asks, with the setting that reads the others, and the table's failure is the
+    # one WARNING.
+    script = Script(massive_session)
+    script.answers["AAPL"] = [not_entitled()]
+    gate = script.gates["MSFT"] = threading.Event()
+    with caplog.at_level(logging.DEBUG, logger="deephaven_massive"):
+        result = follow(
+            massive_session,
+            watchlist("AAPL", "MSFT"),
+            script,
+            refused_symbols=dm.OnError.RAISE,
+        )
+        until(lambda: bool(result.j_table.isFailed()))
+        wait_state(massive_session, "AAPL", SymbolReadState.FAILED)
+    gate.set()
+    row = stream(massive_session, drain, dh_to_pylist)
+    assert row["Error"] == _RAISED
+    warnings = [r.getMessage() for r in caplog.records if r.levelno >= logging.WARNING]
+    assert warnings == [
+        f"test.trades call {row['StreamId']}: the read failed, and so did its table: {_RAISED}"
+    ]
+
+
+def test_a_table_whose_every_call_time_symbol_is_refused_fails_with_the_refusal_under_raise(
+    watchlist: Callable[..., InputTable],
+    *,
+    massive_session: dm.MassiveSession,
+    drain: Callable[[], None],
+    dh_to_pylist: ToList,
+) -> None:
+    # No other symbol is left to read, so the refusal fails the table as it is, as under any
+    # setting.
+    script = Script(massive_session)
+    script.answers["AAPL"] = [not_entitled()]
+    result = follow(massive_session, watchlist("AAPL"), script, refused_symbols=dm.OnError.RAISE)
+    until(lambda: bool(result.j_table.isFailed()))
+    assert stream(massive_session, drain, dh_to_pylist)["Error"] == answer(403)
+
+
+def test_a_feed_refusal_of_a_symbol_is_a_failed_read_not_a_refused_symbol(
+    watchlist: Callable[..., InputTable],
+    *,
+    massive_session: dm.MassiveSession,
+    problem_rows: Callable[[], list[dict[str, Any]]],
+) -> None:
+    # A refusal of the feed is no symbol's, so a symbol that met one is symbol_read_failed.
+    script = Script(massive_session)
+    script.answers["AAPL"] = [SymbolFailure(FeedRefusalError(answer(403), status=403))]
+    result = follow(massive_session, watchlist("AAPL", "MSFT"), script)
+    wait_state(massive_session, "AAPL", SymbolReadState.FAILED)
+    until(lambda: troubled(problem_rows) == [("symbol_read_failed", "AAPL", answer(403), False)])
+    massive_session.release(result)
+
+
 def test_a_retrying_symbol_removed_from_the_watchlist_ends_its_span(
     watchlist: Callable[..., InputTable],
     *,
@@ -1499,6 +1645,74 @@ def test_a_symbol_whose_rows_the_library_cannot_use_fails_alone_at_error(
     massive_session.release(result)
 
 
+def all_withheld(symbol: str) -> SymbolFailure:
+    # A read by symbol's verdict on a symbol whose only row the library withheld: an
+    # unconvertible value, which the read's policy did not raise for.
+    group = WithheldGroup(
+        RowFault.UNCONVERTIBLE_VALUES, symbol, symbol, "Price", 1, 'Price expects double, got "x"'
+    )
+    tally = ReadTally()
+    tally.add_request(
+        kept=0,
+        withheld=Withheld(pa.table({}), (group,), group.reason),
+        owners=lambda _: (symbol,),
+        source=f"GET /v3/trades/{symbol}",
+    )
+    return SymbolFailure(tally.unread_symbols("test.trades", [symbol], [symbol])[symbol])
+
+
+def test_a_symbol_whose_rows_are_all_withheld_fails_alone_under_log(
+    *,
+    watchlist: Callable[..., InputTable],
+    massive_session: dm.MassiveSession,
+    dh_to_pylist: ToList,
+) -> None:
+    # AAPL's only row was withheld under unconvertible_values=LOG: AAPL fails alone, and MSFT
+    # keeps its rows.
+    script = Script(massive_session)
+    script.answers["AAPL"] = [all_withheld("AAPL")]
+    result = follow(massive_session, watchlist("AAPL", "MSFT"), script)
+    failed = wait_state(massive_session, "AAPL", SymbolReadState.FAILED)
+    wait_state(massive_session, "MSFT", SymbolReadState.DONE)
+    assert failed.error is not None
+    assert "could not read it whole" in failed.error
+    until(lambda: {r["Ticker"] for r in dh_to_pylist(result)} == {"MSFT"})
+    assert not result.j_table.isFailed()
+    massive_session.release(result)
+
+
+def test_a_symbol_whose_rows_are_all_withheld_fails_the_table_under_raise(
+    *,
+    watchlist: Callable[..., InputTable],
+    massive_session: dm.MassiveSession,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    # Under RAISE the page raises a RowDataError at AAPL's first withheld row. The table's
+    # failure is the one WARNING, though the failure is the symbol's own error.
+    script = Script(massive_session)
+    failure = SymbolFailure(
+        RowDataError('test.trades: Price expects double, got "x" in a row of AAPL.')
+    )
+    script.answers["AAPL"] = [failure]
+    gate = script.gates["MSFT"] = threading.Event()  # the table may still read another symbol
+    with caplog.at_level(logging.WARNING, logger=LOGGER):
+        result = follow(
+            massive_session,
+            watchlist("AAPL", "MSFT"),
+            script,
+            unconvertible_values=dm.OnError.RAISE,
+        )
+        until(lambda: bool(result.j_table.isFailed()))
+        wait_state(massive_session, "AAPL", SymbolReadState.FAILED)
+    gate.set()
+    [record] = caplog.records
+    assert re.fullmatch(
+        r"test\.trades call \d+: the read failed, and so did its table: "
+        + re.escape(str(failure.error).removeprefix("test.trades: ")),
+        record.getMessage(),
+    )
+
+
 def test_two_bad_rows_fail_the_table_once(
     watchlist: Callable[..., InputTable],
     *,
@@ -1526,9 +1740,7 @@ def test_two_bad_rows_fail_the_table_once(
             "Massive's tickers are case-sensitive. If you mean 'MSFT', pass 'MSFT'. Fix the "
             "row, or convert the table with dm.canonicalize_symbols(table, "
             "dm.AssetClass.STOCKS, convention=dm.SymbolConvention.YAHOO), naming the "
-            "convention your tickers come from. If Massive itself writes 'msft', report it at "
-            "https://github.com/chipkent/deephaven-massive/issues, since the library does not "
-            "know that form yet."
+            "convention your tickers come from."
         ),
         record.getMessage(),
     )
@@ -1967,6 +2179,173 @@ def test_a_rest_read_takes_up_to_symbols_per_read_symbols(
     massive_session.release(result)
 
 
+# --- Siblings: symbols Massive is sent alike ---------------------------------------------------
+
+
+def bare(symbol: str) -> str:
+    # Sends a share class bare, as the options contracts list sends an index: BRK.A and BRK.B
+    # are siblings, as BRK.A and BRK.B are there.
+    return symbol.split(".", maxsplit=1)[0]
+
+
+def calls(script: Script) -> list[tuple[str, ...]]:
+    # The symbols of each read, in read order, each read's in name order.
+    with script._lock:
+        return [tuple(sorted(names)) for names in script.calls]
+
+
+def tickers(m: dm.MassiveSession, result: Table, to_list: ToList) -> list[str]:
+    del m
+    return sorted(r["Ticker"] for r in to_list(result))
+
+
+def test_siblings_in_the_table_are_read_together_and_never_split(
+    *,
+    watchlist: Callable[..., InputTable],
+    massive_session: dm.MassiveSession,
+    dh_to_pylist: ToList,
+) -> None:
+    # One read a value, but BRK.A and BRK.B are one value on the wire: one read asks for both,
+    # so it gives each its own rows.
+    script = Script(massive_session)
+    result = follow(massive_session, watchlist("AAPL", "BRK.A", "BRK.B"), script, sent_as=bare)
+    until(lambda: len(dh_to_pylist(result)) == 6)
+    assert sorted(calls(script)) == [("AAPL",), ("BRK.A", "BRK.B")]
+    massive_session.release(result)
+
+
+def test_an_added_sibling_reads_again_with_the_one_already_read(
+    *,
+    watchlist: Callable[..., InputTable],
+    massive_session: dm.MassiveSession,
+    dh_to_pylist: ToList,
+) -> None:
+    # BRK.B added after BRK.A landed pulls BRK.A into its read, whose rows replace BRK.A's.
+    script = Script(massive_session)
+    table = watchlist("BRK.A")
+    result = follow(massive_session, table, script, sent_as=bare)
+    until(lambda: state(massive_session, "BRK.A") is SymbolReadState.DONE)
+    add(table, "BRK.B")
+    until(lambda: state(massive_session, "BRK.B") is SymbolReadState.DONE)
+    until(lambda: state(massive_session, "BRK.A") is SymbolReadState.DONE)
+    assert calls(script) == [("BRK.A",), ("BRK.A", "BRK.B")]
+    until(lambda: len(dh_to_pylist(result)) == 4)
+    assert tickers(massive_session, result, dh_to_pylist) == ["BRK.A"] * 2 + ["BRK.B"] * 2
+    assert row(massive_session, "BRK.A").attempts == 2
+    massive_session.release(result)
+
+
+def test_a_sibling_s_read_in_flight_is_dropped_for_the_read_of_both(
+    *,
+    watchlist: Callable[..., InputTable],
+    massive_session: dm.MassiveSession,
+    dh_to_pylist: ToList,
+) -> None:
+    # BRK.A's read alone did not ask for BRK.B, added meanwhile: its outcome is dropped, even a
+    # failure, and the pair is read once it ends.
+    script = Script(massive_session)
+    hold = threading.Event()
+    script.holds["BRK.A"] = [hold]
+    later = SymbolRows(rows_of(massive_session, "BRK.A", 2))
+    script.answers["BRK.A"] = [not_entitled("BRK.A"), later]
+    table = watchlist("BRK.A")
+    result = follow(massive_session, table, script, sent_as=bare)
+    until(lambda: calls(script) == [("BRK.A",)])
+    add(table, "BRK.B")
+    until(lambda: generation(massive_session, "BRK.A") == 2)
+    assert calls(script) == [("BRK.A",)]  # the pair waits for BRK.A's read
+    hold.set()
+    until(lambda: len(dh_to_pylist(result)) == 4)
+    assert calls(script) == [("BRK.A",), ("BRK.A", "BRK.B")]
+    assert state(massive_session, "BRK.A") is SymbolReadState.DONE
+    massive_session.release(result)
+
+
+def test_a_sibling_removed_during_the_read_of_both_gets_no_rows(
+    *,
+    watchlist: Callable[..., InputTable],
+    massive_session: dm.MassiveSession,
+    dh_to_pylist: ToList,
+) -> None:
+    script = Script(massive_session)
+    hold = script.gates["BRK.A"] = threading.Event()
+    table = watchlist("BRK.A", "BRK.B")
+    result = follow(massive_session, table, script, sent_as=bare)
+    until(lambda: calls(script) == [("BRK.A", "BRK.B")])
+    delete(table, "BRK.B")
+    until(lambda: state(massive_session, "BRK.B") is SymbolReadState.REMOVED)
+    hold.set()
+    until(lambda: len(dh_to_pylist(result)) == 2)
+    assert tickers(massive_session, result, dh_to_pylist) == ["BRK.A", "BRK.A"]
+    massive_session.release(result)
+
+
+def test_siblings_failing_together_end_failed_however_far_apart_their_runs_began(
+    watchlist: Callable[..., InputTable], massive_session: dm.MassiveSession, clock: FakeClock
+) -> None:
+    # A pull-in keeps the sibling's run, so BRK.A's max_outage clock is not restarted by each
+    # retry of BRK.B, added later: both end FAILED, and nothing reads them again.
+    script = Script(massive_session)
+    script.answers["BRK.A"] = [refused(503, "BRK.A")]
+    script.answers["BRK.B"] = [refused(503, "BRK.B")]
+    table = watchlist("BRK.A")
+    result = follow(massive_session, table, script, sent_as=bare)
+    until(lambda: script.reads_of("BRK.A") == 1)
+    retry_after(massive_session, script, clock=clock, name="BRK.A")
+    retry_after(massive_session, script, clock=clock, name="BRK.A")
+    until(functools.partial(settled, massive_session, "BRK.A", attempts=3, states=_RETRYING))
+    add(table, "BRK.B")
+    until(lambda: calls(script)[-1] == ("BRK.A", "BRK.B"))
+
+    def pair_settled() -> bool:
+        found = {name: state(massive_session, name) for name in ("BRK.A", "BRK.B")}
+        return set(found.values()) <= _SETTLED and all(
+            row(massive_session, name).attempts == script.reads_of(name) for name in found
+        )
+
+    for _ in range(40):
+        until(pair_settled)
+        due = [row(massive_session, n).next_attempt_at for n in ("BRK.A", "BRK.B")]
+        pending = [d for d in due if d is not None]
+        if not pending:
+            break
+        count = len(script.calls)
+        clock.advance(min(pending) / 1e9 - clock.time())
+        massive_session._core.follows.wake()
+        until(functools.partial(lambda n: len(script.calls) == n + 1, count))
+        assert calls(script)[-1] == ("BRK.A", "BRK.B")
+    assert {state(massive_session, n) for n in ("BRK.A", "BRK.B")} == {SymbolReadState.FAILED}
+    count = len(script.calls)
+    clock.advance(3600)  # BRK.A's retry the pull-in cancelled comes due, and is dropped
+    massive_session._core.follows.wake()
+    until(lambda: not massive_session._core.follows._retries)
+    assert len(script.calls) == count
+    massive_session.release(result)
+
+
+def test_a_call_time_sibling_read_again_by_a_pull_in_counts_once(
+    *,
+    watchlist: Callable[..., InputTable],
+    massive_session: dm.MassiveSession,
+    clock: FakeClock,
+    dh_to_pylist: ToList,
+) -> None:
+    # BRK.A fails for good, and BRK.B retries, pulling BRK.A into each retry: BRK.A's second
+    # final failure is not counted again, so the table lives on to BRK.B's rows.
+    script = Script(massive_session)
+    script.answers["BRK.A"] = [not_entitled("BRK.A")]
+    later = SymbolRows(rows_of(massive_session, "BRK.B", 2))
+    script.answers["BRK.B"] = [refused(503, "BRK.B"), refused(503, "BRK.B"), later]
+    result = follow(massive_session, watchlist("BRK.A", "BRK.B"), script, sent_as=bare)
+    until(lambda: state(massive_session, "BRK.A") is SymbolReadState.FAILED)
+    retry_after(massive_session, script, clock=clock, name="BRK.B")
+    retry_after(massive_session, script, clock=clock, name="BRK.B")
+    assert calls(script) == [("BRK.A", "BRK.B")] * 3
+    until(lambda: tickers(massive_session, result, dh_to_pylist) == ["BRK.B", "BRK.B"])
+    assert not result.j_table.isFailed()
+    massive_session.release(result)
+
+
 # --- The call-time symbols of a call that did not wait ----------------------------------------
 
 
@@ -2176,8 +2555,63 @@ def test_a_read_that_starts_after_its_symbol_left_leaves_the_symbol_removed(
     started = symbols["AAPL"].generation
     handle([follow_coordinator._Changed(read, frozenset(), frozenset({"AAPL"}), 2)])
     handle([follow_coordinator._Began(read, {"AAPL": started})])
-    assert symbols["AAPL"].state is SymbolReadState.REMOVED
-    assert symbols["AAPL"].attempts == 0
+    assert symbols["AAPL"].run.state is SymbolReadState.REMOVED
+    assert symbols["AAPL"].run.attempts == 0
+
+
+class _ShutsDownAtOnce(QuietRead):
+    # A read whose table shuts down as its failure is published: the update-graph thread can
+    # deliver the failure, and run the shutdown callback, before the coordinator's batch ends.
+    @override
+    def fail_table(self, error: MassiveError, /) -> bool:
+        self.shut_down = True
+        return super().fail_table(error)
+
+
+def test_a_table_shut_down_before_its_batch_ends_still_stops_its_symbols(
+    dh_exec_ctx: ExecutionContext,
+) -> None:
+    # Regression: a bad row under RAISE failed the table, and the failure's delivery shut it
+    # down (setting `shut_down` and queuing the stop) while the coordinator was finishing the
+    # same batch, whose last step forgot the result as ended and shut down. The stop then found
+    # no result and was dropped, so the symbols never showed STOPPED. The result is forgotten
+    # only once its stop is applied.
+    coordinator = follow_coordinator.FollowCoordinator(
+        dh_exec_ctx, "shutdown test", _stopped_pool()
+    )
+    read = _ShutsDownAtOnce()
+    handle = coordinator._handle
+    handle([follow_coordinator._Follow(read, None)])
+    result = coordinator._results[id(read)]
+    handle([follow_coordinator._Baseline(read, frozenset({"AAPL"}), 1)])
+    handle([follow_coordinator._Invalid(read, "a bad row")])
+    assert str(read.failed) == "a bad row"
+    assert read.shut_down
+    assert result.ended
+    assert coordinator._results == {id(read): result}  # kept until its stop is applied
+    handle([follow_coordinator._Stop(read)])
+    assert result.symbols["AAPL"].run.state is SymbolReadState.STOPPED
+    assert not coordinator._results
+
+
+def test_a_result_stopped_before_its_table_shuts_down_is_kept_until_then(
+    dh_exec_ctx: ExecutionContext,
+) -> None:
+    # The session's close stops a result before its table shuts down: the stop is applied, and
+    # the result is kept until the shutdown's own stop, which changes nothing more.
+    coordinator = follow_coordinator.FollowCoordinator(dh_exec_ctx, "kept test", _stopped_pool())
+    read = QuietRead()
+    handle = coordinator._handle
+    handle([follow_coordinator._Follow(read, None)])
+    result = coordinator._results[id(read)]
+    handle([follow_coordinator._Baseline(read, frozenset({"AAPL"}), 1)])
+    handle([follow_coordinator._Stop(read)])
+    assert result.symbols["AAPL"].run.state is SymbolReadState.STOPPED
+    assert coordinator._results == {id(read): result}
+    read.shut_down = True
+    handle([follow_coordinator._Stop(read)])
+    assert result.symbols["AAPL"].run.state is SymbolReadState.STOPPED
+    assert not coordinator._results
 
 
 def test_a_bug_is_a_cause_of_its_own() -> None:
@@ -2205,3 +2639,19 @@ def test_an_event_the_coordinator_has_no_rule_for_is_a_defect(
     result = coordinator._results[id(read)]
     with pytest.raises(BrokenGuaranteeError, match=r"^no rule applies 'text' to a result\."):
         coordinator._apply(result, "text")  # type: ignore[arg-type]  # the point: refused at run time
+
+
+def test_a_retry_step_no_case_handles_fails_the_result_as_a_defect(
+    dh_exec_ctx: ExecutionContext, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    coordinator = follow_coordinator.FollowCoordinator(dh_exec_ctx, "step test", _stopped_pool())
+    read = QuietRead()
+    handle = coordinator._handle
+    handle([follow_coordinator._Follow(read, None)])
+    handle([follow_coordinator._Baseline(read, frozenset({"AAPL"}), 1)])
+    handle([follow_coordinator._Began(read, {"AAPL": 1})])
+    monkeypatch.setattr(symbol_retry.SymbolRun, "failed", lambda *_, **__: "bogus")
+    handle([follow_coordinator._Outcome(read, {"AAPL": 1}, {"AAPL": refused(503)}, 0, 0.0)])
+    assert read.failed is not None
+    assert read.failed.is_bug
+    assert "bogus" in str(read.failed)

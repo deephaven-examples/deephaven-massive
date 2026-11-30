@@ -83,7 +83,9 @@ __all__ = [
 COMMAND: Final = "uv run python scripts/render_reference.py"
 """The command that regenerates the dataset reference, run from the repository root."""
 
-PAGES_URL: Final = "https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/"
+PAGES_URL: Final = (
+    "https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/"
+)
 """Where the committed pages are read on GitHub; a page's URL is this and its file name."""
 
 INDEX: Final = "README.md"
@@ -344,7 +346,7 @@ def page_url(spec: DatasetSpec) -> str:
 
     Returns:
         `PAGES_URL` and the page's name, such as
-        `"https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/stocks.trades.md"`.
+        `"https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/stocks.trades.md"`.
     """
     return f"{PAGES_URL}{page_name(spec)}"
 

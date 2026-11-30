@@ -10,7 +10,7 @@ import logging
 import re
 import threading
 import time
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from typing import Any, TypeAlias
@@ -27,9 +27,12 @@ from deephaven_massive._config import DELAYED_HOST, REALTIME_HOST
 from deephaven_massive._datasets.catalog import DatasetSpec, KeySpec, SourceKeys
 from deephaven_massive._datasets.feeds import channel_only_host
 from deephaven_massive._enums import AssetClass, ChannelFamily, NotBars, Recency
+from deephaven_massive._errors import EntitlementError, FeedRefusalError, MassiveError
 from deephaven_massive._ingest import futures_calendar, ws, ws_connection, ws_silence
 from deephaven_massive._ingest.clients import SessionClients
+from deephaven_massive._log_limits import log_failure
 from deephaven_massive._massive import Cancel, StatusKind, Transport, WsState
+from deephaven_massive._tables import stream
 from deephaven_massive._tables.diagnostics import ConnectionState, Diagnostics, utc_text
 from deephaven_massive._tables.problem_events import Problem, ProblemCause, ProblemSpans
 from deephaven_massive._tables.session_core import SessionCore
@@ -258,6 +261,34 @@ def test_a_rejected_key_fails_every_stream(
     del result, other, again
 
 
+def test_a_streams_copy_of_a_connection_error_names_its_dataset_and_is_a_logged_repeat(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    # Each dataset's streams get their own copy, prefixed, with the error's class and
+    # attributes. Every copy logs at DEBUG only, whether or not the connection has logged the
+    # error yet, and the connection's own log of it stays at WARNING: the alarm never depends
+    # on which stream fails first, or on whether that stream's session is still open.
+    error = dm.EntitlementError("Massive answered no.", status=403, request_id="r1")
+    log = logging.getLogger("test.stream_copy")
+    with caplog.at_level(logging.DEBUG, logger=log.name):
+        first = ws_connection.stream_copy(error, "test.trades")
+        second = ws_connection.stream_copy(error, "test.quotes")
+        assert str(first) == "test.trades: Massive answered no."
+        assert str(second) == "test.quotes: Massive answered no."
+        assert type(first) is dm.EntitlementError
+        assert (first.status, first.request_id, first.source) == (403, "r1", error.source)
+        assert not log_failure(log, first, "%s")  # a repeat, though nobody logged the error
+        assert not log_failure(log, second, "%s")
+        assert log_failure(log, error, "%s")  # the connection's own log is the WARNING
+        assert not log_failure(log, ws_connection.stream_copy(error, "test.trades"), "%s")
+    assert [(r.levelno, r.getMessage()) for r in caplog.records] == [
+        (logging.DEBUG, "test.trades: Massive answered no."),
+        (logging.DEBUG, "test.quotes: Massive answered no."),
+        (logging.WARNING, "Massive answered no."),
+        (logging.DEBUG, "test.trades: Massive answered no."),
+    ]
+
+
 def test_a_fatal_handshake_names_the_status_and_host(
     ws_session: WsSession,
     fake_ws_server: FakeMassiveServer,
@@ -287,7 +318,7 @@ def test_a_reconnect_resends_the_desired_set(
     ws_session.subscribed("T.AAPL")  # on the new connection
     ws_session.wait(lambda s: sum(status.kind is StatusKind.ACK for status in s.statuses) == 2)
     [row] = connections_of(ws_session, dh_to_pylist)
-    assert (row["State"], row["Reconnects"], row["Topics"], row["AckedTopics"]) == (
+    assert (row["State"], row["Reconnects"], row["Topics"], row["ConfirmedTopics"]) == (
         "CONNECTED",
         1,
         1,
@@ -340,7 +371,7 @@ def test_a_missing_acknowledgement_shows_as_no_ack_and_keeps_the_connection(
     fake_ws_server.silent.add("T.AAPL")
     quiet = custom_session.query(TRADES, ["AAPL"]).blink()
     custom_session.wait(lambda s: s.opens == 1)
-    wait_for(lambda: connections_of(custom_session, dh_to_pylist)[0]["NoAckTopics"] == 1)
+    wait_for(lambda: connections_of(custom_session, dh_to_pylist)[0]["UnconfirmedTopics"] == 1)
     healthy = custom_session.query(TRADES, ["MSFT"]).blink()
     custom_session.subscribed("T.MSFT")
     # The server records the subscription before it answers: wait for its acknowledgement to
@@ -351,7 +382,7 @@ def test_a_missing_acknowledgement_shows_as_no_ack_and_keeps_the_connection(
     params = [json.loads(f)["params"] for f in fake_ws_server.frames(0)]
     assert params == ["T.AAPL", "T.AAPL", "T.MSFT"]
     [row] = connections_of(custom_session, dh_to_pylist)
-    assert (row["State"], row["NoAckTopics"], row["AckedTopics"]) == ("CONNECTED", 1, 1)
+    assert (row["State"], row["UnconfirmedTopics"], row["ConfirmedTopics"]) == ("CONNECTED", 1, 1)
     assert custom_session.opens == 1
     # The quiet stream has a span that says why its rows may be missing, without failing it;
     # the other is clean.
@@ -370,7 +401,7 @@ def test_a_missing_acknowledgement_shows_as_no_ack_and_keeps_the_connection(
     (span,) = problem_rows(custom_session, dh_to_pylist, NO_ACK)
     assert (span["Action"], span["Rows"]) == ("DELAYED", 1)
     [row] = connections_of(custom_session, dh_to_pylist)
-    assert (row["NoAckTopics"], row["AckedTopics"]) == (0, 2)
+    assert (row["UnconfirmedTopics"], row["ConfirmedTopics"]) == (0, 2)
     del quiet, healthy
 
 
@@ -386,7 +417,7 @@ def on_host(host: str, evidence: str = "test evidence") -> Callable[..., HostDec
             on_host(REALTIME_HOST),
             (
                 "The usual cause is a key without real-time futures data. To use Massive's "
-                "delayed futures feed, pass delayed_subscriptions={dm.Subscription.FUTURES} to "
+                "delayed futures feed, add dm.Subscription.FUTURES to delayed_subscriptions in "
                 "dm.MassiveConfig."
             ),
         ),
@@ -399,8 +430,8 @@ def on_host(host: str, evidence: str = "test evidence") -> Callable[..., HostDec
                 "delayed, so the library chose the real-time host. To stream from another host, "
                 "pass "
                 'websocket_hosts={dm.AssetClass.FUTURES: "<host>"} to dm.MassiveConfig. To use '
-                "Massive's delayed futures feed, pass "
-                "delayed_subscriptions={dm.Subscription.FUTURES} to dm.MassiveConfig."
+                "Massive's delayed futures feed, add dm.Subscription.FUTURES to "
+                "delayed_subscriptions in dm.MassiveConfig."
             ),
         ),
         (
@@ -476,8 +507,8 @@ def test_a_refused_step_fails_its_streams_and_names_the_feeds_fix(
     assert len(custom_session.urls) == 1
     [_, failed] = streams_of(custom_session, dh_to_pylist)
     assert failed["Error"] == (
-        f'Massive answered the subscription to T.NQZ5 on {custom_session.urls[0]}: "Real-time '
-        f'data requires an upgrade". {hint}'
+        f"test.futures: Massive answered the subscription to T.NQZ5 on {custom_session.urls[0]}: "
+        f'"Real-time data requires an upgrade". {hint}'
     )
     del first, second
 
@@ -1431,11 +1462,12 @@ never acknowledged."""
 
 
 def _outage_failure(since: str, limit: str) -> str:
-    # The message a stream fails with once the outage held it down for `max_outage`.
+    # The message a stream fails with once the outage held it down for `max_outage`, prefixed
+    # with its dataset, as every stream's failure is.
     return (
-        f"The WebSocket connection to socket.test/stocks has been down since {since}, longer "
-        f"than max_outage={limit} s, so this table stopped and the rows from then on are "
-        "missing. Call m.test.trades again for a new live table."
+        f"test.trades: The WebSocket connection to socket.test/stocks has been down since "
+        f"{since}, longer than max_outage={limit} s, so this table stopped and the rows from "
+        "then on are missing. Call m.test.trades again for a new live table."
     )
 
 
@@ -1580,8 +1612,12 @@ def test_a_zero_max_outage_fails_every_stream_at_the_first_disconnect(
 
     def fired() -> bool:
         # The stream stays expired until its table fails, which needs the flush below; the
-        # outage itself can end first, once the reconnect's subscription is acknowledged.
-        return bool(custom_session.on_loop(connection, lambda: connection._episodes.expired))
+        # outage itself can end first, once the reconnect's subscription is acknowledged. The
+        # set is read on the loop: read here, it could show the stream before the same loop
+        # callback queued the stream's failure for the flush.
+        return (
+            custom_session.on_loop(connection, lambda: bool(connection._episodes.expired)) is True
+        )
 
     wait_for(fired)  # the zero-second timer fires on the loop's next turn
     custom_session.flush()
@@ -1721,6 +1757,47 @@ def test_a_topic_never_acknowledged_holds_down_only_its_stream(
     assert [r["State"] for r in rows] == ["RUNNING", "FAILED"]
     assert rows[0]["Error"] is None
     assert not result.j_table.isFailed()
+    custom_session.session.release(result)
+
+
+def test_a_topic_massive_refused_never_holds_a_dropped_stream_down(
+    *,
+    make_ws_session: Callable[..., WsSession],
+    fake_ws_server: FakeMassiveServer,
+) -> None:
+    # XYZ is refused, so it is never acknowledged on any socket. After a reconnect the quiet
+    # stream recovers once AAPL is acknowledged, without waiting for a row to arrive.
+    fake_ws_server.refuse["T.XYZ"] = "not authorized"
+    custom_session = make_ws_session()
+    result = custom_session.query(TRADES, ["AAPL", "XYZ"]).last_by()
+    custom_session.subscribed("T.AAPL", "T.XYZ")
+    custom_session.publish(trade("AAPL"))  # rows that could look current
+    connection = custom_session.connection()
+    # Massive's error names no topic, so the library finds XYZ by subscribing the topics apart.
+    wait_for(
+        lambda: bool(
+            custom_session.on_loop(
+                connection, lambda: all(s.refused for s in connection._streams.values())
+            )
+        )
+    )
+    fake_ws_server.close(1011)
+    custom_session.wait(lambda s: s.opens == 2)
+
+    def acknowledged_again() -> bool:
+        return bool(
+            custom_session.on_loop(
+                connection,
+                lambda: (
+                    connection._state is ConnectionState.CONNECTED
+                    and connection.subscriptions.counts()[1] == 1
+                ),
+            )
+        )
+
+    wait_for(acknowledged_again)
+    custom_session.on_loop(connection, connection._check_recovered)
+    assert _down(custom_session, connection) == set()
     custom_session.session.release(result)
 
 
@@ -2171,7 +2248,8 @@ def test_a_refusal_adds_a_real_time_note_only_to_the_streams_that_carry_one(
     note = "options.admin_messages streams only in real time. Its plans are listed at "
     assert note in errors["options.admin_messages"]
     assert errors["options.trades"] == (
-        'Massive answered the subscription to AD.* and T.* on wss://socket.test/options: "no". '
+        "options.trades: Massive answered the subscription to AD.* and T.* on "
+        'wss://socket.test/options: "no". '
         "Massive documents the options AD channel only on socket.massive.com. To stream from "
         'another host, pass websocket_hosts={dm.AssetClass.OPTIONS: "<host>"} to '
         "dm.MassiveConfig."
@@ -2179,6 +2257,103 @@ def test_a_refusal_adds_a_real_time_note_only_to_the_streams_that_carry_one(
     assert "streams only in real time" not in errors["options.trades"]
     m.release(notices)
     m.release(trades)
+
+
+def test_a_refused_wildcard_is_the_feed_s_refusal_and_a_refused_symbol_its_own(
+    make_ws_session: Callable[..., WsSession],
+    fake_ws_server: FakeMassiveServer,
+    dh_to_pylist: Callable[[Table], list[dict[str, Any]]],
+    *,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    # One status refuses a channel's wildcard and another channel's one symbol, before Massive
+    # answered either: the stream that asked for every symbol gets the feed's refusal, and the
+    # other, refused every symbol it was opened with, its symbol's. The refusal is one error of
+    # the connection, so it is alarmed once, whatever the kinds. One subscription is sent at a
+    # time, so Q.AAPL goes once T.* is left unconfirmed: a short wait keeps the test quick.
+    ws_session = make_ws_session(subscription_confirmation_timeout=0.05)
+    fake_ws_server.auto_ack = False
+    m = ws_session.session
+    every = m.stocks.trades(dm.ALL).blink()
+    one = m.stocks.quotes(["AAPL"]).blink()
+    ws_session.subscribed("T.*", "Q.AAPL")
+    connection = ws_session.connection()
+    failed: dict[int, MassiveError] = {}
+    fail = stream.Flusher.fail
+
+    def recording(self: stream.Flusher, ids: Iterable[int], error: MassiveError) -> None:
+        for stream_id in ids:
+            failed[stream_id] = error
+        fail(self, ids, error)
+
+    monkeypatch.setattr(stream.Flusher, "fail", recording)
+    with caplog.at_level(logging.WARNING, logger=ws_connection.__name__):
+        ws_session.on_loop(connection, lambda: connection._refused(("T.*", "Q.AAPL"), "no"))
+        ws_session.flush()
+    ids = {r["Dataset"]: r["StreamId"] for r in streams_of(ws_session, dh_to_pylist)}
+    assert type(failed[ids["stocks.trades"]]) is FeedRefusalError
+    assert type(failed[ids["stocks.quotes"]]) is EntitlementError
+    assert str(failed[ids["stocks.trades"]]).removeprefix("stocks.trades: ") == str(
+        failed[ids["stocks.quotes"]]
+    ).removeprefix("stocks.quotes: ")
+    warned = [
+        r for r in caplog.records if r.levelno == logging.WARNING and '"no"' in r.getMessage()
+    ]
+    assert len(warned) == 1
+    m.release(every)
+    m.release(one)
+
+
+def test_a_refusal_of_two_datasets_gives_each_its_own_copy_and_warns_once(
+    ws_session: WsSession,
+    dh_to_pylist: Callable[[Table], list[dict[str, Any]]],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    # One status refuses the topics of two datasets that share one message: each table's
+    # Error starts with its own dataset, and the log carries the refusal once, at WARNING from
+    # the connection, before either stream fails: each stream's copy is a DEBUG repeat.
+    m = ws_session.session
+    trades = m.options.trades(dm.ALL).blink()
+    quotes = m.options.quotes(dm.ALL).blink()
+    ws_session.subscribed("T.*", "Q.*")
+    connection = ws_session.connection("wss://socket.test/options")
+    with caplog.at_level(logging.DEBUG, logger="deephaven_massive"):
+        ws_session.on_loop(connection, lambda: connection._refused(("Q.*", "T.*"), "no"))
+        ws_session.flush()
+        rows = streams_of(ws_session, dh_to_pylist)
+    errors = {r["Dataset"]: r["Error"] for r in rows}
+    ids = {r["Dataset"]: r["StreamId"] for r in rows}
+    answered = (
+        'Massive answered the subscription to Q.* and T.* on wss://socket.test/options: "no". '
+        'To stream from another host, pass websocket_hosts={dm.AssetClass.OPTIONS: "<host>"} '
+        "to dm.MassiveConfig."
+    )
+    assert errors == {
+        "options.trades": f"options.trades: {answered}",
+        "options.quotes": f"options.quotes: {answered}",
+    }
+    loggers = (ws_connection.__name__, "deephaven_massive._tables.stream")
+    logged = [
+        (r.name, r.levelno, r.getMessage())
+        for r in caplog.records
+        if r.name in loggers and answered in r.getMessage()
+    ]
+    assert logged[0] == (ws_connection.__name__, logging.WARNING, answered)
+    assert sorted(logged[1:]) == [
+        (
+            "deephaven_massive._tables.stream",
+            logging.DEBUG,
+            f"options.quotes stream {ids['options.quotes']} failed: {answered}",
+        ),
+        (
+            "deephaven_massive._tables.stream",
+            logging.DEBUG,
+            f"options.trades stream {ids['options.trades']} failed: {answered}",
+        ),
+    ]
+    m.release(trades)
+    m.release(quotes)
 
 
 _TIME = r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ"
@@ -2189,6 +2364,8 @@ _TAKEN_ERROR = (
     r"and call the method again, or pass connection_taken=dm\.ConnectionTaken\.RECONNECT to "
     r"dm\.MassiveConfig to take the connection back\."
 )
+_STREAM_TAKEN_ERROR = r"test\.trades: " + _TAKEN_ERROR
+"""The same failure as a stream's `Error`: the stream's own copy, prefixed with its dataset."""
 
 
 def test_a_taken_connection_fails_its_tables_and_closes_by_default(
@@ -2214,11 +2391,12 @@ def test_a_taken_connection_fails_its_tables_and_closes_by_default(
     assert re.fullmatch(_TAKEN_ERROR, row["LastError"])
     [stream] = streams_of(ws_session, dh_to_pylist)
     assert stream["State"] == "FAILED"
-    match = re.fullmatch(_TAKEN_ERROR, stream["Error"])
+    # The stream's copy names its dataset; the connection's `LastError` above does not.
+    match = re.fullmatch(_STREAM_TAKEN_ERROR, stream["Error"])
     assert match is not None
     assert result.j_table.isFailed()
-    warnings = [r for r in caplog.records if "took this one at" in r.getMessage()]
-    assert [(r.levelno, r.getMessage()) for r in warnings] == [
+    # The connection's own WARNING is the one alarm; the stream's failure is a DEBUG repeat.
+    assert [(r.levelno, r.getMessage()) for r in caplog.records if "took th" in r.getMessage()] == [
         (
             logging.WARNING,
             (
@@ -2385,7 +2563,7 @@ def test_a_fail_sessions_stream_opening_when_the_connection_is_taken_fails_as_it
             with pytest.raises(dm.MassiveError, match=r"stream \d+ failed: Another connection"):
                 opening.result(TIMEOUT)
             [stream] = streams_of(ws_session, dh_to_pylist)
-            assert re.fullmatch(_TAKEN_ERROR, stream["Error"])
+            assert re.fullmatch(_STREAM_TAKEN_ERROR, stream["Error"])
             assert not theirs.j_table.isFailed()
             other.release(theirs)
         finally:

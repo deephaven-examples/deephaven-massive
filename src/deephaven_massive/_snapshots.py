@@ -4,7 +4,7 @@ The unified snapshot (`/v3/snapshot`) takes tickers of any asset classes in one 
 hangs off the session (`MassiveSession.snapshots()`) rather than off a namespace, and its
 dataset is named after the method, `snapshots`, with no namespace: the name `m.streams()`,
 messages, and the column reference
-(https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/snapshots.md) show.
+(https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/snapshots.md) show.
 Each ticker's prefix selects its class (`O:` options, `I:` indices, `C:` forex, `X:` crypto,
 none for stocks), so the spec declares no asset class (`ClassFromPrefix.ANY`). Its rows are the
 union of what every class sends; an options row also has `Underlying` and `OptionRoot`, as
@@ -34,7 +34,7 @@ SNAPSHOTS: Final = DatasetSpec(
             symbol=KeySpec("Ticker"),
             # The underlying of an options row, `Underlying` as on `m.options.snapshots`; the
             # rows of other classes have none.
-            fanout=KeySpec("UnderlyingAssetTicker", required=False),
+            fanout=KeySpec("UnderlyingTicker", required=False),
         )
     },
     option_rows=True,

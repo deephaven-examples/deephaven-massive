@@ -10,7 +10,7 @@ arguments (`Request`), and the generated REST paths into `Call`s, one per reques
   bar `multiplier` and `timespan` (`shared_params`); the validated `filters`; the time axis,
   whole days on a calendar-date axis and the instants that start the bounds' days on an
   instant axis, in the day zone of the request's own symbols (`axis_query`); the symbol
-  parameter, at most `DatasetSpec.symbols_per_request` symbols a request; `adjusted`, the
+  parameter, at most `DatasetSpec.symbols_per_request` wire spellings a request; `adjusted`, the
   futures `resolution`, the page size (`page_size`), and for `history()` the ascending
   direction;
 - `history_calls` plans a `history()` call on the history path: futures sessions one session
@@ -26,7 +26,7 @@ plans.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
 from enum import Enum, auto
 from typing import TYPE_CHECKING, Final, TypeAlias, assert_never
@@ -58,18 +58,22 @@ if TYPE_CHECKING:
     from deephaven_massive._massive import RestPath
 
 __all__ = [
+    "BARE_INDEX_LIST_PARAM",
     "BARE_INDEX_PARAM",
     "Call",
     "CryptoSplit",
     "axis_query",
     "capped_call",
+    "caps_each_symbol",
     "fetch_paths",
     "history_calls",
     "largest_page",
-    "own_symbols",
+    "listed_part",
     "page_size",
     "plan_calls",
     "shared_params",
+    "wire_group",
+    "wire_query",
 ]
 
 
@@ -95,7 +99,15 @@ _ONE_MICROSECOND: Final = timedelta(microseconds=1)
 BARE_INDEX_PARAM: Final = "underlying_ticker"
 """The query parameter that takes an index without its `I:`: the options contracts list's
 `underlying_ticker` finds no contract for `I:SPX` and every one of `SPX`, so the request keeps
-the canonical ticker and only the wire gets the bare one (`wire_symbols.contracts_underlying`)."""
+the canonical ticker and only the wire gets the bare one (`wire_symbols.contracts_underlying`,
+applied by `wire_query` as the request is sent). The options greeks take the same parameter,
+and its list form `BARE_INDEX_LIST_PARAM`."""
+
+BARE_INDEX_LIST_PARAM: Final = f"{BARE_INDEX_PARAM}.any_of"
+"""The list form of `BARE_INDEX_PARAM`, each of whose values is sent the same way, once however
+many canonical tickers spell it (`DJT` and `I:DJT`). Where it is a dataset's `symbol_param`, the
+planned call's canonical tickers are what the read attributes rows and charges requests by
+(`Call.symbols`)."""
 
 _CRYPTO_PAIR_PLACEHOLDER: Final = "cryptoTicker"
 """The path placeholder Massive names for one crypto pair, as in
@@ -105,6 +117,12 @@ CryptoSplit: TypeAlias = "Callable[[str], tuple[str, str] | Unsplit]"
 """Splits a crypto ticker into its base and quote currencies, or says why Massive has no data for
 it (`RestReader.crypto_pair`)."""
 
+_Part: TypeAlias = (
+    "tuple[str | None, tuple[str, ...], dict[str, object], dict[str, object], Unsplit | None]"
+)
+"""One planned request's share of the symbols (`_symbol_parts`): its one symbol or None, the
+symbols it names, its path and query parameters, and why its crypto pair has no split."""
+
 
 @dataclass(frozen=True, slots=True)
 class Call:
@@ -112,10 +130,15 @@ class Call:
 
     Attributes:
         path_params: A value for each placeholder of the path template.
-        query: The query parameters of the first page, by wire name.
+        query: The query parameters of the first page, by wire name, with every ticker
+            canonical (`I:SPX`); `wire_query` gives the form sent.
         symbol: The one symbol of a per-symbol request: it fills the keys the dataset takes
             from the request (`KeySpec.from_request`), and HTTP 404 for it drops the symbol.
             None for a request that is not per symbol.
+        symbols: The canonical tickers the request names, which the read attributes its rows
+            and failures to and charges the request by: the one symbol of a per-symbol
+            request, the chunk in the symbol parameter of a listed request, or none for a
+            request without symbols (`dm.ALL`, or a path that takes none).
         unsplit: Why the call's crypto pair has no split, known before any request; the call
             is then never sent. A pair Massive has no data for is reported as Massive's HTTP
             404 would be; one whose currencies cannot be read is only left out, as the lookup
@@ -126,6 +149,7 @@ class Call:
     query: Mapping[str, object]
     symbol: str | None = None
     unsplit: Unsplit | None = None
+    symbols: tuple[str, ...] = field(kw_only=True)
 
 
 def _date_bound(name: str, value: date, *, upper: bool) -> date:
@@ -277,29 +301,6 @@ def _pair(spec: DatasetSpec, symbol: str, split: CryptoSplit) -> tuple[str, str]
     return forex_codes(symbol)
 
 
-def own_symbols(
-    spec: DatasetSpec, symbol: str | None, own_query: Mapping[str, object]
-) -> tuple[str, ...]:
-    """Return the symbols one planned request carries.
-
-    Args:
-        spec: The dataset, whose `symbol_param` holds a chunk of symbols.
-        symbol: The one symbol of a per-symbol request, or None.
-        own_query: The request's own query parameters (`_symbol_parts`).
-
-    Returns:
-        The symbol of a per-symbol request, the chunk in the symbol parameter of a listed
-        request, or nothing for a request without symbols.
-    """
-    if symbol is not None:
-        return (symbol,)
-    chunk = own_query.get(spec.symbol_param) if spec.symbol_param is not None else None
-    if chunk is None:
-        return ()
-    # `_symbol_parts` puts a chunk in the query as a tuple; any other form is a defect.
-    return required_instance(chunk, tuple, f"{spec.name}'s chunk of symbols")
-
-
 def _symbol_targets(keys: list[str], *, slot: str | None, pair: bool) -> list[str]:
     """Return where each per-symbol request puts its symbol.
 
@@ -345,7 +346,7 @@ def _symbol_parts(
     slot: str | None,
     pair: bool = False,
     split: CryptoSplit,
-) -> list[tuple[str | None, dict[str, object], dict[str, object], Unsplit | None]]:
+) -> list[_Part]:
     """Return how a request's symbols spread over requests of one path.
 
     A path that takes the symbol itself (a key the dataset fills from the request, such as
@@ -355,8 +356,10 @@ def _symbol_parts(
     carry their own symbol), a `per_symbol` dataset, and a symbol parameter that takes one
     value (`ticker`) get one request per symbol. A list parameter
     (`ticker.any_of`, `tickers`) gets up to `DatasetSpec.symbols_per_request` symbols a
-    request (all of them when the dataset sets no limit). `dm.ALL`, no
-    symbols, and a path that takes neither get one request without symbols.
+    request (all of them when the dataset sets no limit), canonical: `wire_query` gives the
+    form sent, and two symbols the wire spells alike (`I:DJT` and `DJT`, both `DJT` in
+    `BARE_INDEX_LIST_PARAM`) go in one request, so no two requests read one ticker's rows.
+    `dm.ALL`, no symbols, and a path that takes neither get one request without symbols.
 
     Args:
         spec: The dataset.
@@ -368,8 +371,9 @@ def _symbol_parts(
         split: Splits a crypto symbol into its two currencies (`_pair`).
 
     Returns:
-        `(symbol, path parameters, query parameters, unsplit)` per request: `symbol` is set
-        for a per-symbol request, and `unsplit` says why a pair `split` gives no currencies for
+        `(symbol, symbols, path parameters, query parameters, unsplit)` per request: `symbol`
+        is set for a per-symbol request, `symbols` holds the canonical tickers the request
+        names (`Call.symbols`), and `unsplit` says why a pair `split` gives no currencies for
         has none (`Call.unsplit`). Empty for an empty symbol tuple (a reactive table with no
         valid row).
 
@@ -392,19 +396,24 @@ def _symbol_parts(
     if symbols is None or isinstance(symbols, AllSymbols):
         if spread is _Spread.PATH:
             raise ValueError(f"{spec.name} needs the symbols named. Pass them in place of dm.ALL.")
-        return [(None, {}, {}, None)]
+        return [(None, (), {}, {}, None)]
     explicit = symbols
     if not explicit:
         return []
     if spread is _Spread.NONE:
-        return [(None, {}, {}, None)]
+        return [(None, (), {}, {}, None)]
     if spread is _Spread.LIST:
-        size = spec.symbols_per_request or len(explicit)
         listed = required(param, f"{rest_path.template}'s list parameter")
-        return [
-            (None, {}, {listed: explicit[i : i + size]}, None)
-            for i in range(0, len(explicit), size)
+        spelled: dict[str, list[str]] = {}
+        for symbol in explicit:
+            spelled.setdefault(_wire_symbol(listed, symbol), []).append(symbol)
+        groups = list(spelled.values())
+        size = spec.symbols_per_request or len(groups)
+        chunks = [
+            tuple(s for group in groups[i : i + size] for s in group)
+            for i in range(0, len(groups), size)
         ]
+        return [(None, chunk, {}, {listed: chunk}, None) for chunk in chunks]
     targets = _symbol_targets([key.column for key in from_request], slot=slot, pair=pair)
     return [
         _symbol_request(spec, symbol, rest_path, targets=targets, param=param, split=split)
@@ -420,7 +429,7 @@ def _symbol_request(
     targets: Sequence[str],
     param: str | None,
     split: CryptoSplit,
-) -> tuple[str, dict[str, object], dict[str, object], Unsplit | None]:
+) -> _Part:
     """Return the parameters of one symbol's request.
 
     The symbol fills each target: a `{from}/{to}` pair takes its two currencies (`_pair`), a
@@ -439,8 +448,8 @@ def _symbol_request(
         split: Splits a crypto symbol into its two currencies (`_pair`).
 
     Returns:
-        `(symbol, path parameters, query parameters, unsplit)`, with why the pair has no
-        split, or None.
+        `(symbol, (symbol,), path parameters, query parameters, unsplit)`, with why the pair
+        has no split, or None.
     """
     params = {p.name: p for p in rest_path.params}
     path: dict[str, object] = {}
@@ -461,7 +470,7 @@ def _symbol_request(
             query[name] = symbol
     if param is not None:
         query[param] = (symbol,) if params[param].kind is ParamKind.LIST else symbol
-    return symbol, path, query, unsplit
+    return symbol, (symbol,), path, query, unsplit
 
 
 def _caller_params(
@@ -470,10 +479,10 @@ def _caller_params(
     """Return the path and query parameters the caller set: typed parameters and filters.
 
     Typed parameters go wherever the path takes them: a path segment (`{date}`,
-    `{direction}`) or a query parameter. An index given to `BARE_INDEX_PARAM` goes without its
-    `I:` (`I:SPX` as `SPX`). `order` on a path without an `order` parameter folds
-    into `sort` as its `.asc` or `.desc` suffix (`sort=date.desc`); on a path with one it is
-    sent as is. A filter goes out under the wire name whose `filters` key it is.
+    `{direction}`) or a query parameter, each as the request holds it (an index underlying
+    canonical; `wire_query` sends it bare). `order` on a path without an `order` parameter
+    folds into `sort` as its `.asc` or `.desc` suffix (`sort=date.desc`); on a path with one
+    it is sent as is. A filter goes out under the wire name whose `filters` key it is.
 
     Args:
         spec: The dataset, for messages.
@@ -497,7 +506,7 @@ def _caller_params(
     unknown = [name for name in typed if name not in params and not (folded and name == "order")]
     for name, value in typed.items():
         if name in params:
-            (path if params[name].in_path else query)[name] = _sent_value(name, value)
+            (path if params[name].in_path else query)[name] = value
     if folded and "sort" in query:
         query["sort"] = f"{typed['sort']}.{typed['order']}"
     elif folded:
@@ -561,19 +570,65 @@ def largest_page(rest_path: RestPath) -> int:
     )
 
 
-def _sent_value(name: str, value: object) -> object:
-    """Return a typed parameter's value as sent: an index underlying bare, every other as is.
+def _wire_symbol(name: str, symbol: str) -> str:
+    """Return one symbol as a parameter's wire takes it: an index underlying bare.
 
     Args:
         name: The wire parameter's name.
-        value: Its value.
+        symbol: The canonical symbol.
 
     Returns:
-        `contracts_underlying(value)` for the options contracts' underlying; `value` otherwise.
+        `contracts_underlying(symbol)` for the options underlying, in either form
+        (`BARE_INDEX_PARAM`, `BARE_INDEX_LIST_PARAM`); `symbol` otherwise.
     """
-    if name == BARE_INDEX_PARAM and isinstance(value, str):
-        return contracts_underlying(value)
-    return value
+    if name in (BARE_INDEX_PARAM, BARE_INDEX_LIST_PARAM):
+        return contracts_underlying(symbol)
+    return symbol
+
+
+def _sent_value(name: str, value: object) -> object:
+    """Return an underlying parameter's value as sent: each index bare.
+
+    Args:
+        name: The wire parameter's name, `BARE_INDEX_PARAM` or `BARE_INDEX_LIST_PARAM`.
+        value: Its value: one ticker, or a tuple of them for the list form.
+
+    Returns:
+        `_wire_symbol` of the one ticker, or of each distinct ticker of the list form.
+
+    A value of another type is a defect: the `BrokenGuaranteeError` of `required_instance`.
+    """
+    if name == BARE_INDEX_LIST_PARAM:
+        listed = required_instance(value, tuple, f"the underlyings of {name}")
+        bare: dict[str, None] = {}
+        for underlying in listed:
+            assert isinstance(underlying, str)  # build_query refused any other element
+            bare[_wire_symbol(name, underlying)] = None
+        return tuple(bare)
+    return _wire_symbol(name, required_instance(value, str, f"the underlying of {name}"))
+
+
+def wire_query(query: Mapping[str, object]) -> dict[str, object]:
+    """Return a planned call's query as the wire takes it.
+
+    The planned query holds every ticker canonical, so the read can attribute rows and charge
+    requests by the symbols it names (`Call.symbols`) and tell an index asked for from the
+    rows Massive answers with (`I:SPX` against a row's `SPX`). The wire takes an index
+    underlying bare, in `BARE_INDEX_PARAM` and `BARE_INDEX_LIST_PARAM` (`_sent_value`), once
+    however many of the request's tickers spell it (`I:DJT` and `DJT`). Every other parameter
+    is sent as planned.
+
+    Args:
+        query: The planned call's query (`Call.query`).
+
+    Returns:
+        The query to send.
+    """
+    sent = dict(query)
+    for name in (BARE_INDEX_PARAM, BARE_INDEX_LIST_PARAM):
+        if name in sent:
+            sent[name] = _sent_value(name, sent[name])
+    return sent
 
 
 def _takes_crypto_pair(rest_path: RestPath) -> bool:
@@ -659,6 +714,32 @@ def _page_limit(spec: DatasetSpec, rest_path: RestPath, cap: int | None) -> int 
     return min(sizes) if sizes else None
 
 
+def caps_each_symbol(name: str, calls: Sequence[Call]) -> bool:
+    """Return whether every planned call names one symbol, so `limit` caps each symbol.
+
+    Args:
+        name: The dataset's name, for the error.
+        calls: The planned calls.
+
+    Returns:
+        True when every call names one symbol (`Call.symbol`); False when none does, or there
+        are no calls.
+
+    Raises:
+        BrokenGuaranteeError: If some calls name one symbol and others do not: no dataset plans
+            such a read, and neither cap would be right for it.
+    """
+    kinds = {call.symbol is not None for call in calls}
+    if len(kinds) > 1:
+        raise BrokenGuaranteeError(
+            library_bug(
+                f"{name} planned requests of one symbol beside requests of several, so limit "
+                "can cap neither each symbol nor the whole call"
+            )
+        )
+    return True in kinds
+
+
 def capped_call(spec: DatasetSpec, rest_path: RestPath, call: Call, *, cap: int) -> Call:
     """Return a planned call that asks Massive for at most `cap` rows a page.
 
@@ -678,6 +759,41 @@ def capped_call(spec: DatasetSpec, rest_path: RestPath, call: Call, *, cap: int)
     if not any(param.name == "limit" and not param.in_path for param in rest_path.params):
         return call
     return replace(call, query={**call.query, "limit": _page_limit(spec, rest_path, cap)})
+
+
+def wire_group(spec: DatasetSpec, symbol: str) -> str:
+    """Return the key of the symbols a listed request can never send apart: one wire spelling.
+
+    `DJT` and `I:DJT` are both `DJT` in the options underlyings' list, so a request names both
+    or neither (`_symbol_parts`).
+
+    Args:
+        spec: The dataset, whose symbol parameter lists the request's symbols.
+        symbol: A canonical symbol of the request.
+
+    Returns:
+        The symbol as the request's list sends it.
+    """
+    return _wire_symbol(required(spec.symbol_param, f"{spec.name}'s symbol parameter"), symbol)
+
+
+def listed_part(spec: DatasetSpec, call: Call, part: Sequence[str]) -> Call:
+    """Return a listed request narrowed to some of its symbols, to send them on their own.
+
+    A request naming several symbols lists them in the dataset's list parameter
+    (`_symbol_parts`), and can be sent again for any of them: a search for the symbols
+    Massive refuses among them sends such parts (`refusal_search.RefusalSearch`).
+
+    Args:
+        spec: The dataset.
+        call: A planned request naming several symbols.
+        part: Some of its symbols, every symbol of a wire group (`wire_group`) or none.
+
+    Returns:
+        The request naming only `part`.
+    """
+    listed = required(spec.symbol_param, f"{spec.name}'s symbol parameter")
+    return replace(call, symbols=tuple(part), query={**call.query, listed: tuple(part)})
 
 
 def fetch_paths(
@@ -773,12 +889,12 @@ def plan_calls(
     slot = empty[0] if len(empty) == 1 else None
     calls = []
     parts = _symbol_parts(spec, rest_path, symbols, slot=slot, pair=pair, split=split)
-    for symbol, own_path, own_query, unsplit in parts:
-        zone_class = day_class(spec, map(symbol_class, own_symbols(spec, symbol, own_query)))
+    for symbol, own, own_path, own_query, unsplit in parts:
+        zone_class = day_class(spec, map(symbol_class, own))
         axis = axis_query(spec, rest_path, dates=dates, asset_class=zone_class)
         sent = _filter_days(rest_path, {**query, **axis}, zone_class)
         sent_query = {**sent, **(extra or {}), **own_query}
-        calls.append(Call({**path, **own_path}, sent_query, symbol, unsplit))
+        calls.append(Call({**path, **own_path}, sent_query, symbol, unsplit, symbols=own))
     return calls
 
 

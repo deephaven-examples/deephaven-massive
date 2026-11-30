@@ -123,7 +123,7 @@ def test_a_task_that_raises_is_logged_and_the_thread_carries_on(
     assert record.getMessage() == (
         "A background read's task failed. The library goes on. This is a bug in "
         "deephaven-massive. Turn on dm.enable_debug_logging(), reproduce it, and report it with "
-        "the log and m.streams() at https://github.com/chipkent/deephaven-massive/issues."
+        "the log and m.streams() at https://github.com/deephaven-examples/deephaven-massive/issues."
     )
     assert record.threadName is not None
     assert record.threadName.startswith("massive #1")

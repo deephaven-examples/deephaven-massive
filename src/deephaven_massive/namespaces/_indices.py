@@ -210,7 +210,7 @@ class IndicesNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/indices.values.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/indices.values.md.
 
         Raises:
             TypeError: If `symbols` has another type, or `on_error` isn't a `dm.ErrorPolicy`.
@@ -259,7 +259,7 @@ class IndicesNamespace(Namespace):
             `history()` only, for any other bars. A type checker allows a stream method on the
             result only after `isinstance(q, StreamHistoryQuery)`. Its columns, plans, and
             methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/indices.bars.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/indices.bars.md.
 
         Raises:
             TypeError: If an argument has the wrong type.
@@ -300,7 +300,7 @@ class IndicesNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/indices.previous_day_bar.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/indices.previous_day_bar.md.
 
         Raises:
             TypeError: If `symbols` has another type, or `on_error` isn't a `dm.ErrorPolicy`.
@@ -341,8 +341,9 @@ class IndicesNamespace(Namespace):
         """The current state of each index: its level, its session so far, and its status.
 
         Each row holds one index's level and its session's open, high, low, close, and change. It
-        also holds the market status and the index's name. An index Massive doesn't know, or your
-        plan lacks, keeps its row, and its `Error` and `Message` give the reason.
+        also holds the market status and the index's name. An index Massive doesn't know gets no
+        row, and `m.problems()` lists it as `unavailable_symbols`. One your plan lacks gets no
+        row either, and `m.problems()` lists it as `refused_symbols` with Massive's answer.
 
         Args:
             symbols: Indices with the `I:` prefix, or `dm.ALL` for every index.
@@ -356,7 +357,7 @@ class IndicesNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/indices.snapshots.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/indices.snapshots.md.
 
         Raises:
             TypeError: If `symbols` has another type, `sort` isn't a `str`, `order` isn't a
@@ -403,7 +404,7 @@ class IndicesNamespace(Namespace):
 
         Returns:
             A query. Its columns, plans, and methods:
-            https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/indices.daily_open_close.md.
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/indices.daily_open_close.md.
 
         Raises:
             TypeError: If `date` isn't a date type, or `symbols` has another type, or `on_error`

@@ -7,6 +7,10 @@ from the wire REST and flat-file clients, because the library moves the very sta
 the library's own answer to the same request is recorded beside them. How to run these
 tests is in `docs/live-tests.md`.
 
+A test marked `massive_issue` checks an open Massive problem: it asserts what Massive's fix
+brings, so it fails as expected while the problem lasts, and a pass means Massive fixed it
+(`tests/_live/massive_problems.py`).
+
 The library's rule under test: a crypto bar of one day covers one UTC day and is stamped at
 00:00 UTC of it, from every source; a 1-day bar stamped anywhere else in its day but its first
 or last millisecond is still served, labelled by the UTC day its stamp falls on, and logs a
@@ -20,7 +24,7 @@ import math
 import time
 from datetime import UTC, date, datetime, timedelta
 from functools import partial
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Final
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -28,6 +32,8 @@ import pytest
 import deephaven_massive as dm
 from deephaven_massive._datasets.wire_symbols import canonical_from_wire, wire_spellings
 from deephaven_massive._massive import RestClient, Transport, source
+from tests._live import ticker_lists
+from tests._live.massive_problems import expect_fixed
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
@@ -304,6 +310,78 @@ def test_crypto_day_bars_of_every_rest_source_share_one_day_cut(
     evidence(f"library dm.ALL history(REST) (grouped daily): {shown}")
 
 
+def _assert_day_file_bar_is_the_range_bar(
+    live_session: dm.MassiveSession,
+    day: date,
+    *,
+    rest_rows: RestRows,
+    flat_file_tickers: FlatFileTickers,
+    table_rows: TableRows,
+    instant_text: Text,
+    evidence: Evidence,
+) -> None:
+    """Record the `X:BTCUSD` day file row of `day` and the REST range bars around it, and report.
+
+    Asserts the file's one row and its stamp, then that the file's row equals the range bar of
+    the same UTC day.
+    """
+    read = flat_file_tickers(_DAY_FILE, day, wire_spellings(dm.AssetClass.CRYPTO, _PAIR))
+    assert read is not None, f"{_DAY_FILE} has no file for {day}"
+    rows, extra = read
+    for row in rows:
+        stamp = row["window_start"]
+        shown = "<missing>" if stamp is None else instant_text(int(stamp))
+        evidence(f"{_DAY_FILE} {day}: window_start={shown} row={row}")
+    evidence(f"{_DAY_FILE} undocumented headers: {sorted(extra)}")
+    ranged = rest_rows(
+        _RANGE,
+        {
+            "cryptoTicker": _PAIR,
+            "multiplier": 1,
+            "timespan": "day",
+            "from": day - timedelta(days=1),
+            "to": day + timedelta(days=1),
+        },
+        {"sort": "asc"},
+    )
+    for row in rows:
+        values = tuple(
+            None if row[k] is None else float(str(row[k]))
+            for k in ("open", "high", "low", "close", "volume")
+        )
+        for bar in ranged:
+            evidence(
+                f"file row vs range bar {instant_text(bar['t'] * _MS)}: "
+                f"same={_same(values, _ohlcv(bar))} "
+                f"relative errors (o, h, l, c, v) {_errors(values, _ohlcv(bar))}"
+            )
+    flat = live_session.crypto.bars(_PAIR, dm.Timespan.DAY)
+    outcome = _library_rows(
+        lambda: flat.history(day, day, source=dm.HistorySource.FLAT_FILES, wait=True),
+        table_rows,
+    )
+    evidence(f"library history(FLAT_FILES): {outcome}")
+    assert len(rows) == 1, f"{_DAY_FILE} holds {len(rows)} rows of {_PAIR}"
+    (row,) = rows
+    stamp = row["window_start"]
+    assert stamp is not None, f"{_DAY_FILE} row without window_start"
+    assert _at_day_edge(int(stamp) // _MS, day), f"file row stamped {stamp}"
+    values = tuple(float(str(row[k])) for k in ("open", "high", "low", "close", "volume"))
+    same_day = [b for b in ranged if _utc_day(int(b["t"])) == day]
+    assert same_day, f"REST sent no {_PAIR} range bar of {day}: {ranged}"
+    shown = (
+        f"{_DAY_FILE} {day} row (o, h, l, c, v) {values} is not the REST range bar "
+        f"of that day: {[_ohlcv(b) for b in same_day]}"
+    )
+    evidence(shown)
+    assert any(_same(values, _ohlcv(b)) for b in same_day), shown
+
+
+_REPORTED_DAY: Final = date(2026, 11, 23)
+"""The day whose `global_crypto` day file Massive built with less volume and fewer pairs than
+its REST sources."""
+
+
 @pytest.mark.verifies("1")
 @pytest.mark.timeout(100)
 def test_crypto_day_bar_of_the_flat_file_matches_the_rest_range(
@@ -323,55 +401,49 @@ def test_crypto_day_bar_of_the_flat_file_matches_the_rest_range(
     equal, the rest within 1e-6) with each field's relative error. The file writes the pair
     `X:BTC-USD`, so the read keeps every spelling the library's own file filter keeps. Passes
     when the file holds one row, stamped at 00:00 or 23:59:59.999 UTC of its day, and equal to the
-    range bar of the same UTC day, so both sources cut days alike; a file row equal to no REST
-    bar, or to a bar of another day, means the two sources cut days differently.
+    range bar of the same UTC day, so both sources cut days alike.
+
+    A failure means the file's day bar differs from the range bar again. It judges only that
+    day; the reported day's check, below, guards the day Massive once built wrongly.
     """
-    read = flat_file_tickers(_DAY_FILE, recent_monday, wire_spellings(dm.AssetClass.CRYPTO, _PAIR))
-    assert read is not None, f"{_DAY_FILE} has no file for {recent_monday}"
-    rows, extra = read
-    for row in rows:
-        stamp = row["window_start"]
-        shown = "<missing>" if stamp is None else instant_text(int(stamp))
-        evidence(f"{_DAY_FILE} {recent_monday}: window_start={shown} row={row}")
-    evidence(f"{_DAY_FILE} undocumented headers: {sorted(extra)}")
-    ranged = rest_rows(
-        _RANGE,
-        {
-            "cryptoTicker": _PAIR,
-            "multiplier": 1,
-            "timespan": "day",
-            "from": recent_monday - timedelta(days=1),
-            "to": recent_monday + timedelta(days=1),
-        },
-        {"sort": "asc"},
+    _assert_day_file_bar_is_the_range_bar(
+        live_session,
+        recent_monday,
+        rest_rows=rest_rows,
+        flat_file_tickers=flat_file_tickers,
+        table_rows=table_rows,
+        instant_text=instant_text,
+        evidence=evidence,
     )
-    for row in rows:
-        values = tuple(
-            None if row[k] is None else float(str(row[k]))
-            for k in ("open", "high", "low", "close", "volume")
-        )
-        for bar in ranged:
-            evidence(
-                f"file row vs range bar {instant_text(bar['t'] * _MS)}: "
-                f"same={_same(values, _ohlcv(bar))} "
-                f"relative errors (o, h, l, c, v) {_errors(values, _ohlcv(bar))}"
-            )
-    flat = live_session.crypto.bars(_PAIR, dm.Timespan.DAY)
-    outcome = _library_rows(
-        lambda: flat.history(
-            recent_monday, recent_monday, source=dm.HistorySource.FLAT_FILES, wait=True
-        ),
-        table_rows,
+
+
+@pytest.mark.verifies("1")
+@pytest.mark.timeout(100)
+def test_crypto_day_bar_of_the_flat_file_matches_the_rest_range_on_the_reported_day(
+    live_session: dm.MassiveSession,
+    *,
+    rest_rows: RestRows,
+    flat_file_tickers: FlatFileTickers,
+    table_rows: TableRows,
+    instant_text: Text,
+    evidence: Evidence,
+) -> None:
+    """Whether the `global_crypto/day_aggs_v1` row of 2026-11-23 is the REST range bar of that day.
+
+    Massive once built that day's file with an `X:BTC-USD` volume 6.1% below the REST sources'
+    (open, high, low, and close agreed), then rebuilt it, so this guards the corrected data. The
+    evidence first asserts the file's one row and its stamp. A failure means the file's volume
+    differs from the range bar's again.
+    """
+    _assert_day_file_bar_is_the_range_bar(
+        live_session,
+        _REPORTED_DAY,
+        rest_rows=rest_rows,
+        flat_file_tickers=flat_file_tickers,
+        table_rows=table_rows,
+        instant_text=instant_text,
+        evidence=evidence,
     )
-    evidence(f"library history(FLAT_FILES): {outcome}")
-    assert len(rows) == 1, f"{_DAY_FILE} holds {len(rows)} rows of {_PAIR}"
-    (row,) = rows
-    stamp = row["window_start"]
-    assert stamp is not None, f"{_DAY_FILE} row without window_start"
-    assert _at_day_edge(int(stamp) // _MS, recent_monday), f"file row stamped {stamp}"
-    values = tuple(float(str(row[k])) for k in ("open", "high", "low", "close", "volume"))
-    same_day = [b for b in ranged if _utc_day(int(b["t"])) == recent_monday]
-    assert any(_same(values, _ohlcv(b)) for b in same_day), "the file row is not the range bar"
 
 
 @pytest.mark.verifies("38")
@@ -443,6 +515,72 @@ def test_crypto_day_bars_rebuilt_from_minute_bars_over_the_utc_and_new_york_days
     assert utc <= new_york / _CLOSER, "/prev is not much closer to the UTC day's rebuild"
 
 
+_VOLUME_DAYS = 5
+"""How many UTC days, ending with `/prev`'s, the volume check compares: the range bar's volume has
+differed on one day and agreed on another, so one day alone could pass by luck."""
+
+
+def _volume_error(left: Mapping[str, Any], right: Mapping[str, Any]) -> float | None:
+    """Return the relative error of two raw REST bars' volumes.
+
+    Returns:
+        The error, or None when either bar lacks a volume.
+    """
+    return _errors(_ohlcv(left), _ohlcv(right))[4]
+
+
+@pytest.mark.requests(7)
+@pytest.mark.timeout(100)
+def test_crypto_range_day_bar_volume_equals_prev_and_grouped_daily(
+    *, rest_rows: RestRows, instant_text: Text, evidence: Evidence
+) -> None:
+    """Whether `X:BTCUSD`'s range day bar has the volume of `/prev` and grouped daily.
+
+    Reads `/prev`, the range day bars of `/prev`'s UTC day and the four days before it, and
+    grouped daily of each of those five days: 7 requests. `/prev` serves one day only, so it is
+    compared on its day, and grouped daily on all five. The range bar's volume once ran above the
+    other sources, which agreed with each other and with the day's minute bars: 12,811.42
+    against 12,791.71 (0.15%) for 2026-11-02. Massive fixed it. Five days make one lucky day no
+    proof. The evidence first asserts that every source sent one bar of each day with the same
+    prices, so the volumes compared belong to one bar. Passes when every volume agrees within
+    1e-6 on every day; a failure means the range bar's volume differs from the others' again.
+    """
+    prevs = rest_rows(_PREV, {"cryptoTicker": _PAIR}, {})
+    assert len(prevs) == 1, f"/prev returned {prevs}"
+    (prev,) = prevs
+    last = _utc_day(int(prev["t"]))
+    days = [last - timedelta(days=n) for n in reversed(range(_VOLUME_DAYS))]
+    ranged = rest_rows(
+        _RANGE,
+        {"cryptoTicker": _PAIR, "multiplier": 1, "timespan": "day", "from": days[0], "to": last},
+        {"sort": "asc"},
+    )
+    differ: list[str] = []
+    for day in days:
+        same_day = [b for b in ranged if _utc_day(int(b["t"])) == day]
+        assert len(same_day) == 1, f"range bars of {day}: {same_day}"
+        (bar,) = same_day
+        grouped = [r for r in rest_rows(_GROUPED, {"date": day}, {}) if r.get("T") == _PAIR]
+        assert len(grouped) == 1, f"grouped rows of {_PAIR} on {day}: {grouped}"
+        others = {f"GET {_GROUPED} {day}": grouped[0]}
+        if day == last:
+            others[f"GET {_PREV}"] = prev
+        for request, other in others.items():
+            assert _same(_prices(bar), _prices(other)), f"{day}: range {bar} vs {request} {other}"
+            error = _volume_error(bar, other)
+            evidence(
+                f"{day}: range t={instant_text(bar['t'] * _MS)} v={bar.get('v')}, "
+                f"{request} v={other.get('v')}, relative error {error}"
+            )
+            # A missing volume is no measurement, so it never reads as the volumes disagreeing.
+            assert error is not None, f"{day}: no volume in range {bar} or {request} {other}"
+            if error > _TOLERANCE:
+                differ.append(f"{day}: GET {_RANGE} v={bar.get('v')}, {request} v={other.get('v')}")
+    shown = f"{_PAIR} range day-bar volumes unlike the other sources': {differ}"
+    evidence(shown)
+    assert not differ, shown
+
+
 def _canonical(raw: Iterable[str]) -> set[str]:
     """Read crypto pairs as Massive spelled them into the canonical form, for a comparison.
 
@@ -454,6 +592,34 @@ def _canonical(raw: Iterable[str]) -> set[str]:
         kept as written.
     """
     return {canonical_from_wire(dm.AssetClass.CRYPTO, text) or text for text in raw}
+
+
+def _assert_grouped_daily_and_day_file_pairs_equal(
+    day: date,
+    *,
+    rest_rows: RestRows,
+    flat_file_tickers: FlatFileTickers,
+    evidence: Evidence,
+) -> None:
+    """Record the pairs only grouped daily or only the day file lists on `day`, and report.
+
+    Asserts that both list pairs, then that the sets are equal.
+    """
+    grouped = _canonical(str(row["T"]) for row in rest_rows(_GROUPED, {"date": day}, {}))
+    read = flat_file_tickers(_DAY_FILE, day, None)
+    assert read is not None, f"{_DAY_FILE} has no file for {day}"
+    filed = _canonical(str(row["ticker"]) for row in read[0])
+    evidence(f"{day}: grouped daily {len(grouped)} pairs, {_DAY_FILE} {len(filed)} pairs")
+    evidence(f"only in grouped daily: {sorted(grouped - filed)}")
+    evidence(f"only in the flat file: {sorted(filed - grouped)}")
+    assert grouped
+    assert filed, f"{_DAY_FILE} of {day} lists no pair"
+    shown = (
+        f"{day}: {len(grouped)} pairs in grouped daily, {len(filed)} in {_DAY_FILE}; "
+        f"only in grouped daily {sorted(grouped - filed)}, only in the file "
+        f"{sorted(filed - grouped)}"
+    )
+    assert grouped == filed, shown
 
 
 @pytest.mark.verifies("39")
@@ -471,18 +637,31 @@ def test_crypto_grouped_daily_and_day_flat_file_hold_the_same_pairs(
     `X:BTC-USD` or `C:EUR-USD`), so both are compared in the canonical form the library reads
     them into; a spelling the library cannot read is kept as written, and so shows up as a
     difference. Records the pairs only one of them holds on the most recent published Monday.
-    Passes when the two sets are equal, so `dm.ALL` crypto day bars hold the same pairs from either
-    source; a failure means the difference belongs in the documentation of `dm.ALL` day bars.
+    Passes when the two sets are equal on that day; a failure means they differ again. It judges
+    only that day; the reported day's check, below, guards the day Massive once built wrongly.
     """
-    grouped = _canonical(str(row["T"]) for row in rest_rows(_GROUPED, {"date": recent_monday}, {}))
-    read = flat_file_tickers(_DAY_FILE, recent_monday, None)
-    assert read is not None, f"{_DAY_FILE} has no file for {recent_monday}"
-    filed = _canonical(str(row["ticker"]) for row in read[0])
-    evidence(f"{recent_monday}: grouped daily {len(grouped)} pairs, {_DAY_FILE} {len(filed)} pairs")
-    evidence(f"only in grouped daily: {sorted(grouped - filed)}")
-    evidence(f"only in the flat file: {sorted(filed - grouped)}")
-    assert grouped
-    assert grouped == filed, "grouped daily and the day file hold different pairs"
+    _assert_grouped_daily_and_day_file_pairs_equal(
+        recent_monday, rest_rows=rest_rows, flat_file_tickers=flat_file_tickers, evidence=evidence
+    )
+
+
+@pytest.mark.verifies("39")
+@pytest.mark.timeout(100)
+def test_crypto_grouped_daily_and_day_flat_file_hold_the_same_pairs_on_the_reported_day(
+    *,
+    rest_rows: RestRows,
+    flat_file_tickers: FlatFileTickers,
+    evidence: Evidence,
+) -> None:
+    """Whether grouped daily and `global_crypto/day_aggs_v1` list the same pairs on 2026-11-23.
+
+    Massive once built that day's file with 364 pairs against grouped daily's 384, then rebuilt
+    it, so this guards the corrected data. Passes when the two sets are equal, so `dm.ALL` crypto
+    day bars hold the same pairs from either source; a failure means the file lacks pairs again.
+    """
+    _assert_grouped_daily_and_day_file_pairs_equal(
+        _REPORTED_DAY, rest_rows=rest_rows, flat_file_tickers=flat_file_tickers, evidence=evidence
+    )
 
 
 @pytest.mark.verifies("33")
@@ -560,6 +739,38 @@ def test_crypto_ticker_list_currencies_join(
     for line in crypto_report(*reads, listed_limit=None, delisted_limit=None):
         evidence(line)
     assert reads[0], "Massive listed no crypto pair"
+
+
+@pytest.mark.massive_issue(800)
+@pytest.mark.requests(10)
+@pytest.mark.timeout(100)
+def test_every_crypto_ticker_list_row_joins_its_currencies_to_its_ticker(
+    live_rest: RestClient, *, evidence: Evidence
+) -> None:
+    """Whether every row of Massive's crypto ticker list names currencies that join to its ticker.
+
+    Reads `/v3/reference/tickers?market=crypto`, every page of 1,000 rows, with `active=true`
+    and with `active=false`, as the library does: one page each on 2026-11-10, ten requests
+    declared. Today two rows do not join (`X:` + `base_currency_symbol` + `currency_symbol` is
+    not the ticker): `X:DNYUSD` has base `DNT`, and `X:TUSDEUR` has quote `USD`, so the library
+    refuses those pairs. The evidence first asserts that the listed read holds rows. A pass
+    means every row of both reads joins: Massive fixed the list, so close the issue; the library
+    then splits the two pairs with no change.
+    """
+    refused: list[str] = []
+    for active, read in ((True, "listed"), (False, "delisted")):
+        query = {"market": "crypto", "active": active, "limit": _TICKERS_PAGE}
+        pages = live_rest.pages(source(Transport.REST, _TICKERS), {}, query, bucket="currencies")
+        rows = [row for page in pages for row in page.rows]
+        evidence(f"GET {_TICKERS} {query}: {len(rows)} rows")
+        assert rows or not active, "Massive listed no crypto pair"
+        refused += ticker_lists.unjoined(rows, read)
+    evidence(f"rows whose currencies do not join to the ticker: {refused}")
+    expect_fixed(
+        evidence=evidence,
+        fixed=not refused,
+        shown=f"GET {_TICKERS}?market=crypto rows whose currencies do not join: {refused}",
+    )
 
 
 @pytest.mark.verifies("3")

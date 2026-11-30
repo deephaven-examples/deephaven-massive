@@ -17,30 +17,44 @@ import logging
 import re
 import threading
 from datetime import UTC, date, datetime, time
-from typing import TYPE_CHECKING, Any
+from types import SimpleNamespace
+from typing import TYPE_CHECKING, Any, NamedTuple
 from zoneinfo import ZoneInfo
 
 import pyarrow as pa
 import pytest
 from deephaven import arrow as dh_arrow
-from deephaven import new_table
+from deephaven import dtypes, new_table
 from deephaven.column import string_col
 from deephaven.stream import blink_to_append_only
+from deephaven.table import Table
 
 import deephaven_massive as dm
-from deephaven_massive import _massive
+from deephaven_massive import _log_limits, _massive
 from deephaven_massive._datasets import history_source
 from deephaven_massive._datasets.catalog import Catalog, DatasetSpec
 from deephaven_massive._datasets.filters import filter_keys
 from deephaven_massive._datasets.schema import ColumnType
 from deephaven_massive._datasets.symbols import SymbolTable
-from deephaven_massive._enums import ChannelFamily, HistorySource, Recency
+from deephaven_massive._enums import (
+    ChannelFamily,
+    ClassFromPrefix,
+    HistorySource,
+    IndexPrefix,
+    Recency,
+)
 from deephaven_massive._errors import RowDataError
 from deephaven_massive._ingest.recency_labels import delayed_refusal
 from deephaven_massive._ingest.rest_requests import page_size
+from deephaven_massive._ingest.rest_rows import is_error_row
+from deephaven_massive._log_limits import LoggedKeys
 from deephaven_massive._massive import RowFault, Transport, to_batch
 from deephaven_massive._session import CATALOG
-from deephaven_massive._tables.problem_events import ProblemAction, ProblemCause
+from deephaven_massive._tables.problem_events import (
+    ProblemAction,
+    ProblemCause,
+    ProblemSpans,
+)
 from deephaven_massive._tables.transports import HostDecision
 from deephaven_massive.namespaces import _options as options
 from deephaven_massive.namespaces._namespace import Namespace
@@ -54,6 +68,7 @@ from deephaven_massive.queries import (
 )
 from deephaven_massive.queries._choice import query_class
 from tests._fakes.clock import FakeClock
+from tests._fakes.queries import until
 
 # The reply and envelope builders are plain functions of the fake, which no fixture can hand
 # over; the server itself comes from the `fake_rest` fixture.
@@ -62,7 +77,7 @@ from tests._fakes.rest import Reply
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator, Mapping
 
-    from deephaven.table import Table
+    from deephaven.table_factory import InputTable
 
     from deephaven_massive._tables.problem_events import ProblemEvent
     from tests._fakes.rest import FakeRestServer
@@ -92,6 +107,8 @@ NAMES = (
     "contract_details",
     "daily_open_close",
     "open_interest",
+    "open_interest_by_underlying",
+    "greeks",
     "unusual_trades",
 )
 
@@ -118,7 +135,12 @@ def test_namespace_is_reached_from_the_session(massive_session: dm.MassiveSessio
 def test_every_dataset_is_declared_in_method_order() -> None:
     assert tuple(spec.name for spec in options.DATASETS) == tuple(f"options.{n}" for n in NAMES)
     assert all(CATALOG.by_name[spec.name] is spec for spec in options.DATASETS)
-    assert all(spec.asset_class is dm.AssetClass.OPTIONS for spec in options.DATASETS)
+    # Every dataset is options data, charged to the options subscription. The symbols of the
+    # open interest by underlying are the underlyings themselves, stocks and indices.
+    assert {spec.asset_class for spec in options.DATASETS} == {dm.AssetClass.OPTIONS}
+    grammars = {spec.name: spec.symbols_class for spec in options.DATASETS}
+    assert grammars.pop("options.open_interest_by_underlying") is ClassFromPrefix.ANY
+    assert set(grammars.values()) == {dm.AssetClass.OPTIONS}
 
 
 def test_the_options_datasets_pass_every_catalog_gate() -> None:
@@ -127,7 +149,8 @@ def test_the_options_datasets_pass_every_catalog_gate() -> None:
 
 def test_every_options_dataset_whose_rows_name_a_contract_has_an_option_root() -> None:
     for spec in options.DATASETS:
-        if not spec.names_symbols:
+        if not spec.names_symbols or spec.symbols_are_underlyings:
+            # The admin messages name no contract, and the open interest by underlying none.
             assert "OptionRoot" not in CATALOG.dataset_schema(spec).column_names
             continue
         schema = CATALOG.dataset_schema(spec)
@@ -167,10 +190,13 @@ def test_each_dataset_reads_its_sources() -> None:
         "options.contract_details": None,
         "options.daily_open_close": None,
         "options.open_interest": None,
+        "options.open_interest_by_underlying": None,
+        "options.greeks": None,
         "options.unusual_trades": None,
     }
     # Every dataset but the chain and the contracts list, which take an underlying instead, and
-    # the admin messages, whose rows name no contract, takes contracts.
+    # the admin messages, whose rows name no contract, takes symbols: contracts, or the
+    # underlyings of the open interest by underlying.
     takes = {spec.name for spec in options.DATASETS if CATALOG.takes_symbols(spec)}
     no_contracts = {"options.chain", "options.contracts", "options.admin_messages"}
     assert takes == {spec.name for spec in options.DATASETS} - no_contracts
@@ -207,6 +233,10 @@ def test_each_dataset_reads_its_sources() -> None:
     )
     assert options.DAILY_OPEN_CLOSE.sources == ((R, "/v1/open-close/{optionsTicker}/{date}"),)
     assert options.OPEN_INTEREST.sources == ((R, "/options/v1/open-interest"),)
+    assert options.OPEN_INTEREST_BY_UNDERLYING.sources == (
+        (R, "/options/v1/open-interest/underlying"),
+    )
+    assert options.GREEKS.sources == ((R, "/options/v1/analytics"),)
     assert options.UNUSUAL_TRADES.sources == ((R, "/options/v1/unusual-trades"),)
 
 
@@ -226,6 +256,8 @@ def test_each_dataset_reads_its_sources() -> None:
         (options.CONTRACT_DETAILS, FetchQuery),
         (options.DAILY_OPEN_CLOSE, FetchQuery),
         (options.OPEN_INTEREST, FetchQuery),
+        (options.OPEN_INTEREST_BY_UNDERLYING, FetchQuery),
+        (options.GREEKS, FetchQuery),
         (options.UNUSUAL_TRADES, FetchQuery),
     ],
 )
@@ -255,6 +287,8 @@ def test_page_sizes_are_the_largest_each_endpoint_returns() -> None:
         "options.contract_details": None,
         "options.daily_open_close": None,
         "options.open_interest": 50_000,
+        "options.open_interest_by_underlying": 50_000,
+        "options.greeks": 50_000,
         "options.unusual_trades": 50_000,
     }
 
@@ -318,8 +352,8 @@ def test_bar_prices_say_how_they_are_adjusted() -> None:
 @pytest.mark.parametrize(
     ("spec", "gone"),
     [
-        (options.CHAIN, {"Ticker", "UnderlyingAssetTicker"}),
-        (options.SNAPSHOTS, {"Ticker", "UnderlyingAssetTicker"}),
+        (options.CHAIN, {"Ticker", "UnderlyingTicker"}),
+        (options.SNAPSHOTS, {"Ticker", "UnderlyingTicker"}),
         (options.CONTRACTS, {"Ticker", "UnderlyingTicker"}),
     ],
 )
@@ -334,10 +368,17 @@ def test_contract_rows_carry_symbol_and_underlying(spec: DatasetSpec, gone: set[
     assert types["Underlying"] is ColumnType.STRING
 
 
-def test_snapshots_carry_the_greeks_and_the_per_ticker_error() -> None:
+def test_snapshots_carry_the_greeks_and_no_error_columns() -> None:
     names = set(CATALOG.dataset_schema(options.SNAPSHOTS).column_names)
-    assert {"GreeksDelta", "GreeksGamma", "GreeksTheta", "GreeksVega"} <= names
-    assert {"ImpliedVolatility", "OpenInterest", "Error", "Message"} <= names
+    assert {"Delta", "Gamma", "Theta", "Vega"} <= names
+    assert {"ImpliedVolatility", "OpenInterest"} <= names
+    # Massive's per-ticker answer is a problem in m.problems(), never a column.
+    assert {"Error", "Message"}.isdisjoint(names)
+
+
+def test_admin_messages_keep_their_message_column() -> None:
+    # An OPRA administrative message's text is the data itself.
+    assert "Message" in CATALOG.dataset_schema(options.ADMIN_MESSAGES).column_names
 
 
 def test_daily_open_close_has_symbol_and_its_day() -> None:
@@ -383,6 +424,8 @@ def test_required_keys_are_the_row_keys_of_each_path() -> None:
         ("contract.json", "/v3/reference/options/contracts/{options_ticker}"),
         ("open_close.json", "/v1/open-close/{optionsTicker}/{date}"),
         ("open_interest.json", "/options/v1/open-interest"),
+        ("open_interest_by_underlying.json", "/options/v1/open-interest/underlying"),
+        ("greeks.json", "/options/v1/analytics"),
         ("unusual_trades.json", "/options/v1/unusual-trades"),
     ],
 )
@@ -396,7 +439,8 @@ def test_fixtures_are_shaped_like_the_generated_fields(
         rows = [{k: v for k, v in body.items() if k not in {"status", "request_id"}}]
     else:
         found = body[rest.result_key]
-        rows = found if isinstance(found, list) else [found]
+        # An error row is Massive's answer for its ticker, never decoded (`is_error_row`).
+        rows = [r for r in (found if isinstance(found, list) else [found]) if not is_error_row(r)]
     batch, drift, marks = to_batch(rows, rest, required=required)
     assert marks == {}  # every row read whole
     assert batch.num_rows == len(rows)
@@ -407,13 +451,13 @@ def test_the_snapshot_fixture_has_a_per_ticker_error_row(
     load_fixture: Callable[[str, str], bytes],
 ) -> None:
     rows = json.loads(load_fixture(OWNER, "snapshot.json"))["results"]
+    assert [is_error_row(row) for row in rows] == [False, True]
     rest = CATALOG.rest_path("/v3/snapshot")
-    batch, _, marks = to_batch(rows, rest, required=("Ticker",))
+    batch, _, marks = to_batch(rows[:1], rest, required=("Ticker",))
     assert marks == {}  # every row read whole
     table = batch.to_pydict()
-    assert table["Ticker"] == ["O:NCLH221014C00005000", "O:NCLH221014C00999000"]
-    assert table["UnderlyingAssetTicker"] == ["NCLH", None]
-    assert table["Error"] == [None, "NOT_FOUND"]
+    assert table["Ticker"] == ["O:NCLH221014C00005000"]
+    assert table["UnderlyingTicker"] == ["NCLH"]
 
 
 # --- Factories -------------------------------------------------------------------------------
@@ -817,6 +861,10 @@ def test_enum_arguments_reject_plain_strings(massive_session: dm.MassiveSession)
         m.options.open_interest(contract_type=call)  # type: ignore[arg-type]  # the point: refused at run time
     with pytest.raises(TypeError, match=r"order must be dm\.Order"):
         m.options.open_interest(order=desc)  # type: ignore[arg-type]  # the point: refused at run time
+    with pytest.raises(TypeError, match=r"contract_type must be dm\.ContractType"):
+        m.options.greeks(contract_type=call)  # type: ignore[arg-type]  # the point: refused at run time
+    with pytest.raises(TypeError, match=r"order must be dm\.Order"):
+        m.options.greeks(order=desc)  # type: ignore[arg-type]  # the point: refused at run time
     with pytest.raises(TypeError, match=r"order must be dm\.Order"):
         m.options.unusual_trades(order=desc)  # type: ignore[arg-type]  # the point: refused at run time
 
@@ -876,6 +924,13 @@ def rows(table: Table) -> list[dict[str, Any]]:
     columns = [c.cast(pa.int64()) if pa.types.is_timestamp(c.type) else c for c in data.columns]
     out: list[dict[str, Any]] = pa.Table.from_arrays(columns, names=data.column_names).to_pylist()
     return out
+
+
+def where(table: Table, clause: str) -> list[dict[str, Any]]:
+    # A `where` as a message tells the user to type it, run through Java: the Python wrapper
+    # would copy this frame's locals into the query scope, where the JVM holds them, keeping the
+    # table and its session alive past the test.
+    return rows(Table(j_table=table.j_table.where(clause)))
 
 
 def test_the_one_row_datasets_share_the_columns_of_their_kind(
@@ -1073,7 +1128,7 @@ def test_a_daily_bar_at_an_early_close_is_moved_and_off_a_known_time_warns(
     ]
     assert not stamp_warnings(caplog)
     # 14:30 is withheld, so a page of no other bar fails the read, with one WARNING.
-    with pytest.raises(dm.MassiveError, match="could read none of the 1 rows"):
+    with pytest.raises(dm.MassiveError, match="could not read it whole"):
         rest_session.options.previous_day_bar(TSLA).fetch(wait=True)
     [warning] = stamp_warnings(caplog)
     assert warning.startswith(
@@ -1115,7 +1170,7 @@ def test_chain_reads_one_underlying(
     (row,) = out
     assert (row["Symbol"], row["Underlying"]) == ("O:AAPL220121C00150000", "AAPL")
     assert row["OptionRoot"] == "AAPL"
-    assert (row["StrikePrice"], row["GreeksTheta"], row["OpenInterest"]) == (
+    assert (row["StrikePrice"], row["Theta"], row["OpenInterest"]) == (
         150.0,
         0.00229,
         1543.0,
@@ -1155,7 +1210,7 @@ def test_snapshots_send_no_type_beside_tickers(
     ]
 
 
-def test_snapshots_keep_the_error_row_of_a_contract(
+def test_snapshots_list_the_error_row_of_a_contract_in_problems(
     *,
     rest_session: dm.MassiveSession,
     fake_rest: FakeRestServer,
@@ -1164,16 +1219,19 @@ def test_snapshots_keep_the_error_row_of_a_contract(
     fake_rest.reply("/v3/snapshot", Reply(body(load_fixture, "snapshot.json")))
     out = rows(rest_session.options.snapshots(dm.ALL).fetch(wait=True))
     assert fake_rest.get_queries() == [("/v3/snapshot", {"type": ["options"], "limit": ["250"]})]
-    found, missing = out
-    assert (found["Symbol"], found["Underlying"], found["Error"]) == (
-        "O:NCLH221014C00005000",
-        "NCLH",
-        None,
-    )
-    assert found["GreeksDelta"] == 0.5520187372272933
+    (found,) = out
+    assert (found["Symbol"], found["Underlying"]) == ("O:NCLH221014C00005000", "NCLH")
+    assert found["Delta"] == 0.5520187372272933
     assert found["LastTradeSipTimestamp"] == 1675280958783136800
-    assert (missing["Symbol"], missing["Underlying"]) == ("O:NCLH221014C00999000", None)
-    assert (missing["Error"], missing["Message"]) == ("NOT_FOUND", "Ticker not found.")
+    assert rest_session._core.diagnostics.wait_until_shown(30.0)
+    requested = "GET /v3/snapshot"
+    assert [(r["Cause"], r["Symbol"], r["Detail"]) for r in rows(rest_session.problems())] == [
+        (
+            "unavailable_symbols",
+            "O:NCLH221014C00999000",
+            f'Massive has no data for it (error NOT_FOUND: "Ticker not found." from {requested})',
+        )
+    ]
 
 
 def test_contracts_list_and_contract_details_read_each_contract(
@@ -1308,8 +1366,10 @@ def test_a_table_of_underlyings_reads_each_one_s_chain(
     load_fixture: Callable[[str, str], bytes],
 ) -> None:
     for underlying in ("AAPL", "MSFT"):
-        reply = Reply(body(load_fixture, "chain.json"))
-        fake_rest.reply(f"/v3/snapshot/options/{underlying}", reply)
+        chain = load_fixture(OWNER, "chain.json").replace(
+            b'"ticker": "AAPL"', f'"ticker": "{underlying}"'.encode()
+        )
+        fake_rest.reply(f"/v3/snapshot/options/{underlying}", Reply(json.loads(chain)))
     underlyings = new_table([string_col("Symbol", ["MSFT", "AAPL"])])
     out = rows(rest_session.options.chain(underlyings).fetch(wait=True))
     assert [path for path, _ in fake_rest.get_queries()] == [
@@ -1317,6 +1377,25 @@ def test_a_table_of_underlyings_reads_each_one_s_chain(
         "/v3/snapshot/options/MSFT",
     ]
     assert len(out) == 2  # each chain's one contract
+
+
+def test_a_table_of_underlyings_leaves_out_a_chain_row_of_an_unasked_underlying(
+    *,
+    rest_session: dm.MassiveSession,
+    fake_rest: FakeRestServer,
+    load_fixture: Callable[[str, str], bytes],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Each chain row goes to the underlying it names: AAPL's contract in MSFT's chain is no row
+    # of MSFT, and the table did not ask for AAPL, so it is withheld and listed.
+    events: list[ProblemEvent] = []
+    monkeypatch.setattr(rest_session._core, "problems", events.extend)
+    fake_rest.reply("/v3/snapshot/options/MSFT", Reply(body(load_fixture, "chain.json")))
+    underlyings = new_table([string_col("Symbol", ["MSFT"])])
+    assert rows(rest_session.options.chain(underlyings).fetch(wait=True)) == []
+    assert [(e.cause, e.symbol, e.field, e.rows) for e in events] == [
+        (ProblemCause.UNREQUESTED_SYMBOLS, "AAPL", "Underlying", 1)
+    ]
 
 
 def contract_row(ticker: str, underlying: str, cfi: str | None) -> dict[str, object]:
@@ -1328,61 +1407,211 @@ def warnings_of(caplog: pytest.LogCaptureFixture) -> list[str]:
     return [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
 
 
-def test_rows_of_another_instrument_keep_their_underlying_and_warn_once(
+DJT_STOCK_CONTRACT = contract_row("O:DJT261120C00020000", "DJT", "OCASPS")
+"""A contract on the stock DJT, by its CFI code (`S`, a stock)."""
+DJT_INDEX_CONTRACT = contract_row("O:DJTW261120C00020000", "DJT", "OCEICS")
+"""A contract on the index I:DJT, by its CFI code (`I`, an index), listed under the bare `DJT`."""
+
+
+def serve_djt_contracts(server: FakeRestServer) -> None:
+    # Massive's contracts list for `DJT`, which names the stock and the index: one of each.
+    results = [DJT_STOCK_CONTRACT, DJT_INDEX_CONTRACT]
+    server.reply(
+        "/v3/reference/options/contracts",
+        Reply(body={"status": "OK", "request_id": "r", "results": results}),
+    )
+
+
+def test_a_table_of_underlyings_leaves_out_the_contracts_of_an_unasked_spelling(
     *,
     rest_session: dm.MassiveSession,
     fake_rest: FakeRestServer,
     caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    # `I:DJT` is sent as `DJT`, which is a stock: its options are no index's, so they keep the
-    # underlying Massive wrote rather than read as the index's.
+    # `I:DJT` is sent as `DJT`, and Massive answers with the stock's contracts too. The table
+    # did not ask for the stock, so its row is withheld and listed, and nothing else warns.
     caplog.set_level(logging.WARNING, logger="deephaven_massive")
-    stock = contract_row("O:DJT261120C00020000", "DJT", "OCASPS")
-    reply = Reply(body={"status": "OK", "request_id": "r", "results": [stock]})
-    fake_rest.reply("/v3/reference/options/contracts", reply)
-    for _ in range(2):
-        listed = rows(rest_session.options.contracts(underlying="I:DJT").fetch(wait=True))
-        assert [(r["Symbol"], r["Underlying"]) for r in listed] == [("O:DJT261120C00020000", "DJT")]
-    assert fake_rest.get_queries()[0][1]["underlying_ticker"] == ["DJT"]
-    assert warnings_of(caplog) == [
+    events: list[ProblemEvent] = []
+    monkeypatch.setattr(rest_session._core, "problems", events.extend)
+    serve_djt_contracts(fake_rest)
+    underlyings = new_table([string_col("Symbol", ["I:DJT"])])
+    listed = rest_session.options.contracts(underlying=underlyings).fetch(wait=True)
+    assert [(r["Symbol"], r["Underlying"]) for r in rows(listed)] == [
+        ("O:DJTW261120C00020000", "I:DJT")
+    ]
+    assert [(e.cause, e.symbol, e.field, e.rows, e.detail) for e in events] == [
         (
-            "options.contracts: the contracts of I:DJT were asked for by the bare ticker "
-            "underlying_ticker=DJT, and the CFI code marks options on something other than an "
-            "index for 1 of them, so Massive answered about another instrument too. They keep the "
-            "underlying Massive wrote. The first is O:DJT261120C00020000, with Underlying DJT and "
-            "Cfi OCASPS."
+            ProblemCause.UNREQUESTED_SYMBOLS,
+            "DJT",
+            "Underlying",
+            1,
+            (
+                "Massive answered the request for I:DJT with rows of DJT, which the read did not "
+                "ask for, so they are left out"
+            ),
+        )
+    ]
+    assert warnings_of(caplog) == []
+
+
+def test_a_table_of_both_spellings_reads_them_once_and_keeps_each_set_once(
+    *,
+    rest_session: dm.MassiveSession,
+    fake_rest: FakeRestServer,
+    caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # `DJT` and `I:DJT` are one value on the wire: one request reads both, and each keeps its
+    # own contracts once, with no problem and no warning.
+    caplog.set_level(logging.WARNING, logger="deephaven_massive")
+    events: list[ProblemEvent] = []
+    monkeypatch.setattr(rest_session._core, "problems", events.extend)
+    serve_djt_contracts(fake_rest)
+    underlyings = new_table([string_col("Symbol", ["I:DJT", "DJT"])])
+    listed = rest_session.options.contracts(underlying=underlyings).fetch(wait=True)
+    assert sorted((r["Symbol"], r["Underlying"]) for r in rows(listed)) == [
+        ("O:DJT261120C00020000", "DJT"),
+        ("O:DJTW261120C00020000", "I:DJT"),
+    ]
+    assert [query["underlying_ticker"] for _, query in fake_rest.get_queries()] == [["DJT"]]
+    assert (events, warnings_of(caplog)) == ([], [])
+
+
+def test_a_live_table_of_both_spellings_reads_them_together(
+    *,
+    rest_session: dm.MassiveSession,
+    fake_rest: FakeRestServer,
+    dh_input_table: Callable[..., InputTable],
+    caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # A followed table reads its values as they come, but `DJT` and `I:DJT` are one value on
+    # the wire: one request reads both, as a static table's read does, and each keeps its own
+    # contracts once, with no problem and no warning.
+    caplog.set_level(logging.WARNING, logger="deephaven_massive")
+    events: list[ProblemEvent] = []
+    monkeypatch.setattr(rest_session._core, "problems", events.extend)
+    serve_djt_contracts(fake_rest)
+    watchlist = dh_input_table({"Symbol": dtypes.string}, key_cols="Symbol")
+    watchlist.add(new_table([string_col("Symbol", ["I:DJT", "DJT"])]))
+    listed = rest_session.options.contracts(underlying=watchlist).fetch()
+    try:
+        until(lambda: len(rows(listed)) == 2)
+        assert sorted((r["Symbol"], r["Underlying"]) for r in rows(listed)) == [
+            ("O:DJT261120C00020000", "DJT"),
+            ("O:DJTW261120C00020000", "I:DJT"),
+        ]
+    finally:
+        rest_session.release(listed)
+    assert [query["underlying_ticker"] for _, query in fake_rest.get_queries()] == [["DJT"]]
+    assert (events, warnings_of(caplog)) == ([], [])
+
+
+def unrequested(events: list[ProblemEvent]) -> list[tuple[object, ...]]:
+    # What `m.problems()` lists of each left-out row group.
+    return [(e.cause, e.action, e.symbol, e.field, e.rows, e.detail) for e in events]
+
+
+def test_the_stock_s_contracts_in_the_answer_for_an_index_are_left_out(
+    *,
+    rest_session: dm.MassiveSession,
+    fake_rest: FakeRestServer,
+    caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # `I:DJT` is sent as `DJT`, which is a stock too, and Massive answers with the stock's
+    # contracts as well. The call asked for the index alone, so the stock's row is withheld
+    # and listed, as a value table's is, and the table alarms once.
+    caplog.set_level(logging.WARNING, logger="deephaven_massive")
+    events: list[ProblemEvent] = []
+    monkeypatch.setattr(rest_session._core, "problems", events.extend)
+    serve_djt_contracts(fake_rest)
+    listed = rest_session.options.contracts(underlying="I:DJT").fetch(wait=True)
+    assert [(r["Symbol"], r["Underlying"]) for r in rows(listed)] == [
+        ("O:DJTW261120C00020000", "I:DJT")
+    ]
+    assert fake_rest.get_queries()[0][1]["underlying_ticker"] == ["DJT"]
+    assert unrequested(events) == [
+        (
+            ProblemCause.UNREQUESTED_SYMBOLS,
+            ProblemAction.WITHHELD,
+            "DJT",
+            "Underlying",
+            1,
+            (
+                "Massive answered the request for I:DJT with rows of DJT, which the read did not "
+                "ask for, so they are left out"
+            ),
         )
     ]
 
 
-def test_an_index_contract_without_a_cfi_code_keeps_the_bare_ticker_and_warns_once(
+def test_the_index_s_contracts_in_the_answer_for_a_stock_are_left_out(
     *,
     rest_session: dm.MassiveSession,
     fake_rest: FakeRestServer,
-    caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    caplog.set_level(logging.WARNING, logger="deephaven_massive")
-    path = "/v3/reference/options/contracts"
-    # An empty answer first, then one coded row and one without a code, repeated.
+    # The stock `DJT` is sent as is, and the bare ticker names the index `I:DJT` too: the
+    # index's contract gets its `I:` by its CFI code, which also says the call did not ask
+    # for it.
+    events: list[ProblemEvent] = []
+    monkeypatch.setattr(rest_session._core, "problems", events.extend)
+    serve_djt_contracts(fake_rest)
+    listed = rest_session.options.contracts(underlying="DJT").fetch(wait=True)
+    assert [(r["Symbol"], r["Underlying"]) for r in rows(listed)] == [
+        ("O:DJT261120C00020000", "DJT")
+    ]
+    assert unrequested(events) == [
+        (
+            ProblemCause.UNREQUESTED_SYMBOLS,
+            ProblemAction.WITHHELD,
+            "DJT",
+            "Underlying",
+            1,
+            (
+                "Massive answered the request for DJT with rows of I:DJT, which the read did not "
+                "ask for, so they are left out. Massive writes I:DJT as DJT"
+            ),
+        )
+    ]
+
+
+def test_contracts_of_another_instrument_fail_the_call_under_raise(
+    *, rest_session: dm.MassiveSession, fake_rest: FakeRestServer
+) -> None:
+    serve_djt_contracts(fake_rest)
+    policy = dm.ErrorPolicy(unrequested_symbols=dm.OnError.RAISE)
+    with pytest.raises(RowDataError) as raised:
+        rest_session.options.contracts(underlying="I:DJT", on_error=policy).fetch(wait=True)
+    assert str(raised.value) == (
+        "options.contracts: Massive answered the request for I:DJT with 1 row of DJT, which the "
+        "read did not ask for, so the library left it out. To go on without such rows, pass "
+        "on_error=dm.ErrorPolicy(unrequested_symbols=dm.OnError.LOG) to the call or to "
+        "dm.MassiveConfig."
+    )
+
+
+def test_an_index_contract_without_a_cfi_code_is_left_out_with_its_bare_ticker(
+    *,
+    rest_session: dm.MassiveSession,
+    fake_rest: FakeRestServer,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Only a CFI code marks a contract as an index's, so one without a code keeps Massive's
+    # bare `SPX`, which the call did not ask for.
+    events: list[ProblemEvent] = []
+    monkeypatch.setattr(rest_session._core, "problems", events.extend)
     coded = contract_row("O:SPX261120C00400000", "SPX", "OCEICS")
     bare = contract_row("O:SPX261120C00600000", "SPX", None)
-    empty = Reply(body={"status": "OK", "request_id": "r", "results": []})
-    both = Reply(body={"status": "OK", "request_id": "r", "results": [coded, bare]})
-    fake_rest.reply(path, empty, both)
-    assert rows(rest_session.options.contracts(underlying="I:SPX").fetch(wait=True)) == []
-    for _ in range(2):
-        listed = rows(rest_session.options.contracts(underlying="I:SPX").fetch(wait=True))
-        assert [(r["Symbol"], r["Underlying"]) for r in listed] == [
-            ("O:SPX261120C00400000", "I:SPX"),
-            ("O:SPX261120C00600000", "SPX"),
-        ]
-    assert warnings_of(caplog) == [
-        (
-            "options.contracts: the contracts of I:SPX include 1 with no CFI code, so nothing "
-            "marks their underlying as the index, and they keep Massive's bare 'SPX'. The first is "
-            "O:SPX261120C00600000."
-        )
-    ]
+    fake_rest.reply(
+        "/v3/reference/options/contracts",
+        Reply(body={"status": "OK", "request_id": "r", "results": [coded, bare]}),
+    )
+    listed = rows(rest_session.options.contracts(underlying="I:SPX").fetch(wait=True))
+    assert [(r["Symbol"], r["Underlying"]) for r in listed] == [("O:SPX261120C00400000", "I:SPX")]
+    assert [(e.symbol, e.rows) for e in events] == [("SPX", 1)]
 
 
 def test_daily_open_close_reads_one_day_per_contract(
@@ -1483,9 +1712,795 @@ def test_open_interest_sends_one_root_as_root(
     ]
 
 
-@pytest.mark.parametrize("spec", [options.OPEN_INTEREST, options.UNUSUAL_TRADES])
+BY_UNDERLYING = "/options/v1/open-interest/underlying"
+CONTRACTS_LIST = "/v3/reference/options/contracts"
+
+
+def by_underlying_row(underlying: str, day: str = "2026-01-23") -> dict[str, object]:
+    # One row of the open interest by underlying: the totals of every option on the ticker.
+    return {
+        "date": day,
+        "open_interest": 300,
+        "open_interest_calls": 100,
+        "open_interest_puts": 200,
+        "underlying_ticker": underlying,
+    }
+
+
+def first_contract(cfi: str | None) -> Reply:
+    # The contracts list's first contract of an underlying, with its CFI code, or no contract.
+    if cfi is None:
+        return Reply({"status": "OK", "results": []})
+    return Reply({"status": "OK", "results": [{"ticker": "O:SPX261218C06000000", "cfi": cfi}]})
+
+
+def test_open_interest_by_underlying_sends_each_index_bare_and_names_it_canonical(
+    *,
+    rest_session: dm.MassiveSession,
+    fake_rest: FakeRestServer,
+    load_fixture: Callable[[str, str], bytes],
+) -> None:
+    sample = body(load_fixture, "open_interest_by_underlying.json")
+    assert isinstance(sample, dict)
+    results = [*sample["results"], by_underlying_row("SPX")]
+    fake_rest.reply(BY_UNDERLYING, Reply({**sample, "results": results, "next_url": None}))
+    serve_indices(fake_rest, "SPX")
+    fake_rest.reply(CONTRACTS_LIST, first_contract("OCEICS"))
+    out = rows(
+        rest_session.options.open_interest_by_underlying(
+            ["SPY", "I:SPX", "QQQ"],
+            start=date(2026, 1, 22),
+            end="2026-01-23",
+            sort="open_interest",
+            order=dm.Order.DESC,
+            filters={"underlying_ticker_gte": "A"},
+        ).fetch(wait=True)
+    )
+    assert fake_rest.get_queries(one_value=True) == [
+        (
+            BY_UNDERLYING,
+            {
+                # The index goes bare, as the contracts list takes it; the request keeps `I:SPX`.
+                "underlying_ticker.any_of": "SPX,QQQ,SPY",
+                "underlying_ticker.gte": "A",
+                "date.gte": "2026-01-22",
+                "date.lte": "2026-01-23",
+                "sort": "open_interest.desc",
+                "limit": "50000",
+            },
+        ),
+        (INDEX_LIST, {"market": "indices", "active": "true", "limit": "1000"}),
+        (INDEX_LIST, {"market": "indices", "active": "false", "limit": "1000"}),
+        # Only SPX is on the index list: its first contract, as of the row's day, says.
+        (CONTRACTS_LIST, {"underlying_ticker": "SPX", "limit": "1", "as_of": "2026-01-23"}),
+    ]
+    picked = ("Symbol", "Date", "OpenInterest", "OpenInterestCalls", "OpenInterestPuts")
+    assert [tuple(r[c] for c in picked) for r in out] == [
+        ("SPY", "2026-01-23", 20987654, 8765432, 12222222),
+        ("QQQ", "2026-01-23", 9876543, 4321098, 5555445),
+        ("I:SPX", "2026-01-23", 300, 100, 200),
+    ]
+    assert "UnderlyingTicker" not in out[0]
+    assert "Underlying" not in out[0]
+    assert "OptionRoot" not in out[0]
+
+
+def test_a_watchlist_of_one_index_by_its_bare_ticker_gets_no_rows_and_a_problem(
+    *,
+    rest_session: dm.MassiveSession,
+    fake_rest: FakeRestServer,
+    dh_input_table: Callable[..., InputTable],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Massive's row for SPX is the index's, which the library names I:SPX. A watchlist of SPX
+    # did not ask for I:SPX, so the row is left out as its problem, whatever the watchlist's
+    # size: the rule of a watchlist of several symbols. The problem names the row by the
+    # symbol as Massive sent it, and its detail gives the table's spelling.
+    events: list[ProblemEvent] = []
+    monkeypatch.setattr(rest_session._core, "problems", events.extend)
+    fake_rest.reply(BY_UNDERLYING, Reply({"status": "OK", "results": [by_underlying_row("SPX")]}))
+    serve_indices(fake_rest, "SPX")
+    fake_rest.reply(CONTRACTS_LIST, first_contract("OCEICS"))
+    watchlist = dh_input_table({"Symbol": dtypes.string}, key_cols="Symbol")
+    watchlist.add(new_table([string_col("Symbol", ["SPX"])]))
+    table = rest_session.options.open_interest_by_underlying(watchlist).fetch(wait=True)
+    try:
+        assert rows(table) == []
+    finally:
+        rest_session.release(table)
+    assert fake_rest.get_queries(one_value=True)[0] == (
+        BY_UNDERLYING,
+        {"underlying_ticker.any_of": "SPX", "limit": "50000"},
+    )
+    assert [(e.cause, e.symbol, e.field, e.rows, e.detail) for e in events] == [
+        (
+            ProblemCause.UNREQUESTED_SYMBOLS,
+            "SPX",
+            "Symbol",
+            1,
+            (
+                "Massive answered the request for SPX with rows of I:SPX, which the read did not "
+                "ask for, so they are left out. Massive writes I:SPX as SPX"
+            ),
+        )
+    ]
+
+
+def test_open_interest_by_underlying_asks_the_contracts_list_once_per_ticker(
+    *,
+    rest_session: dm.MassiveSession,
+    fake_rest: FakeRestServer,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.WARNING, logger="deephaven_massive")
+    page = [
+        by_underlying_row("SPX", "2026-01-22"),
+        by_underlying_row("SPX", "2026-01-23"),
+        by_underlying_row("DJT", "2026-01-23"),
+        by_underlying_row("AAPL", "2026-01-23"),
+    ]
+    fake_rest.reply(BY_UNDERLYING, Reply({"status": "OK", "results": page}))
+    serve_indices(fake_rest, "SPX", "DJT")
+    # The first contract listed for DJT is a stock's (the Dow Jones Transportation Average
+    # shares the ticker), so its row keeps the bare ticker: the documented limit.
+    fake_rest.reply(CONTRACTS_LIST, first_contract("OCEICS"), first_contract("OCASPS"))
+    for _ in range(2):
+        out = rows(rest_session.options.open_interest_by_underlying().fetch(wait=True))
+        assert [(r["Symbol"], r["Date"]) for r in out] == [
+            ("I:SPX", "2026-01-22"),
+            ("I:SPX", "2026-01-23"),
+            ("DJT", "2026-01-23"),
+            ("AAPL", "2026-01-23"),
+        ]
+    # Each ticker is asked about as of its latest day on the page, not its first row's.
+    lookups = [q for q in fake_rest.get_queries(one_value=True) if q[0] == CONTRACTS_LIST]
+    assert lookups == [
+        (CONTRACTS_LIST, {"underlying_ticker": "SPX", "limit": "1", "as_of": "2026-01-23"}),
+        (CONTRACTS_LIST, {"underlying_ticker": "DJT", "limit": "1", "as_of": "2026-01-23"}),
+    ]
+    # The ticker that names a stock too is warned about once, when it is classified.
+    assert warnings_of(caplog) == [
+        (
+            "DJT is on Massive's index list, and the first contract Massive lists for it is on "
+            "a stock, so its rows keep the bare ticker DJT. Massive's row may also count the "
+            "options on I:DJT, and the library can't separate them. Nothing to do: the row is "
+            "Massive's total for the ticker."
+        )
+    ]
+
+
+def test_open_interest_by_underlying_polls_with_the_index_prefix_from_its_first_cycle(
+    *, rest_session: dm.MassiveSession, fake_rest: FakeRestServer
+) -> None:
+    fake_rest.reply(BY_UNDERLYING, Reply({"status": "OK", "results": [by_underlying_row("SPX")]}))
+    serve_indices(fake_rest, "SPX")
+    fake_rest.reply(CONTRACTS_LIST, first_contract("OCEICS"))
+    watchlist = new_table([string_col("Symbol", ["I:SPX"])])
+    table = rest_session.options.open_interest_by_underlying(watchlist).poll(60)
+    pace = threading.Event()  # never set; only paces the bounded wait for the first cycle
+    found: list[dict[str, Any]] = []
+    for _ in range(500):
+        found = rows(table)
+        if found:
+            break
+        pace.wait(0.02)
+    rest_session.release(table)
+    # The keyed row carries the watchlist's spelling, so a join on it works.
+    assert [(r["Symbol"], r["Date"], r["OpenInterest"]) for r in found] == [
+        ("I:SPX", "2026-01-23", 300)
+    ]
+    assert [q for q in fake_rest.get_queries(one_value=True) if q[0] == CONTRACTS_LIST] == [
+        (CONTRACTS_LIST, {"underlying_ticker": "SPX", "limit": "1", "as_of": "2026-01-23"})
+    ]
+
+
+def test_open_interest_by_underlying_withholds_a_ticker_the_contracts_list_cannot_classify(
+    *, rest_session: dm.MassiveSession, fake_rest: FakeRestServer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    spx_rows = [by_underlying_row("SPX"), by_underlying_row("SPX", "2026-01-22")]
+    page = [*spx_rows, by_underlying_row("SPY")]
+    with_spy = Reply({"status": "OK", "results": page})
+    fake_rest.reply(BY_UNDERLYING, with_spy, with_spy, Reply({"status": "OK", "results": spx_rows}))
+    serve_indices(fake_rest, "SPX")
+    fake_rest.reply(CONTRACTS_LIST, first_contract(None))
+    events: list[ProblemEvent] = []
+    monkeypatch.setattr(rest_session._core, "problems", events.extend)
+    out = rows(rest_session.options.open_interest_by_underlying().fetch(wait=True))
+    # SPX may be an index's ticker without its I:, so its rows are left out and listed.
+    assert [r["Symbol"] for r in out] == ["SPY"]
+    [event] = events
+    assert (event.cause, event.action, event.symbol, event.field, event.rows) == (
+        ProblemCause.UNREADABLE_SYMBOLS,
+        ProblemAction.WITHHELD,
+        "SPX",
+        "Symbol",
+        2,
+    )
+    assert event.policy is dm.OnError.LOG
+    assert event.detail.startswith(
+        "Massive's contracts list has no contract with a CFI code for SPX as of 2026-01-23, so "
+        "the library can't tell whether SPX is an index (I:SPX) or not"
+    )
+    strict = dm.ErrorPolicy(unreadable_symbols=dm.OnError.RAISE)
+    with pytest.raises(RowDataError, match=r"2 under unreadable_symbols.*code for SPX"):
+        rest_session.options.open_interest_by_underlying(on_error=strict).fetch(wait=True)
+    # Every row the read would return is withheld, so it fails under the default LOG too.
+    with pytest.raises(RowDataError, match=r"Massive sent 2 rows .*code for SPX"):
+        rest_session.options.open_interest_by_underlying("I:SPX").fetch(wait=True)
+
+
+def test_open_interest_by_underlying_names_the_ticker_when_its_lookup_fails(
+    *, rest_session: dm.MassiveSession, fake_rest: FakeRestServer
+) -> None:
+    fake_rest.reply(BY_UNDERLYING, Reply({"status": "OK", "results": [by_underlying_row("SPX")]}))
+    serve_indices(fake_rest, "SPX")
+    fake_rest.reply(
+        CONTRACTS_LIST, Reply({"status": "NOT_AUTHORIZED", "message": "no"}, status=403)
+    )
+    with pytest.raises(
+        dm.EntitlementError,
+        match=r"^The library cannot tell whether the underlying 'SPX' is an index, since reading "
+        r"Massive's contracts list for SPX failed\. Massive answered ",
+    ):
+        rest_session.options.open_interest_by_underlying().fetch(wait=True)
+
+
+def test_an_index_prefix_no_case_handles_fails_the_read(
+    *, rest_session: dm.MassiveSession, fake_rest: FakeRestServer
+) -> None:
+    fake_rest.reply("/options/v1/open-interest", Reply({"status": "OK", "results": [LIST_ROW]}))
+    spec = options.OPEN_INTEREST
+    # Past the frozen spec's checks: a value that is no member, which names no column the
+    # lookup prefixes, so the page is read and the lookup meets it.
+    other = SimpleNamespace(prefixed_by_lookup=None)
+    object.__setattr__(spec, "index_prefix", other)
+    try:
+        # The verb reports the defect as the library's, with the refused value.
+        with pytest.raises(
+            dm.MassiveError,
+            match=r"unexpected error: AssertionError\(.*got: namespace\(prefixed_by_lookup=None\)"
+            r".\)\. This is a bug",
+        ):
+            rest_session.options.open_interest().fetch(wait=True)
+    finally:
+        object.__setattr__(spec, "index_prefix", IndexPrefix.BY_ROOT)
+    assert spec.index_prefix is IndexPrefix.BY_ROOT
+
+
+def test_greeks_of_an_index_asked_bare_whose_every_root_is_unclassified_fail(
+    *, rest_session: dm.MassiveSession, fake_rest: FakeRestServer
+) -> None:
+    page = [
+        {"ticker": t, "root": "SPXW", "date": "2026-11-13", "underlying_ticker": "SPX"}
+        for t in UNCLASSIFIED
+    ]
+    fake_rest.reply("/options/v1/analytics", Reply({"status": "OK", "results": page}))
+    serve_indices(fake_rest, "SPX")
+    fake_rest.reply(
+        wire(f"/v3/reference/options/contracts/{UNCLASSIFIED[0]}"),
+        Reply({"status": "OK", "results": {}}),
+    )
+    # No row is kept, so there is nothing to check against the index asked for; the read fails
+    # because every row it would return is withheld.
+    with pytest.raises(RowDataError, match=r"Massive sent 2 rows .*option root SPXW"):
+        rest_session.options.greeks(underlying="I:SPX").fetch(wait=True)
+
+
+def test_open_interest_by_underlying_takes_only_stock_and_index_tickers(
+    massive_session: dm.MassiveSession,
+) -> None:
+    factory = massive_session.options.open_interest_by_underlying
+    assert factory()._request.symbols is None
+    with pytest.raises(
+        ValueError,
+        match=whole(
+            "options.open_interest_by_underlying does not take dm.ALL. Leave symbols out to read "
+            "every underlying."
+        ),
+    ):
+        factory(dm.ALL)
+    with pytest.raises(
+        ValueError,
+        match=whole(
+            "'C:EURUSD' is a forex ticker, and options are listed on stocks and indices only. "
+            "Pass a stock or index ticker, such as 'AAPL' or 'I:SPX'."
+        ),
+    ):
+        factory(["SPY", "C:EURUSD"])
+    with pytest.raises(
+        ValueError,
+        match=whole(
+            f"{CONTRACT!r} is an option ticker, and options are listed on stocks and indices "
+            "only. Pass a stock or index ticker, such as 'AAPL' or 'I:SPX'."
+        ),
+    ):
+        factory(CONTRACT)
+    with pytest.raises(ValueError, match="'spx' is not a Massive stock ticker"):
+        factory("spx")
+    with pytest.raises(ValueError, match="symbols holds no tickers"):
+        factory([])
+    with pytest.raises(ValueError, match=r"^The filter 'underlying_ticker' "):
+        factory(filters={"underlying_ticker": "SPY"})
+    with pytest.raises(ValueError, match=r"^The filter 'underlying_ticker_any_of' "):
+        factory(filters={"underlying_ticker_any_of": "SPY"})
+
+
+def test_open_interest_by_underlying_skips_a_watchlist_row_that_is_no_underlying(
+    *, rest_session: dm.MassiveSession, fake_rest: FakeRestServer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake_rest.reply(BY_UNDERLYING, Reply({"status": "OK", "results": [by_underlying_row("SPY")]}))
+    serve_indices(fake_rest)
+    watchlist = new_table([string_col("Symbol", ["SPY", "C:EURUSD", "I:NDX"])])
+    events: list[ProblemEvent] = []
+    monkeypatch.setattr(rest_session._core, "problems", events.extend)
+    out = rows(rest_session.options.open_interest_by_underlying(watchlist).fetch(wait=True))
+    assert [r["Symbol"] for r in out] == ["SPY"]
+    # The pair is skipped as a row that is no underlying; the two tickers are sent, bare.
+    assert fake_rest.get_queries(one_value=True)[0] == (
+        BY_UNDERLYING,
+        {"underlying_ticker.any_of": "NDX,SPY", "limit": "50000"},
+    )
+    assert [(e.cause, e.symbol) for e in events] == [
+        (ProblemCause.NONCANONICAL_SYMBOLS, "C:EURUSD")
+    ]
+    assert events[0].detail == (
+        "'C:EURUSD' is not a stock or index ticker such as 'AAPL' or 'I:SPX'."
+    )
+
+
+def test_open_interest_by_underlying_follows_a_watchlist_that_names_an_index(
+    *,
+    rest_session: dm.MassiveSession,
+    fake_rest: FakeRestServer,
+    dh_input_table: Callable[..., InputTable],
+) -> None:
+    # A refreshing watchlist is read symbol by symbol, and each request's rows are given to
+    # the symbols it names: the index as the watchlist spells it, I:SPX, although the wire
+    # got SPX.
+    fake_rest.reply(
+        BY_UNDERLYING,
+        Reply({"status": "OK", "results": [by_underlying_row("SPX"), by_underlying_row("SPY")]}),
+    )
+    serve_indices(fake_rest, "SPX")
+    fake_rest.reply(CONTRACTS_LIST, first_contract("OCEICS"))
+    watchlist = dh_input_table({"Symbol": dtypes.string}, key_cols="Symbol")
+    watchlist.add(new_table([string_col("Symbol", ["I:SPX", "SPY"])]))
+    table = rest_session.options.open_interest_by_underlying(watchlist).fetch(wait=True)
+    try:
+        assert sorted((r["Symbol"], r["Date"]) for r in rows(table)) == [
+            ("I:SPX", "2026-01-23"),
+            ("SPY", "2026-01-23"),
+        ]
+    finally:
+        rest_session.release(table)
+    assert fake_rest.get_queries(one_value=True)[0] == (
+        BY_UNDERLYING,
+        {"underlying_ticker.any_of": "SPX,SPY", "limit": "50000"},
+    )
+    assert rows(rest_session.problems()) == []
+
+
+def test_open_interest_by_underlying_is_charged_to_the_options_subscription(
+    *,
+    rest_session: dm.MassiveSession,
+    fake_rest: FakeRestServer,
+    caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The rows are options data, so `rest_requests_per_minute={dm.Subscription.OPTIONS: n}`
+    # paces these requests with the other options datasets', although the symbols are stock
+    # and index tickers.
+    monkeypatch.setattr(_log_limits, "_logged", LoggedKeys())  # as in a fresh process
+    fake_rest.reply(BY_UNDERLYING, Reply({"status": "OK", "results": [by_underlying_row("SPY")]}))
+    serve_indices(fake_rest)
+    with caplog.at_level(logging.DEBUG, logger="deephaven_massive._ingest.rest"):
+        rest_session.options.open_interest_by_underlying(["SPY", "I:SPX"]).fetch(wait=True)
+    charged = [m for m in caplog.messages if " is charged to the " in m]
+    assert charged == [
+        (
+            f"options.open_interest_by_underlying {BY_UNDERLYING}, symbols I:SPX, SPY, is "
+            "charged to the options bucket as its data's class. Later requests of this path "
+            "charged to it are not logged."
+        )
+    ]
+
+
+def test_open_interest_by_underlying_sends_250_underlyings_a_request(
+    *, rest_session: dm.MassiveSession, fake_rest: FakeRestServer
+) -> None:
+    fake_rest.reply(BY_UNDERLYING, Reply({"status": "OK", "results": []}))
+    tickers = [f"T{n:03d}" for n in range(251)]
+    rest_session.options.open_interest_by_underlying(tickers).fetch(wait=True)
+    # The two requests fan out, so their order is not fixed.
+    sent = sorted(
+        (
+            q[1]["underlying_ticker.any_of"].split(",")
+            for q in fake_rest.get_queries(one_value=True)
+        ),
+        key=len,
+    )
+    assert [len(chunk) for chunk in sent] == [1, 250]
+    assert (sent[0], sent[1][:2]) == (["T250"], ["T000", "T001"])
+
+
+def test_greeks_send_their_filters_and_read_each_contract_s_day(
+    *,
+    rest_session: dm.MassiveSession,
+    fake_rest: FakeRestServer,
+    load_fixture: Callable[[str, str], bytes],
+) -> None:
+    path = "/options/v1/analytics"
+    fake_rest.reply(path, Reply(body(load_fixture, "greeks.json")))
+    serve_indices(fake_rest, "SPX")
+    out = rows(
+        rest_session.options.greeks(
+            ["O:AMD261121C00220000", "O:AMD261121P00220000"],
+            underlying=["AMD", "I:SPX"],
+            contract_type=dm.ContractType.CALL,
+            start=date(2026, 10, 27),
+            end="2026-10-29",
+            sort="implied_volatility",
+            order=dm.Order.DESC,
+            filters={"expiration_date": "2026-11-21"},
+        ).fetch(wait=True)
+    )
+    assert fake_rest.get_queries(one_value=True) == [
+        (
+            path,
+            {
+                "ticker.any_of": "O:AMD261121C00220000,O:AMD261121P00220000",
+                # The index goes bare, as the contracts list takes it.
+                "underlying_ticker.any_of": "AMD,SPX",
+                "contract_type": "call",
+                "date.gte": "2026-10-27",
+                "date.lte": "2026-10-29",
+                "expiration_date": "2026-11-21",
+                "sort": "implied_volatility.desc",
+                "limit": "50000",
+            },
+        ),
+        # AMD is no listed index, so its root is a stock's, with no further request.
+        (INDEX_LIST, {"market": "indices", "active": "true", "limit": "1000"}),
+        (INDEX_LIST, {"market": "indices", "active": "false", "limit": "1000"}),
+    ]
+    [row] = out
+    picked = ("Symbol", "OptionRoot", "Underlying", "Date", "ContractType", "ExpirationDate")
+    assert tuple(row[c] for c in picked) == (
+        "O:AMD261121C00220000",
+        "AMD",
+        "AMD",
+        "2026-10-29",
+        "call",
+        "2026-11-21",
+    )
+    greeks = ("Delta", "Gamma", "Theta", "Vega", "Rho", "ImpliedVolatility")
+    assert tuple(row[c] for c in greeks) == (0.5312, 0.0218, -0.3861, 0.2204, 0.0689, 0.5137)
+    inputs = ("BidPrice", "AskPrice", "OptionPrice", "UnderlyingPrice", "DividendYield")
+    assert tuple(row[c] for c in inputs) == (9.35, 9.5, 9.425, 221.35, 0.0)
+    assert (row["RiskFreeRate"], "Bid" in row, "Ask" in row) == (0.0431, False, False)
+    assert (row["Model"], row["ExerciseStyle"], row["StrikePrice"]) == (
+        "binomial",
+        "american",
+        220.0,
+    )
+    assert (row["OpenInterest"], row["Volume"]) == (14823, 6210)
+    # Nanosecond instants, every digit kept.
+    assert (row["QuoteTimestamp"], row["UnderlyingTimestamp"]) == (
+        1793303099841234000,
+        1793303099812004400,
+    )
+    assert "Root" not in row
+    assert "UnderlyingTicker" not in row
+
+
+# --- A day without its date -----------------------------------------------------------------
+
+
+class DatedList(NamedTuple):
+    # A dataset that dates its rows by Massive's `date`: the call, Massive's path, its sample
+    # page, and the symbol and day of the sample's second row, which has its date.
+    call: Callable[[dm.MassiveSession], FetchQuery]
+    path: str
+    fixture: str
+    whole: tuple[str, str]
+
+
+DATED_LISTS = (
+    pytest.param(
+        DatedList(
+            lambda m: m.options.open_interest(),
+            "/options/v1/open-interest",
+            "open_interest.json",
+            ("O:SPY260123C00687000", "2026-01-22"),
+        ),
+        id="open_interest",
+    ),
+    pytest.param(
+        DatedList(
+            lambda m: m.options.open_interest_by_underlying(),
+            BY_UNDERLYING,
+            "open_interest_by_underlying.json",
+            ("QQQ", "2026-01-23"),
+        ),
+        id="open_interest_by_underlying",
+    ),
+    pytest.param(
+        DatedList(
+            lambda m: m.options.greeks(),
+            "/options/v1/analytics",
+            "greeks.json",
+            ("O:AMD261121P00220000", "2026-10-29"),
+        ),
+        id="greeks",
+    ),
+)
+
+
+def undated_page(load_fixture: Callable[[str, str], bytes], fixture: str) -> Reply:
+    # Massive's first sample row without its date, beside a whole row: the sample's second,
+    # or, where the sample has one row, the put of the same strike.
+    sample = body(load_fixture, fixture)
+    assert isinstance(sample, dict)
+    first, *rest = sample["results"]
+    whole = rest[0] if rest else {**first, "ticker": "O:AMD261121P00220000", "contract_type": "put"}
+    page = [{k: v for k, v in first.items() if k != "date"}, whole]
+    return Reply({"status": "OK", "results": page})
+
+
+@pytest.mark.parametrize("dated", DATED_LISTS)
+def test_a_row_without_its_date_is_withheld(
+    *,
+    rest_session: dm.MassiveSession,
+    fake_rest: FakeRestServer,
+    load_fixture: Callable[[str, str], bytes],
+    monkeypatch: pytest.MonkeyPatch,
+    dated: DatedList,
+) -> None:
+    events: list[ProblemEvent] = []
+    monkeypatch.setattr(rest_session._core, "problems", events.extend)
+    fake_rest.reply(dated.path, undated_page(load_fixture, dated.fixture))
+    serve_indices(fake_rest)
+    out = rows(dated.call(rest_session).fetch(wait=True))
+    # No trace of the undated row, not even a null `Date`; the whole one beside it lands.
+    assert [(r["Symbol"], r["Date"]) for r in out] == [dated.whole]
+    assert [(e.cause, e.rows, e.stream_id is not None) for e in events] == [
+        (ProblemCause.UNREADABLE_KEYS, 1, True)
+    ]
+
+
+@pytest.mark.parametrize("dated", DATED_LISTS)
+def test_a_row_without_its_date_under_raise_fails_the_table(
+    *, fake_rest: FakeRestServer, load_fixture: Callable[[str, str], bytes], dated: DatedList
+) -> None:
+    fake_rest.reply(dated.path, undated_page(load_fixture, dated.fixture))
+    serve_indices(fake_rest)
+    config = dm.MassiveConfig(
+        api_key="test-key",
+        rest_base_url=fake_rest.url,
+        on_error=dm.ErrorPolicy(unreadable_keys=dm.OnError.RAISE),
+    )
+    with (
+        dm.MassiveSession(config) as m,
+        pytest.raises(RowDataError, match="1 under unreadable_keys"),
+    ):
+        dated.call(m).fetch(wait=True)
+
+
+def test_greeks_send_one_underlying_bare_and_keep_the_canonical_one(
+    *, rest_session: dm.MassiveSession, fake_rest: FakeRestServer
+) -> None:
+    fake_rest.reply("/options/v1/analytics", Reply({"status": "OK", "results": []}))
+    query = rest_session.options.greeks(underlying="I:SPX")
+    # The request keeps the canonical index; only the wire gets the bare one.
+    assert request_of(query)["params"] == {"underlying_ticker": "I:SPX"}
+    query.fetch(wait=True)
+    assert fake_rest.get_queries(one_value=True) == [
+        ("/options/v1/analytics", {"underlying_ticker": "SPX", "limit": "50000"})
+    ]
+
+
+DJT_STOCK_GREEKS = "O:DJT261218C00030000"
+"""A contract of the root DJT, which is the stock's."""
+DJT_INDEX_GREEKS = "O:DJTW261218C00030000"
+"""A contract of the root DJTW, which is the index's."""
+
+
+def serve_djt_greeks(server: FakeRestServer) -> None:
+    # One day's greeks of `DJT`, which names the stock and the index: one contract of each
+    # root, both written with the bare underlying, and each root's reference says whose it is.
+    page = [
+        {"ticker": t, "root": root, "date": "2026-11-13", "underlying_ticker": "DJT"}
+        for t, root in ((DJT_STOCK_GREEKS, "DJT"), (DJT_INDEX_GREEKS, "DJTW"))
+    ]
+    server.reply("/options/v1/analytics", Reply({"status": "OK", "results": page}))
+    serve_indices(server, "DJT")
+    server.reply(
+        wire(f"/v3/reference/options/contracts/{DJT_STOCK_GREEKS}"), contract_reference("OCASPS")
+    )
+    server.reply(
+        wire(f"/v3/reference/options/contracts/{DJT_INDEX_GREEKS}"), contract_reference("OCEICS")
+    )
+
+
+def test_greeks_send_two_spellings_of_one_underlying_once_and_warn_about_neither(
+    *,
+    rest_session: dm.MassiveSession,
+    fake_rest: FakeRestServer,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    # The stock DJT and the index I:DJT are both `DJT` to Massive: one value on the wire, and
+    # the request keeps both. Each root's rows keep its own underlying, and neither instrument
+    # is unasked for, so nothing warns.
+    caplog.set_level(logging.WARNING, logger="deephaven_massive")
+    serve_djt_greeks(fake_rest)
+    query = rest_session.options.greeks(underlying=["DJT", "I:DJT"])
+    assert request_of(query)["params"] == {"underlying_ticker.any_of": ("DJT", "I:DJT")}
+    out = rows(query.fetch(wait=True))
+    assert fake_rest.get_queries(one_value=True)[0] == (
+        "/options/v1/analytics",
+        {"underlying_ticker.any_of": "DJT", "limit": "50000"},
+    )
+    assert [(r["Symbol"], r["OptionRoot"], r["Underlying"]) for r in out] == [
+        (DJT_STOCK_GREEKS, "DJT", "DJT"),
+        (DJT_INDEX_GREEKS, "DJTW", "I:DJT"),
+    ]
+    assert warnings_of(caplog) == []
+
+
+def test_greeks_name_an_index_underlying_by_root(
+    *, rest_session: dm.MassiveSession, fake_rest: FakeRestServer
+) -> None:
+    contract = "O:SPXW261218C06000000"
+    page = [{"ticker": contract, "root": "SPXW", "date": "2026-11-13", "underlying_ticker": "SPX"}]
+    fake_rest.reply("/options/v1/analytics", Reply({"status": "OK", "results": page}))
+    serve_indices(fake_rest, "SPX")
+    reference = f"/v3/reference/options/contracts/{contract}"
+    fake_rest.reply(wire(reference), contract_reference("OCEICS"))
+    [out] = rows(rest_session.options.greeks(underlying="I:SPX").fetch(wait=True))
+    assert (out["Symbol"], out["OptionRoot"], out["Underlying"]) == (contract, "SPXW", "I:SPX")
+    # The root was asked about once, as of the row's day; the index underlying asked for is
+    # not held against the rows, whose roots say which are the index's.
+    assert [q for q in fake_rest.get_queries(one_value=True) if q[0] == reference] == [
+        (reference, {"as_of": "2026-11-13"})
+    ]
+
+
+def test_greeks_of_the_stock_in_the_answer_for_an_index_are_left_out(
+    *,
+    rest_session: dm.MassiveSession,
+    fake_rest: FakeRestServer,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # `I:DJT` is sent as `DJT`, which is a stock too: the stock root's contract is no index's,
+    # so it keeps the underlying Massive wrote, which the call did not ask for.
+    events: list[ProblemEvent] = []
+    monkeypatch.setattr(rest_session._core, "problems", events.extend)
+    serve_djt_greeks(fake_rest)
+    out = rest_session.options.greeks(underlying="I:DJT").fetch(wait=True)
+    assert [(r["Symbol"], r["Underlying"]) for r in rows(out)] == [(DJT_INDEX_GREEKS, "I:DJT")]
+    assert fake_rest.get_queries()[0][1]["underlying_ticker"] == ["DJT"]
+    assert [(e.cause, e.symbol, e.rows) for e in events] == [
+        (ProblemCause.UNREQUESTED_SYMBOLS, "DJT", 1)
+    ]
+
+
+def test_greeks_of_the_index_in_the_answer_for_a_stock_are_left_out(
+    *,
+    rest_session: dm.MassiveSession,
+    fake_rest: FakeRestServer,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    events: list[ProblemEvent] = []
+    monkeypatch.setattr(rest_session._core, "problems", events.extend)
+    serve_djt_greeks(fake_rest)
+    out = rest_session.options.greeks(underlying="DJT").fetch(wait=True)
+    assert [(r["Symbol"], r["Underlying"]) for r in rows(out)] == [(DJT_STOCK_GREEKS, "DJT")]
+    assert [(e.cause, e.symbol, e.rows) for e in events] == [
+        (ProblemCause.UNREQUESTED_SYMBOLS, "DJT", 1)
+    ]
+
+
+def test_greeks_of_a_list_with_one_spelling_leave_out_the_other_instrument_s(
+    *,
+    rest_session: dm.MassiveSession,
+    fake_rest: FakeRestServer,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The list form sends `DJT` bare too, so the stock's contract is left out the same.
+    events: list[ProblemEvent] = []
+    monkeypatch.setattr(rest_session._core, "problems", events.extend)
+    serve_djt_greeks(fake_rest)
+    out = rows(rest_session.options.greeks(underlying=["AMD", "I:DJT"]).fetch(wait=True))
+    assert [(r["Symbol"], r["Underlying"]) for r in out] == [(DJT_INDEX_GREEKS, "I:DJT")]
+    assert fake_rest.get_queries()[0][1]["underlying_ticker.any_of"] == ["AMD,DJT"]
+    assert unrequested(events) == [
+        (
+            ProblemCause.UNREQUESTED_SYMBOLS,
+            ProblemAction.WITHHELD,
+            "DJT",
+            "Underlying",
+            1,
+            (
+                "Massive answered the request for AMD and I:DJT with rows of DJT, which the read "
+                "did not ask for, so they are left out"
+            ),
+        )
+    ]
+
+
+def test_greeks_of_a_list_with_both_spellings_keep_each_instrument_s(
+    *,
+    rest_session: dm.MassiveSession,
+    fake_rest: FakeRestServer,
+    caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    caplog.set_level(logging.WARNING, logger="deephaven_massive")
+    events: list[ProblemEvent] = []
+    monkeypatch.setattr(rest_session._core, "problems", events.extend)
+    serve_djt_greeks(fake_rest)
+    out = rows(rest_session.options.greeks(underlying=["DJT", "I:DJT"]).fetch(wait=True))
+    assert [(r["Symbol"], r["Underlying"]) for r in out] == [
+        (DJT_STOCK_GREEKS, "DJT"),
+        (DJT_INDEX_GREEKS, "I:DJT"),
+    ]
+    assert fake_rest.get_queries()[0][1]["underlying_ticker.any_of"] == ["DJT"]
+    assert (events, warnings_of(caplog)) == ([], [])
+
+
+def test_greeks_refuse_an_underlying_that_is_not_a_stock_or_index(
+    massive_session: dm.MassiveSession,
+) -> None:
+    greeks = massive_session.options.greeks
+    with pytest.raises(
+        ValueError,
+        match=whole(
+            "underlying=[] is empty, so it would select nothing. Leave underlying out for every "
+            "underlying."
+        ),
+    ):
+        greeks(underlying=[])
+    with pytest.raises(TypeError, match="underlying must be a str, a sequence of str, or None"):
+        greeks(underlying=5)  # type: ignore[arg-type]  # the point: refused at run time
+    with pytest.raises(TypeError, match="underlying must be one ticker as a str, not int"):
+        greeks(underlying=["AAPL", 5])  # type: ignore[list-item]  # the point: refused at run time
+    pair = "underlying='C:EURUSD' is a currency or crypto pair, which has no listed options."
+    with pytest.raises(ValueError, match=re.escape(pair)):
+        greeks(underlying="C:EURUSD")
+    with pytest.raises(ValueError, match=re.escape(pair)):
+        greeks(underlying=["AAPL", "C:EURUSD"])
+    with pytest.raises(ValueError, match="'spx' is not a Massive stock ticker"):
+        greeks(underlying="spx")
+    with pytest.raises(
+        ValueError,
+        match=whole(
+            "The filter 'underlying_ticker' has its own argument. Pass underlying= instead."
+        ),
+    ):
+        greeks(filters={"underlying_ticker": "AAPL"})
+    with pytest.raises(
+        ValueError,
+        match=whole(
+            "The filter 'underlying_ticker_any_of' has its own argument. Pass underlying= instead."
+        ),
+    ):
+        greeks(filters={"underlying_ticker_any_of": "AAPL"})
+
+
+LIST_SPECS = [options.OPEN_INTEREST, options.GREEKS, options.UNUSUAL_TRADES]
+"""The three options list datasets, whose rows carry Massive's `root` beside the contract."""
+
+
+@pytest.mark.parametrize(
+    ("spec", "described"),
+    [
+        (options.OPEN_INTEREST, "The OCC root symbol of the contract (e.g., SPXW)."),
+        (options.GREEKS, "Option root symbol"),
+        (options.UNUSUAL_TRADES, "The OCC root symbol of the contract (e.g., SPXW)."),
+    ],
+)
 def test_option_root_is_massive_s_root_where_the_rows_carry_one(
-    *, rest_session: dm.MassiveSession, fake_rest: FakeRestServer, spec: DatasetSpec
+    *, rest_session: dm.MassiveSession, fake_rest: FakeRestServer, spec: DatasetSpec, described: str
 ) -> None:
     # A root unlike the symbol's shows the value is Massive's, not read from `Symbol`.
     row = {
@@ -1497,16 +2512,11 @@ def test_option_root_is_massive_s_root_where_the_rows_carry_one(
     }
     path = spec.rest_paths[0]
     fake_rest.reply(path, Reply({"status": "OK", "results": [row]}))
-    query = (
-        rest_session.options.open_interest()
-        if spec is options.OPEN_INTEREST
-        else rest_session.options.unusual_trades()
-    )
-    [out] = rows(query.fetch(wait=True))
+    [out] = rows(list_query(rest_session, spec).fetch(wait=True))
     assert (out["Symbol"], out["OptionRoot"]) == ("O:SPY260123C00687000", "XYZ")
     assert "Root" not in out
     [column] = [c for c in CATALOG.dataset_schema(spec).columns if c.name == "OptionRoot"]
-    assert column.description.startswith("The OCC root symbol of the contract (e.g., SPXW).")
+    assert column.description.startswith(described)
 
 
 def test_unusual_trades_read_each_trade_at_its_sip_time(
@@ -1521,9 +2531,12 @@ def test_unusual_trades_read_each_trade_at_its_sip_time(
     serve_indices(fake_rest, "SPX")
     fake_rest.reply(wire(spxw), contract_reference("OCEICS"))
     start = datetime(2025, 10, 29, 15, tzinfo=UTC)
+    # The fixture answers with a trade of each contract, so the call asks for both.
     out = rows(
         rest_session.options.unusual_trades(
-            "O:SPY260123C00687000", start=start, end=datetime(2025, 10, 29, 16, tzinfo=UTC)
+            ["O:SPY260123C00687000", "O:SPXW261218C06000000"],
+            start=start,
+            end=datetime(2025, 10, 29, 16, tzinfo=UTC),
         ).fetch(wait=True)
     )
     [(sent_path, sent), *references] = fake_rest.get_queries(one_value=True)
@@ -1535,7 +2548,7 @@ def test_unusual_trades_read_each_trade_at_its_sip_time(
         (INDEX_LIST, {"market": "indices", "active": "false", "limit": "1000"}),
         (spxw, {"as_of": "2025-10-29"}),
     ]
-    assert sent["ticker.any_of"] == "O:SPY260123C00687000"
+    assert sent["ticker.any_of"] == "O:SPXW261218C06000000,O:SPY260123C00687000"
     assert {"sip_timestamp.gte", "sip_timestamp.lt", "limit"} <= sent.keys()
     picked = ("Symbol", "Date", "Timestamp", "OptionRoot", "Price", "Size", "Flags")
     assert [tuple(r[c] for c in picked) for r in out] == [
@@ -1649,7 +2662,7 @@ def test_a_read_of_an_unclassified_root_alone_fails_whatever_the_setting(
         Reply({"status": "OK", "results": {}}),
     )
     # Every row the read would return is withheld, so it fails under the default LOG too.
-    with pytest.raises(RowDataError, match=r"none of the 2 rows.*option root SPXW"):
+    with pytest.raises(RowDataError, match=r"Massive sent 2 rows .*option root SPXW"):
         rest_session.options.open_interest(root="SPXW").fetch(wait=True)
 
 
@@ -1713,9 +2726,11 @@ def test_a_refused_root_lookup_fails_the_read_with_massive_s_refusal(
 
 
 def list_query(m: dm.MassiveSession, spec: DatasetSpec) -> FetchQuery:
-    # The query of one of the two options list datasets, with every argument left out.
+    # The query of one of the three options list datasets, with every argument left out.
     if spec is options.OPEN_INTEREST:
         return m.options.open_interest()
+    if spec is options.GREEKS:
+        return m.options.greeks()
     return m.options.unusual_trades()
 
 
@@ -1726,16 +2741,16 @@ LIST_ROW = {
     "sip_timestamp": 1761751432123456800,
     "sequence_number": 1,
 }
-"""A row each of the two list datasets reads whole: the one's keys and the other's."""
+"""A row each of the three list datasets reads whole: every one's keys, and the trades' time."""
 
 BAD_LIST_ROWS = [
     (RowFault.UNREADABLE_SYMBOLS, {**LIST_ROW, "ticker": "SPY 260123C00687000"}),
     (RowFault.UNCONVERTIBLE_VALUES, {**LIST_ROW, "strike_price": "x", "price": "x"}),
 ]
-"""A row of each kind both list datasets withhold, with its cause."""
+"""A row of each kind every list dataset withholds, with its cause."""
 
 
-@pytest.mark.parametrize("spec", [options.OPEN_INTEREST, options.UNUSUAL_TRADES])
+@pytest.mark.parametrize("spec", LIST_SPECS)
 @pytest.mark.parametrize(("cause", "bad"), BAD_LIST_ROWS)
 @pytest.mark.parametrize("policy", [dm.OnError.LOG, dm.OnError.IGNORE])
 def test_a_list_dataset_withholds_a_row_it_cannot_read_whole(
@@ -1766,7 +2781,7 @@ def test_a_list_dataset_withholds_a_row_it_cannot_read_whole(
     ]
 
 
-@pytest.mark.parametrize("spec", [options.OPEN_INTEREST, options.UNUSUAL_TRADES])
+@pytest.mark.parametrize("spec", LIST_SPECS)
 @pytest.mark.parametrize(("cause", "bad"), BAD_LIST_ROWS)
 def test_a_list_dataset_fails_on_a_row_it_cannot_read_whole_under_raise(
     *, fake_rest: FakeRestServer, spec: DatasetSpec, cause: RowFault, bad: dict[str, object]
@@ -1792,7 +2807,7 @@ def test_an_unusual_trade_without_its_sip_time_is_withheld(
     assert [r["Timestamp"] for r in out] == [1761751432123456800]
 
 
-@pytest.mark.parametrize("spec", [options.OPEN_INTEREST, options.UNUSUAL_TRADES])
+@pytest.mark.parametrize("spec", LIST_SPECS)
 def test_a_row_without_massive_s_root_has_a_null_option_root(
     *, rest_session: dm.MassiveSession, fake_rest: FakeRestServer, spec: DatasetSpec
 ) -> None:
@@ -1815,7 +2830,7 @@ def test_the_list_datasets_take_only_option_contracts_and_refuse_all(
     massive_session: dm.MassiveSession,
 ) -> None:
     m = massive_session
-    for factory in (m.options.open_interest, m.options.unusual_trades):
+    for factory in (m.options.open_interest, m.options.greeks, m.options.unusual_trades):
         assert factory()._request.symbols is None
         every = (
             f"{factory()._spec.name} does not take dm.ALL. Leave symbols out to read every "
@@ -2109,9 +3124,10 @@ def test_a_refused_admin_subscription_fails_its_table_and_links_its_page(
     refused, running = rows_by["options.admin_messages"], rows_by["options.trades"]
     assert refused["State"] == "FAILED"
     assert refused["Error"] == (
-        'Massive answered the subscription to AD.* on wss://socket.test/options: "not authorized '
+        "options.admin_messages: Massive answered the subscription to AD.* on "
+        'wss://socket.test/options: "not authorized '
         'to access AD.*". options.admin_messages streams only in real time. Its plans are listed '
-        "at https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/"
+        "at https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/"
         "options.admin_messages.md. Massive documents the options AD channel only on "
         "socket.massive.com. To stream from another host, pass "
         'websocket_hosts={dm.AssetClass.OPTIONS: "<host>"} to dm.MassiveConfig.'
@@ -2147,9 +3163,10 @@ def test_admin_messages_on_the_delayed_feed_fail_on_massives_refusal(
     (row,) = shown_streams(session, dh_to_pylist)
     assert row["State"] == "FAILED"
     assert row["Error"] == (
-        'Massive answered the subscription to AD.* on wss://delayed.test/options: "not '
+        "options.admin_messages: Massive answered the subscription to AD.* on "
+        'wss://delayed.test/options: "not '
         'authorized to access AD.*". options.admin_messages streams only in real time. Its '
-        "plans are listed at https://github.com/chipkent/deephaven-massive/blob/main/docs/datasets/"
+        "plans are listed at https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/"
         "options.admin_messages.md. Massive documents the options AD channel only on "
         "socket.massive.com. delayed_subscriptions lists dm.Subscription.OPTIONS, so this table "
         "streams from Massive's delayed feed. To stream from the real-time feed, remove "
@@ -2168,6 +3185,7 @@ def test_admin_messages_on_delayed_options_data_raise_the_delayed_data_error(
             dm.Subscription.OPTIONS,
             "options streams",
             "last_trade.timeframe=DELAYED",
+            listed=set(),
             streams=True,
         )
 
@@ -2294,7 +3312,7 @@ def test_an_archive_read_with_no_readable_message_fails_as_a_format_change(
     # Under the default LOG, a read with rows but none whole fails rather than read empty.
     page = [{"id": "1-1", "exchange": 300, "message": "OPRA SYSTEM NORMAL", "sequence_number": 1}]
     fake_rest.reply(ADMIN_ARCHIVE, Reply({"status": "OK", "results": page}))
-    with pytest.raises(RowDataError, match="could read none of the 1 rows"):
+    with pytest.raises(RowDataError, match="could not read it whole"):
         rest_session.options.admin_messages().history(ADMIN_DAY, ADMIN_DAY, wait=True)
 
 
@@ -2437,3 +3455,93 @@ def test_the_options_snapshots_and_chain_describe_a_trade_alike() -> None:
     for name in ("LastTradePrice", "LastTradeExchange"):
         assert snapshots[name].description == chain[name].description
     assert "AAPL" not in snapshots["LastTradeId"].description
+
+
+def test_each_value_of_a_shared_request_fails_for_its_own_withheld_rows(
+    *, rest_session: dm.MassiveSession, fake_rest: FakeRestServer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # `DJT` and `I:DJT` are read by one request, since Massive writes both as `DJT`. Each
+    # contract's code tells the stock's from the index's, so when the library withholds every
+    # row of the request, each value fails for its own row (one row each), and the static
+    # read, which kept no row, raises one of those failures.
+    found: list[object] = []
+    monkeypatch.setattr(rest_session._core, "problems", found.extend)
+    broken = [row | {"strike_price": "x"} for row in (DJT_STOCK_CONTRACT, DJT_INDEX_CONTRACT)]
+    fake_rest.reply(
+        "/v3/reference/options/contracts",
+        Reply(body={"status": "OK", "request_id": "r", "results": broken}),
+    )
+    underlyings = new_table([string_col("Symbol", ["I:DJT", "DJT"])])
+    with pytest.raises(RowDataError) as raised:
+        rest_session.options.contracts(underlying=underlyings).fetch(wait=True)
+    failure = (
+        "options.contracts: Massive sent 1 row for DJT from GET "
+        "/v3/reference/options/contracts, and the library could not read it whole, so it "
+        "withheld it. /v3/reference/options/contracts: row 0: StrikePrice (wire key "
+        "'strike_price') expects double, got \"x\". m.problems() counts the withheld rows by "
+        "cause and symbol."
+    )
+    assert str(raised.value) == failure
+    spans = [
+        (problem.cause, name, span.detail)
+        for problem in found
+        if isinstance(problem, ProblemSpans)
+        for name, span in problem.spans.items()
+    ]
+    # The withheld rows' own events list them, and a static read fails whole instead of
+    # listing its values.
+    assert spans == []
+
+
+def test_another_spelling_s_withheld_row_fails_no_asked_value(
+    *, rest_session: dm.MassiveSession, fake_rest: FakeRestServer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # `I:DJT` is sent as `DJT`, and Massive answers with only the stock's contract, which the
+    # library cannot read whole. The row names the stock, so it is no row of `I:DJT`: the
+    # table reads `I:DJT` as having no rows, and lists the withheld row as its own problem.
+    events: list[ProblemEvent] = []
+    monkeypatch.setattr(rest_session._core, "problems", events.extend)
+    fake_rest.reply(
+        "/v3/reference/options/contracts",
+        Reply(
+            body={
+                "status": "OK",
+                "request_id": "r",
+                "results": [DJT_STOCK_CONTRACT | {"strike_price": "x"}],
+            }
+        ),
+    )
+    underlyings = new_table([string_col("Symbol", ["I:DJT"])])
+    listed = rest_session.options.contracts(underlying=underlyings).fetch(wait=True)
+    assert rows(listed) == []
+    assert [(e.cause, e.symbol, e.field, e.rows) for e in events] == [
+        (ProblemCause.UNCONVERTIBLE_VALUES, "O:DJT261120C00020000", "StrikePrice", 1)
+    ]
+
+
+def test_an_asked_value_whose_own_rows_are_all_withheld_fails_beside_another_s_rows(
+    *, rest_session: dm.MassiveSession, fake_rest: FakeRestServer
+) -> None:
+    # Massive answers `I:DJT`, sent as `DJT`, with a valid contract of the stock and an index
+    # contract the library cannot read whole. The stock's row is not `I:DJT`'s, so every row
+    # of `I:DJT` was withheld, and the read fails rather than return an empty table.
+    fake_rest.reply(
+        "/v3/reference/options/contracts",
+        Reply(
+            body={
+                "status": "OK",
+                "request_id": "r",
+                "results": [DJT_STOCK_CONTRACT, DJT_INDEX_CONTRACT | {"strike_price": "x"}],
+            }
+        ),
+    )
+    underlyings = new_table([string_col("Symbol", ["I:DJT"])])
+    with pytest.raises(RowDataError) as raised:
+        rest_session.options.contracts(underlying=underlyings).fetch(wait=True)
+    assert str(raised.value) == (
+        "options.contracts: Massive sent 1 row for I:DJT from GET "
+        "/v3/reference/options/contracts, and the library could not read it whole, so it "
+        "withheld it. /v3/reference/options/contracts: row 1: StrikePrice (wire key "
+        "'strike_price') expects double, got \"x\". m.problems() counts the withheld rows by "
+        "cause and symbol."
+    )

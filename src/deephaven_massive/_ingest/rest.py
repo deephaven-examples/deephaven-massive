@@ -2295,11 +2295,14 @@ class RestReader:
         A refusal is the feed's (`FeedRefusalError`) when the label leaves no symbol of the
         request served: any label on a page charged to a subscription, since the page is that
         subscription's data, and an envelope label on a page of the `other` bucket when every
-        class the request names is unlisted. A row's label on a page of the `other` bucket,
-        and an envelope label on one that names a listed class beside an unlisted one, refuse
-        the symbols they label (`SymbolRefusalError`): the labelled rows' tickers the request
-        named, or the request's symbols of the unlisted classes. A read by symbol refuses
-        exactly those and asks again for the others (`_ingest/rest_refusals.py`).
+        class the planned request names is unlisted. A part of a refused request that a read by
+        symbol sends again (`Call.split_from`) is judged by the classes of the whole request, so
+        a label on a part of one class beside parts of other classes refuses that part's
+        symbols, not the feed. A row's label on a page of the `other` bucket, and an envelope
+        label on one that leaves a class of the planned request served, refuse the symbols they
+        label (`SymbolRefusalError`): the labelled rows' tickers the request named, or the
+        request's symbols of the unlisted classes. A read by symbol refuses exactly those and
+        asks again for the others (`_ingest/rest_refusals.py`).
 
         Args:
             spec: The dataset, for the message.
@@ -2333,12 +2336,19 @@ class RestReader:
                     listed=listed,
                     streams=False,
                 )
-                # The feed's when the label leaves no class of the request served: the one
-                # subscription the page is charged to, or every class a mixed page names.
-                # Currencies are never unlisted, so a mixed page naming them is a symbol's.
+                # The feed's when the label leaves no class of the planned request served: the
+                # one subscription the page is charged to, or every class a mixed request names,
+                # a part's whole request included. Currencies are never unlisted, so a request
+                # naming them is a symbol's.
+                whole = call.symbols if call.split_from is None else call.split_from
+                asked = (
+                    named
+                    if fixed is not None
+                    else {subscription_of(symbol_class(s)) for s in whole}
+                )
                 whose = _whose_refusal(
                     refusal,
-                    feed=named <= set(unlisted),
+                    feed=asked <= set(unlisted),
                     symbols=[s for s in own if subscription_of(symbol_class(s)) in unlisted],
                 )
                 raise whose

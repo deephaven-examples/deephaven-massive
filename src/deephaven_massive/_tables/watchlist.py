@@ -112,9 +112,6 @@ __all__ = [
 logger = logging.getLogger(__name__)
 
 _SYMBOL: Final = "Symbol"
-_WATCHED: Final = "__MassiveWatched"
-"""The hidden column `watched_rows` joins on and drops. Dataset columns are PascalCase wire names,
-so none can take this name."""
 _ADDED_STEP: Final = "__MassiveAddedStep"
 """The hidden column `latest_rows_since_added` joins on and drops: the update cycle in which a
 symbol last joined the watchlist."""
@@ -1051,16 +1048,11 @@ def _watched_symbols(watchlist: Table) -> Table:
 def watched_rows(table: Table, watchlist: Table, *, key: str = _SYMBOL) -> Table:
     """Keep the rows of a table whose symbol the watchlist holds, following its changes.
 
-    A row is kept while its symbol is in the watchlist, and leaves when the symbol does, as
-    `where_in` would keep it. A blink table stays a blink table. Duplicate watchlist rows count
-    once. A null watchlist row watches nothing, so a row with a null symbol is never kept.
-
-    It is built from a join instead of `where_in`, because Deephaven 42.7's `where_in` delivers
-    a failure of each of its two tables to its result: when the watchlist fails and the table
-    fails after it, or both in one update cycle, the second failure trips an assertion that
-    ends the process. A watchlist that fails fails its stream too, so a `where_in` here would
-    end the process every time a watchlist failed. A join forwards the first failure of its
-    two tables and ignores the second.
+    A row is kept while its symbol is in the watchlist, and leaves when the symbol does: a
+    `where_in` on the watchlist's distinct symbols. A blink table stays a blink table.
+    Duplicate watchlist rows count once. A null watchlist row watches nothing, so a row with a
+    null symbol is never kept. When the watchlist and the table both fail, as they do when a
+    watchlist fails its stream, the result fails once.
 
     Call it where a result is built (the `build` of `SharedStreams.result`), inside the
     result's liveness scope, which then manages the tables it creates.
@@ -1075,9 +1067,7 @@ def watched_rows(table: Table, watchlist: Table, *, key: str = _SYMBOL) -> Table
     Returns:
         The table's rows whose symbol the watchlist holds, with the table's columns.
     """
-    marks = _watched_symbols(watchlist).update_view(f"{_WATCHED} = true")
-    joined = table.natural_join(marks, on=f"{key}={_SYMBOL}", joins=_WATCHED)
-    return joined.where(f"{_WATCHED} = true").drop_columns(_WATCHED)
+    return table.where_in(_watched_symbols(watchlist), f"{key}={_SYMBOL}")
 
 
 def latest_rows_since_added(blink: Table, watchlist: Table, keys: Sequence[str]) -> Table:
@@ -1096,8 +1086,7 @@ def latest_rows_since_added(blink: Table, watchlist: Table, keys: Sequence[str])
 
     Meant for `last_by()` keyed by `Symbol`: the aggregation remembers every key it has seen,
     and the filter after it hides what it remembers from before a symbol's latest join. Keys
-    that span symbols filter first instead (`watched_rows`). It is built from a join, for the
-    reason `watched_rows` gives.
+    that span symbols filter first instead (`watched_rows`).
 
     Call it where a result is built (the `build` of `SharedStreams.result`), inside the
     result's liveness scope, which then manages the tables it creates. It holds the update

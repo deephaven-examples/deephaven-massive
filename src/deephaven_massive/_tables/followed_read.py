@@ -32,10 +32,9 @@ never uses input tables, so it builds them from its own parts (`_build`)::
   (null vectors, which `ungroup` expands to no rows) for each part beyond its own, so no earlier
   part outlives it. Each download sends at least part 0, so a symbol with no rows is one empty
   row group.
-- `watched_rows` keeps only the symbols in the user's symbol table, as `where_in` would (it is
-  a join; its docstring says why), so a symbol's rows leave in the cycle its row leaves that
-  table. A blink symbol table is followed as its append-only form, so every symbol it has
-  delivered stays.
+- `watched_rows` keeps only the symbols in the user's symbol table, a `where_in`, so a
+  symbol's rows leave in the cycle its row leaves that table. A blink symbol table is followed
+  as its append-only form, so every symbol it has delivered stays.
 - The bookkeeping columns have hidden names (`_KEY` and the others), since a dataset has its
   own `Symbol` column, here a vector.
 

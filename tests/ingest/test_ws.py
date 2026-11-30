@@ -1463,8 +1463,8 @@ def test_a_failing_watchlist_fails_a_last_by_stream_once(
     dh_input_table: Callable[..., InputTable],
 ) -> None:
     # The watchlist fails the result first, and its stream's failure follows a few cycles
-    # later: a result that `where_in` filtered by the watchlist would get that second failure,
-    # and Deephaven ends the process on it.
+    # later: a `where_in` result gets that second failure, and Deephaven 42.9 and earlier end
+    # the process on it.
     source = dh_input_table({"Symbol": dtypes.string})
     source.add(new_table([string_col("Symbol", ["AAPL"])]))
     watchlist = dm.canonicalize_symbols(source, AssetClass.STOCKS, on_error=dm.OnError.RAISE)

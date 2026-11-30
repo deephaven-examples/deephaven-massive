@@ -54,23 +54,17 @@ workflow, runs on every push to `main` and by hand (Actions, Docs site, Run work
 jobs, build the site and publish to GitHub Pages, run only when the repository variable
 `PUBLISH_DOCS` is exactly `true`; otherwise both show as skipped, so a merge publishes nothing.
 
-Publish at the public launch, not before: GitHub Pages serves a private repository's site
-publicly on every plan except GitHub Enterprise Cloud. To turn publishing on:
+To turn publishing on:
 
-1. Under Settings, Pages, Build and deployment, set Source to "GitHub Actions".
+1. GitHub Pages must be enabled for the repository, with its source set to GitHub Actions.
 2. Under Settings, Secrets and variables, Actions, Variables, add the repository variable
-   `PUBLISH_DOCS` with the value `true`.
+   `PUBLISH_DOCS` with the value `true`. It must be a repository variable: the build job runs
+   in no environment, so a variable set only in an environment never reaches it.
 3. Publish the current `main`: under Actions, Docs site, choose Run workflow on `main`.
 
 The site is then at <https://deephaven-examples.github.io/deephaven-massive/>, and each push to `main`
 publishes it again. A custom domain also needs `site_url` in `zensical.toml` changed to match.
 
 To stop publishing, delete the variable or set it to anything but `true`. Later pushes skip
-both jobs, and the site stays online as last published. To take the site offline too, unpublish
-it under Settings, Pages, or delete the Pages site:
-
-```bash
-gh api --method DELETE repos/deephaven-examples/deephaven-massive/pages
-```
-
-Turning it back on after a deletion starts again from step 1.
+both jobs, and the site stays online as last published. Taking the site offline too means
+disabling GitHub Pages for the repository; turning it back on then starts again from step 1.

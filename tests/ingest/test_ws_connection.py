@@ -2268,10 +2268,10 @@ def test_a_refused_wildcard_is_the_feed_s_refusal_and_a_refused_symbol_its_own(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     # One status refuses a channel's wildcard and another channel's one symbol, before Massive
-    # answered either: the stream that asked for every symbol gets the feed's refusal, and the
-    # other, refused every symbol it was opened with, its symbol's. The refusal is one error of
-    # the connection, so it is alarmed once, whatever the kinds. One subscription is sent at a
-    # time, so Q.AAPL goes once T.* is left unconfirmed: a short wait keeps the test quick.
+    # answered either: the stream that asked for every symbol gets the feed's refusal, quoting
+    # the status, and the other, refused every symbol it was opened with, its own symbol's
+    # refusal. Each error is alarmed once. One subscription is sent at a time, so Q.AAPL goes
+    # once T.* is left unconfirmed: a short wait keeps the test quick.
     ws_session = make_ws_session(subscription_confirmation_timeout=0.05)
     fake_ws_server.auto_ack = False
     m = ws_session.session
@@ -2294,13 +2294,27 @@ def test_a_refused_wildcard_is_the_feed_s_refusal_and_a_refused_symbol_its_own(
     ids = {r["Dataset"]: r["StreamId"] for r in streams_of(ws_session, dh_to_pylist)}
     assert type(failed[ids["stocks.trades"]]) is FeedRefusalError
     assert type(failed[ids["stocks.quotes"]]) is EntitlementError
-    assert str(failed[ids["stocks.trades"]]).removeprefix("stocks.trades: ") == str(
-        failed[ids["stocks.quotes"]]
-    ).removeprefix("stocks.quotes: ")
+    fix = (
+        'To stream from another host, pass websocket_hosts={dm.AssetClass.STOCKS: "<host>"} '
+        "to dm.MassiveConfig."
+    )
+    assert str(failed[ids["stocks.trades"]]) == (
+        "stocks.trades: Massive answered the subscription to Q.AAPL and T.* on "
+        f'wss://socket.test/stocks: "no". {fix}'
+    )
+    assert str(failed[ids["stocks.quotes"]]) == (
+        "stocks.quotes: Massive answered the subscription to Q.AAPL on wss://socket.test/stocks: "
+        f'"no". {fix}'
+    )
     warned = [
-        r for r in caplog.records if r.levelno == logging.WARNING and '"no"' in r.getMessage()
+        r.getMessage()
+        for r in caplog.records
+        if r.levelno == logging.WARNING and '"no"' in r.getMessage()
     ]
-    assert len(warned) == 1
+    assert warned == [
+        str(failed[ids["stocks.trades"]]).removeprefix("stocks.trades: "),
+        str(failed[ids["stocks.quotes"]]).removeprefix("stocks.quotes: "),
+    ]
     m.release(every)
     m.release(one)
 

@@ -2,7 +2,7 @@
 
 Date: 2026-11-17
 
-Status: accepted
+Status: partly superseded: a `poll()` whose cycles' every row is withheld fails only after `max_outage`, by [142](0142-poll-cycle-every-row-unreadable-is-an-outage-not-a-failure.md)
 
 ## Question
 

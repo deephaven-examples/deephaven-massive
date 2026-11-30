@@ -60,6 +60,7 @@ from deephaven_massive._errors import (
     RowDataError,
     SymbolRefusalError,
     UnavailableSymbolError,
+    WithheldReadError,
     session_closed,
 )
 from deephaven_massive._ingest import (
@@ -5672,6 +5673,35 @@ def test_a_symbol_without_data_is_listed_when_a_later_path_fails_in_a_poll_cycle
     assert [(e.cause, e.symbol, e.detail) for e in events] == [
         (ProblemCause.UNAVAILABLE_SYMBOLS, "ZZZZ", f"Massive has no data for it {why}")
     ]
+
+
+def test_a_poll_cycle_of_all_whose_every_row_is_withheld_raises_the_withheld_read_error(
+    *, session: dm.MassiveSession, fake_rest: FakeRestServer
+) -> None:
+    # The table-level form of every row withheld, which the poller counts as a failed cycle,
+    # not as the RowDataError of a cause set to RAISE, which fails the table.
+    bad = {**AAPL_DIVIDEND, "frequency": 4.5}
+    fake_rest.reply(DIVIDENDS_PATH, Reply(envelope([bad, bad])))
+    q = query(session, DIVIDENDS, symbols=dm.ALL)
+    reader = _endpoints(session)._reader("poll", session._core.policy, waiter=Waiter.LIVE_TABLE)
+    with ThreadPoolExecutor(1) as pool, pytest.raises(WithheldReadError) as info:
+        reader.read_cycle(
+            DIVIDENDS,
+            q._request,
+            symbols=dm.ALL,
+            values=None,
+            record=lambda _: None,
+            on_recency=lambda _: None,
+            executor=pool,
+            cancel=Cancel(),
+            pace=rate_limits.PaceCheck("stocks.dividends poll()", 60.0),
+        )
+    assert str(info.value) == (
+        "stocks.dividends: Massive sent 2 rows of the read's symbols and window from GET "
+        "/stocks/v1/dividends, and the library could read none of them whole, so it withheld "
+        "them all. /stocks/v1/dividends: row 0: Frequency (wire key 'frequency') expects long, "
+        "got 4.5. m.problems() counts the withheld rows by cause and symbol."
+    )
 
 
 def test_unavailable_symbols_decides_what_a_read_does_with_a_symbol_without_data(

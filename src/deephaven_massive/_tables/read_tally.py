@@ -10,7 +10,9 @@ part.
 - **A read of one table** (`check`): a `fetch()` or `history()` that names no symbol
   (`dm.ALL`, a path without symbols), or a static one of a list, whose every row goes to its
   one table: it fails, whatever its policy, when it had rows and the library could read none
-  of them whole, a problem of every row it would publish.
+  of them whole, a problem of every row it would publish (`WithheldReadError`). A `poll()`
+  cycle of `dm.ALL` is checked the same way, and its poller counts such a failure as a failed
+  cycle, since the next cycle reads Massive's next answer.
 - **A read by symbol** (`judge`): each symbol is judged by its own rows, so one symbol's rows
   never fail another. A symbol fails when it got no row and the library withheld rows that
   were its own (`add_request`, by the asked symbol each withheld row would have gone to;
@@ -28,7 +30,7 @@ import threading
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from deephaven_massive._errors import RowDataError, WithheldSymbolError
+from deephaven_massive._errors import WithheldReadError, WithheldSymbolError
 from deephaven_massive._log_limits import counted, prose_list
 from deephaven_massive._tables.transports import SymbolFailure, SymbolRows
 from deephaven_massive._tables.withheld import WITHHELD_LISTED, Withheld, reason_sentence
@@ -185,7 +187,7 @@ class ReadTally:
                 self._sources.setdefault(source, None)
             self._requests.append(request)
 
-    def failure(self, dataset: str) -> RowDataError | None:
+    def failure(self, dataset: str) -> WithheldReadError | None:
         """Return the read's failure if the library could read none of its rows (`add`) whole.
 
         Logs the read's counts at DEBUG.
@@ -194,9 +196,9 @@ class ReadTally:
             dataset: The dataset, for the message.
 
         Returns:
-            The `RowDataError` of a read that had rows of its symbols and window and withheld
-            every one of them, whatever the read's policy, naming what the rows were read
-            from; None for any other read, one with no such rows included.
+            The `WithheldReadError` of a read that had rows of its symbols and window and
+            withheld every one of them, whatever the read's policy, naming what the rows were
+            read from; None for any other read, one with no such rows included.
         """
         with self._lock:
             asked, withheld, first = self._asked, self._withheld, self._first_reason
@@ -211,7 +213,7 @@ class ReadTally:
         if not asked or withheld < asked:
             return None
         withholding = _Withholding(asked, first, sources)
-        return RowDataError(
+        return WithheldReadError(
             _message(dataset, withholding, whose="of the read's symbols and window")
         )
 
@@ -222,7 +224,7 @@ class ReadTally:
             dataset: The dataset, for the message.
 
         Raises:
-            RowDataError: The read's `failure`, when it has one.
+            WithheldReadError: The read's `failure`, when it has one.
         """
         failure = self.failure(dataset)
         if failure is not None:

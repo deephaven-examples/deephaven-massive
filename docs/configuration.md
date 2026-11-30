@@ -158,8 +158,10 @@ A symbol fails when:
 - Massive refuses it.
 - Its request keeps failing with a temporary error, such as HTTP 503. See
   [`max_outage`](#setting-details).
-- The library can't read any row Massive sent for it, in a `poll()` or in a `fetch()` or
-  `history()` of a watchlist.
+- In a `poll()`, the library can't read any row Massive sends for it, cycle after cycle. See
+  [`max_outage`](#setting-details).
+- In a `fetch()` or `history()` of a watchlist, the library can't read any row Massive sent for
+  it.
 
 By default, a symbol Massive has no data for doesn't fail. It gets no rows.
 
@@ -189,8 +191,9 @@ Whatever the setting, each of these problems fails the whole table of a `fetch()
 - Every symbol the table started with fails. A table whose watchlist was empty when you called
   the method never fails this way.
 - The library can read none of the rows Massive sends. This applies to a `fetch()` or
-  `history()` of `dm.ALL` or of symbols in code, and to a `poll()` of `dm.ALL`.
-- A stream's or `poll()` table's outage outlasts [`max_outage`](#setting-details).
+  `history()` of `dm.ALL` or of symbols in code.
+- A stream's or `poll()` table's outage outlasts [`max_outage`](#setting-details). A `poll()`
+  cycle in which the library can read none of Massive's rows counts toward the outage.
 
 <!-- The settings below are generated from MassiveConfig by scripts/render_reference.py. Edit the class's docstring, not this part of the page. -->
 
@@ -354,12 +357,13 @@ table must fail at the first one. A stream or `poll()` table fails once its outa
 lasts `max_outage`:
 
 - A stream's outage is the time its connection is down.
-- A `poll()` table's outage is the time its polls keep failing or waiting for
-  Massive's answer.
+- A `poll()` table's outage is the time its polls keep failing, keep getting only
+  rows the library can't read, or wait for Massive's answer.
 
 A symbol whose reads keep failing with a temporary error stops being read after
-`max_outage`, in a `poll()` and in a `fetch()` or `history()` of a watchlist. Its
-row in `m.problems()` says why.
+`max_outage`, in a `poll()` and in a `fetch()` or `history()` of a watchlist. In a
+`poll()`, so does a symbol whose rows the library can't read, cycle after cycle.
+Its row in `m.problems()` says why.
 
 A failed table stays failed, so call the method again for a new one. See
 [Live table messages](troubleshooting.md#live-table-messages).

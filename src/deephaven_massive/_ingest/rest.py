@@ -2657,8 +2657,8 @@ class RestReader:
             The cycle's read (`poll.CycleRows`).
 
         Raises:
-            RowDataError: If the library could read none of the rows of a cycle of `ALL` whole,
-                whatever its policy.
+            WithheldReadError: If the library could read none of the rows of a cycle of `ALL`
+                whole, whatever its policy; the poller counts it as a failed cycle.
             MassiveError: A failure of the whole read, a refusal of the feed included,
                 any failure once the poller is stopped, or a failure of a cycle of `ALL`, as
                 `_read_one_cycle` raises it.

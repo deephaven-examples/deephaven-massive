@@ -38,6 +38,8 @@ from deephaven_massive._errors import (
     BrokenGuaranteeError,
     PermanentError,
     RowDataError,
+    WithheldReadError,
+    WithheldSymbolError,
 )
 from deephaven_massive._ingest.rest import RestEndpoints
 from deephaven_massive._massive import Cancel, DriftReport, Transport
@@ -233,12 +235,13 @@ def start(
     interval: float = 60.0,
     values: ValueTable | None = None,
     call: dm.ErrorPolicy | None = None,
+    spec: DatasetSpec = DIVIDENDS,
 ) -> Table:
     # `call` is the call's own policy, resolved over the session's as a dataset method does.
     policy = resolve_policy(call, m._core.config.on_error)
     return open_poll(
         m._core,
-        spec=DIVIDENDS,
+        spec=spec,
         request=Request(symbols=symbols, value_table=values, on_error=policy),
         interval=timedelta(seconds=interval),
         mode=mode,
@@ -1281,6 +1284,125 @@ def test_a_zero_max_outage_fails_a_poll_at_its_first_failed_cycle(
     until(lambda: pairs(again, dh_to_pylist) == [("AAPL", 1.0)])
     assert [r["State"] for r in stream_rows()] == ["FAILED", "RUNNING"]
     massive_session.release(again)
+
+
+ALL_WITHHELD = (
+    "stocks.dividends: Massive sent 2 rows of the read's symbols and window from GET "
+    "/stocks/v1/dividends, and the library could read none of them whole, so it withheld them "
+    "all. Row 0: Frequency expects long, got 4.5. m.problems() counts the withheld rows by "
+    "cause and symbol."
+)
+"""The failure of a cycle of `dm.ALL` whose every row the REST reader withheld."""
+
+
+def test_a_run_of_server_errors_and_withheld_cycles_is_one_outage(
+    *,
+    massive_session: dm.MassiveSession,
+    script: Script,
+    pollers: Pollers,
+    clock: FakeClock,
+    stream_rows: Callable[[], list[dict[str, Any]]],
+    published_failures: list[dm.MassiveError],
+    dh_to_pylist: ToPylist,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    # A cycle of ALL that Massive answers with HTTP 503 and later ones whose every row was
+    # withheld are one run of failed cycles: one span, one WARNING, and one outage, which fails
+    # the table at max_outage, quoting the latest error.
+    script.rows(("AAPL", 1.0))
+    with caplog.at_level(logging.WARNING, LOGGER):
+        table = start(massive_session, script=script, pollers=pollers, clock=clock, symbols=dm.ALL)
+        until(lambda: pairs(table, dh_to_pylist) == [("AAPL", 1.0)])
+        script.fail(outage())  # at 60 s, when the outage begins
+        next_cycle(clock)
+        for _ in range(4):  # at 120 to 300 s: under 300 s since the outage began
+            script.fail(WithheldReadError(ALL_WITHHELD))
+            next_cycle(clock)
+        assert stream_rows()[0]["State"] == "RUNNING"
+        (gap,) = problems_of(massive_session, dh_to_pylist, FAILED)
+        assert (gap["Detail"], gap["EndedAt"]) == (f"{FAILED_AFTER_GOOD}{ALL_WITHHELD}", None)
+        script.fail(WithheldReadError(ALL_WITHHELD))  # at 360 s: 300 s since it began
+        _last_cycle_fails_the_table(clock, pollers)
+        until(lambda: is_failed(table))
+    assert [m for m in caplog.messages if "a cycle failed" in m] == [
+        (
+            f"stocks.dividends poll() stream 1: a cycle failed. {ANSWER_503} Nothing to do: "
+            "the next cycle runs as scheduled."
+        )
+    ]
+    (row,) = stream_rows()
+    assert row["Error"] == (
+        "stocks.dividends poll(): every cycle since 2027-01-15T08:01:00Z has failed for 300 s, "
+        "reaching max_outage=300 s, so this table stopped and the rows since then may be "
+        f"missing. The latest error: {ALL_WITHHELD.removesuffix('.')}. Call "
+        "m.stocks.dividends again for a new live table."
+    )
+    # The withheld cycle may pass, as the message's advice assumes, but its error stays the
+    # RowDataError a fetch() fails with, behind the poll's own judgment of it.
+    (failure,) = published_failures
+    assert (failure.is_retryable, failure.is_bug) == (True, False)
+    judged = failure.__cause__
+    assert type(judged) is dm.MassiveError
+    assert judged.is_retryable
+    assert str(judged) == ALL_WITHHELD
+    assert isinstance(judged.__cause__, WithheldReadError)
+
+
+def test_a_zero_max_outage_fails_a_poll_whose_only_symbol_had_every_row_withheld(
+    *,
+    massive_session: dm.MassiveSession,
+    script: Script,
+    pollers: Pollers,
+    clock: FakeClock,
+    stream_rows: Callable[[], list[dict[str, Any]]],
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    # With no outage allowed, the first cycle whose every row was withheld fails the symbol,
+    # and with it the table, as an HTTP 503 would: Massive's data, logged at WARNING, no bug.
+    core = massive_session._core
+    monkeypatch.setattr(core, "config", dataclasses.replace(core.config, max_outage=0))
+    script.answer(("AAPL", NAN), ("AAPL", NAN), failed={})
+    with caplog.at_level(logging.WARNING, LOGGER):
+        table = start(
+            massive_session,
+            script=script,
+            pollers=pollers,
+            clock=clock,
+            mode=PollMode.APPEND,
+            symbols=("AAPL",),
+            spec=UNKEYED,
+        )
+        poller_of(pollers).thread.join(TIMEOUT)
+        until(lambda: is_failed(table))
+    failure = (
+        "AAPL has failed for 0 s, as long as max_outage=0 s allows. The latest error: "
+        f"{UNKEYED_AAPL} Call m.stocks.dividends again for a new live table."
+    )
+    (row,) = stream_rows()
+    assert (row["State"], row["Error"]) == ("FAILED", failure)
+    [logged] = [r for r in caplog.records if "stream 1 failed" in r.getMessage()]
+    assert (logged.levelno, logged.getMessage()) == (
+        logging.WARNING,
+        f"stocks.dividends poll() stream 1 failed: {failure}",
+    )
+
+
+def test_a_poll_judges_only_the_forms_of_every_row_withheld_anew() -> None:
+    # A form of every row withheld may pass in a poll, behind an error that is no
+    # PermanentError; a RowDataError of a cause set to RAISE stays fatal, as it is.
+    for withheld in (WithheldSymbolError("a"), WithheldReadError("b")):
+        judged = poll._may_pass_next_cycle(withheld)
+        assert type(judged) is dm.MassiveError
+        assert (str(judged), judged.is_retryable, judged.is_bug, judged.source) == (
+            str(withheld),
+            True,
+            False,
+            withheld.source,
+        )
+        assert judged.__cause__ is withheld
+    raised = RowDataError("c")
+    assert poll._may_pass_next_cycle(raised) is raised
 
 
 def test_a_reactive_symbol_table_is_read_each_cycle(
@@ -2974,7 +3096,7 @@ def test_a_row_with_a_null_poll_key_is_withheld_quietly_under_ignore(
 
 
 @pytest.mark.parametrize("msft", [["m"], []], ids=["other symbol has rows", "no rows"])
-def test_a_symbol_whose_every_row_has_a_null_poll_key_fails_on_its_own(
+def test_a_symbol_whose_every_row_has_a_null_poll_key_is_read_again_on_its_own(
     *,
     feed_session: dm.MassiveSession,
     fake_rest: FakeRestServer,
@@ -2982,7 +3104,8 @@ def test_a_symbol_whose_every_row_has_a_null_poll_key_fails_on_its_own(
     msft: list[str],
 ) -> None:
     # One symbol's unkeyed rows never fail another's, even one Massive sent no rows for this
-    # cycle: AAPL fails alone with a span of its own, and its withheld rows are listed.
+    # cycle: AAPL alone is retried, since the next cycle reads Massive's next answer, with a
+    # span of its own, and its withheld rows are listed.
     others = [{"id": i, "ticker": "MSFT", "currency": "USD"} for i in msft]
     fake_rest.reply(PATH, Reply(envelope([NULL_ID, NULL_ID, *others])))
     q = build_query(
@@ -2993,11 +3116,12 @@ def test_a_symbol_whose_every_row_has_a_null_poll_key_fails_on_its_own(
         start="2025-01-02",
     )
     table = q.poll(60, mode=PollMode.APPEND)
-    until(lambda: problems_of(feed_session, dh_to_pylist, READ_FAILED) != [])
+    until(lambda: problems_of(feed_session, dh_to_pylist, RETRYING) != [])
     until(lambda: [row["Id"] for row in dh_to_pylist(table)] == msft)
     (row,) = streams_of(feed_session, dh_to_pylist)
     assert (row["State"], row["Error"]) == ("RUNNING", None)
-    (span,) = problems_of(feed_session, dh_to_pylist, READ_FAILED)
+    assert problems_of(feed_session, dh_to_pylist, READ_FAILED) == []
+    (span,) = problems_of(feed_session, dh_to_pylist, RETRYING)
     assert (span["Symbol"], span["EndedAt"]) == ("AAPL", None)
     assert span["Detail"] == (
         "stocks.dividends: Massive sent 2 rows for AAPL from GET /stocks/v1/dividends, and the "
@@ -3009,70 +3133,149 @@ def test_a_symbol_whose_every_row_has_a_null_poll_key_fails_on_its_own(
     assert (withheld["Symbol"], withheld["Rows"]) == ("AAPL", 2)
 
 
-def test_a_poll_whose_only_symbol_has_a_null_poll_key_in_every_row_fails(
-    *, feed_session: dm.MassiveSession, fake_rest: FakeRestServer, dh_to_pylist: ToPylist
-) -> None:
-    # Every symbol of the first cycle failed, so the table fails, whatever the policy.
-    fake_rest.reply(PATH, Reply(envelope([NULL_ID, NULL_ID])))
-    q = build_query(
-        feed_session._core, FEED, query_type=FetchQuery, symbols=["AAPL"], start="2025-01-02"
-    )
-    table = q.poll(60, mode=PollMode.APPEND)
-    until(lambda: bool(table.j_table.isFailed()))
-    (row,) = streams_of(feed_session, dh_to_pylist)
-    assert row["State"] == "FAILED"
-    assert row["Error"] == (
-        "stocks.dividends: Massive sent 2 rows for AAPL from GET /stocks/v1/dividends, and the "
-        "library could read none of them whole, so it withheld them all. Row 0 of the cycle "
-        "has a null key column 'Id': {'Symbol': 'AAPL', 'Currency': 'USD'}. m.problems() "
-        "counts the withheld rows by cause and symbol."
-    )
-    assert row["RowsPublished"] == 0
+UNKEYED = dataclasses.replace(DIVIDENDS, poll_keys=("CashAmount",))
+"""The test dataset keyed on `CashAmount`, so a row with a NaN amount has a null poll key."""
+
+NAN = float("nan")
+
+UNKEYED_AAPL = (
+    "stocks.dividends: Massive sent 2 rows for AAPL from GET /stocks/v1/dividends, and the "
+    "library could read none of them whole, so it withheld them all. Row 0 of the cycle has a "
+    "null key column 'CashAmount': {'Symbol': 'AAPL', 'CashAmount': nan}. m.problems() counts "
+    "the withheld rows by cause and symbol."
+)
+"""AAPL's failure in a cycle whose two AAPL rows both have a null poll key."""
 
 
-@pytest.mark.parametrize("count", [1, 2])
-def test_a_cycle_of_one_table_whose_every_row_has_a_null_poll_key_fails_it(
+def test_a_poll_whose_only_symbol_has_a_null_poll_key_in_every_row_fails_after_max_outage(
     *,
     massive_session: dm.MassiveSession,
     script: Script,
     pollers: Pollers,
     clock: FakeClock,
+    stream_rows: Callable[[], list[dict[str, Any]]],
     dh_to_pylist: ToPylist,
+) -> None:
+    # The only symbol is read again each cycle while every row it gets is unreadable, since the
+    # next cycle reads Massive's next answer, and the table fails only once those failures
+    # have lasted max_outage, as for an HTTP 503.
+    script.answer(("AAPL", NAN), ("AAPL", NAN), failed={})
+    table = start(
+        massive_session,
+        script=script,
+        pollers=pollers,
+        clock=clock,
+        mode=PollMode.APPEND,
+        symbols=("AAPL",),
+        spec=UNKEYED,
+    )
+    for _ in range(4):  # failures at 60 to 240 s: AAPL is due again at each cycle
+        script.answer(("AAPL", NAN), ("AAPL", NAN), failed={})
+        next_cycle(clock)
+        (row,) = stream_rows()
+        assert (row["State"], row["Error"]) == ("RUNNING", None)
+    (span,) = problems_of(massive_session, dh_to_pylist, RETRYING)
+    assert (span["Symbol"], span["Detail"], span["EndedAt"]) == ("AAPL", UNKEYED_AAPL, None)
+    assert len(script.symbols) == 5
+    script.answer(("AAPL", NAN), ("AAPL", NAN), failed={})  # 300 s after its first failure
+    _last_cycle_fails_the_table(clock, pollers)
+    until(lambda: is_failed(table))
+    (row,) = stream_rows()
+    assert (row["State"], row["Error"], row["RowsPublished"]) == (
+        "FAILED",
+        (
+            f"AAPL has failed for 300 s, as long as max_outage=300 s allows. The latest error: "
+            f"{UNKEYED_AAPL} Call m.stocks.dividends again for a new live table."
+        ),
+        0,
+    )
+    assert [s for s, _ in spans(massive_session, dh_to_pylist, READ_FAILED)] == ["AAPL"]
+    withheld = problems_of(massive_session, dh_to_pylist, ProblemCause.UNREADABLE_KEYS)
+    assert {(r["Symbol"], r["Rows"]) for r in withheld} == {("AAPL", 12)}  # 2 in each cycle
+
+
+@pytest.mark.parametrize("count", [1, 2])
+def test_a_cycle_of_one_table_whose_every_row_has_a_null_poll_key_is_a_failed_cycle(
+    *,
+    massive_session: dm.MassiveSession,
+    script: Script,
+    pollers: Pollers,
+    clock: FakeClock,
+    stream_rows: Callable[[], list[dict[str, Any]]],
+    dh_to_pylist: ToPylist,
+    caplog: pytest.LogCaptureFixture,
     count: int,
 ) -> None:
-    # A poll of ALL has one table: a problem of every row the cycle read fails it.
-    script.rows(*[("AAPL", float("nan"))] * count)
-    table = open_poll(
-        massive_session._core,
-        spec=dataclasses.replace(DIVIDENDS, poll_keys=("CashAmount",)),
-        request=Request(symbols=dm.ALL),
-        interval=timedelta(seconds=60),
-        mode=PollMode.APPEND,
-        query="<Query test>",
-        read=script,
-        pollers=pollers,
-        host="api.massive.com",
-        path=PATH,
-        recency=None,
-        clock=clock,
-        stop=threading.Event(),
-    )
-    until(lambda: is_failed(table))
-    (row,) = streams_of(massive_session, dh_to_pylist)
+    # A poll of ALL has one table, so a cycle whose every row was withheld is a failed cycle,
+    # as one Massive answers with HTTP 503: a good cycle ends it, and failures for max_outage
+    # fail the table, which keeps the rows it had.
     sent = (
         "the 1 row Massive sent this cycle has a null key column, so the library withheld it"
         if count == 1
         else "every one of the 2 rows Massive sent this cycle has a null key column, so the "
         "library withheld them all"
     )
-    assert row["Error"] == (
+    failure = (
         f"stocks.dividends poll(): {sent}. Row 0 of the cycle has a null key column "
         "'CashAmount': {'Symbol': 'AAPL', 'CashAmount': nan}. m.problems() counts the withheld "
         "rows by cause and symbol."
     )
+    script.rows(*[("AAPL", NAN)] * count)
+    with caplog.at_level(logging.INFO, LOGGER):
+        table = start(
+            massive_session,
+            script=script,
+            pollers=pollers,
+            clock=clock,
+            mode=PollMode.APPEND,
+            symbols=dm.ALL,
+            spec=UNKEYED,
+        )
+        until(lambda: problems_of(massive_session, dh_to_pylist, FAILED) != [])
+        (row,) = stream_rows()
+        assert (row["State"], row["Error"]) == ("RUNNING", None)
+        (gap,) = problems_of(massive_session, dh_to_pylist, FAILED)
+        assert (gap["Detail"], gap["EndedAt"]) == (
+            (
+                "A cycle failed, and none has succeeded since the poll started at "
+                f"2027-01-15T08:00:00Z: {failure}"
+            ),
+            None,
+        )
+        script.rows(("AAPL", 1.0))  # a good cycle at 60 s ends the run
+        next_cycle(clock)
+        until(lambda: pairs(table, dh_to_pylist) == [("AAPL", 1.0)])
+    (gap,) = problems_of(massive_session, dh_to_pylist, FAILED)
+    assert gap["EndedAt"] is not None
+    assert (
+        caplog.messages.count(
+            f"stocks.dividends poll() stream 1: a cycle failed. {failure} Nothing to do: the next "
+            "cycle runs as scheduled."
+        )
+        == 1
+    )
+    assert (
+        "stocks.dividends poll() stream 1: a cycle succeeded again; rows from "
+        "2027-01-15T08:00:00Z to 2027-01-15T08:01:00Z may be missing, recorded in m.problems()"
+    ) in caplog.messages
+    for _ in range(5):  # failures at 120 to 360 s: under 300 s since the outage began
+        script.rows(*[("AAPL", NAN)] * count)
+        next_cycle(clock)
+    assert stream_rows()[0]["State"] == "RUNNING"
+    script.rows(*[("AAPL", NAN)] * count)  # 300 s after the outage began at 120 s
+    _last_cycle_fails_the_table(clock, pollers)
+    until(lambda: is_failed(table))
+    (row,) = stream_rows()
+    assert row["Error"] == (
+        "stocks.dividends poll(): every cycle since 2027-01-15T08:02:00Z has failed for 300 s, "
+        "reaching max_outage=300 s, so this table stopped and the rows since then may be "
+        f"missing. The latest error: {failure.removesuffix('.')}. Call m.stocks.dividends "
+        "again for a new live table."
+    )
+    assert pairs(table, dh_to_pylist) == [("AAPL", 1.0)]  # a failed table keeps its rows
 
 
-def test_a_value_whose_every_row_has_a_null_poll_key_fails_on_its_own(
+def test_a_value_whose_every_row_has_a_null_poll_key_is_read_again_on_its_own(
     *,
     massive_session: dm.MassiveSession,
     script: Script,
@@ -3082,7 +3285,8 @@ def test_a_value_whose_every_row_has_a_null_poll_key_fails_on_its_own(
     dh_to_pylist: ToPylist,
 ) -> None:
     # A poll of values judges each value by the rows read for it, whatever symbol they name:
-    # ES's two rows are unkeyed, so ES fails alone under its own name, and NQ's row publishes.
+    # ES's two rows are unkeyed, so ES alone is read again under its own name, and NQ's row
+    # publishes.
     _, values = product_codes(dh_input_table, "ES", "NQ")
     data = [
         {"Symbol": "ESH6", "CashAmount": None},
@@ -3108,9 +3312,10 @@ def test_a_value_whose_every_row_has_a_null_poll_key_fails_on_its_own(
         stop=threading.Event(),
     )
     until(lambda: [row["Symbol"] for row in dh_to_pylist(table)] == ["NQH6"])
-    until(lambda: problems_of(massive_session, dh_to_pylist, READ_FAILED) != [])
+    until(lambda: problems_of(massive_session, dh_to_pylist, RETRYING) != [])
     assert not is_failed(table)
-    (span,) = problems_of(massive_session, dh_to_pylist, READ_FAILED)
+    assert problems_of(massive_session, dh_to_pylist, READ_FAILED) == []
+    (span,) = problems_of(massive_session, dh_to_pylist, RETRYING)
     assert (span["Symbol"], span["EndedAt"]) == ("ES", None)
     assert span["Detail"].startswith(
         "stocks.dividends: Massive sent 2 rows for ES from GET /stocks/v1/dividends, and the "
@@ -3729,6 +3934,16 @@ def outage() -> dm.MassiveError:
     return dm.MassiveError(ANSWER_503, status=503)
 
 
+def every_row_withheld() -> dm.MassiveError:
+    # A symbol's failure because the library withheld every row Massive sent for it, which a
+    # poll reads again as it does an HTTP 503.
+    return WithheldSymbolError(UNKEYED_AAPL)
+
+
+MAY_PASS = {"HTTP 503": outage, "every row withheld": every_row_withheld}
+"""The failures of a symbol that a poll reads again until they last max_outage."""
+
+
 def symbol_watchlist(
     dh_input_table: Callable[..., InputTable], *symbols: str
 ) -> tuple[InputTable, SymbolTable]:
@@ -3811,6 +4026,7 @@ def test_a_symbols_failing_request_leaves_the_others_rows_and_keeps_its_replace_
     assert spans(massive_session, dh_to_pylist, RETRYING) == [("MSFT", False)]
 
 
+@pytest.mark.parametrize("failure", MAY_PASS.values(), ids=MAY_PASS.keys())
 def test_a_symbol_failing_for_max_outage_is_failed_and_its_replace_keys_leave(
     *,
     massive_session: dm.MassiveSession,
@@ -3818,14 +4034,18 @@ def test_a_symbol_failing_for_max_outage_is_failed_and_its_replace_keys_leave(
     pollers: Pollers,
     clock: FakeClock,
     dh_to_pylist: ToPylist,
+    failure: Callable[[], dm.MassiveError],
 ) -> None:
     script.answer(("AAPL", 1.0), ("MSFT", 2.0), failed={})
     table = start(massive_session, script=script, pollers=pollers, clock=clock)
     until(lambda: pairs(table, dh_to_pylist) == [("AAPL", 1.0), ("MSFT", 2.0)])
     cycles = int(massive_session._core.config.max_outage // 60) + 1
-    for _ in range(cycles):
-        script.answer(("AAPL", 3.0), failed={"MSFT": outage()})
+    for cycle in range(cycles):
+        script.answer(("AAPL", 3.0), failed={"MSFT": failure()})
         next_cycle(clock)
+        if cycle == 0:  # its keys stay while it is read again
+            until(lambda: pairs(table, dh_to_pylist) == [("AAPL", 3.0), ("MSFT", 2.0)])
+            assert spans(massive_session, dh_to_pylist, RETRYING) == [("MSFT", True)]
     until(lambda: pairs(table, dh_to_pylist) == [("AAPL", 3.0)])
     assert spans(massive_session, dh_to_pylist, READ_FAILED) == [("MSFT", True)]
     assert not is_failed(table)
@@ -3941,10 +4161,15 @@ def test_a_cycle_where_every_symbol_fails_for_now_is_a_failed_cycle(
     assert row["EndedAt"] is not None
 
 
-def _five_minutes_of_failures(script: Script, clock: FakeClock, *symbols: str) -> None:
+def _five_minutes_of_failures(
+    script: Script,
+    clock: FakeClock,
+    *symbols: str,
+    failure: Callable[[], dm.MassiveError] = outage,
+) -> None:
     # Cycles at 60 to 240 s in which every symbol fails for now; the outage begins at 60 s.
     for _ in range(4):
-        script.answer(failed={symbol: outage() for symbol in symbols})
+        script.answer(failed={symbol: failure() for symbol in symbols})
         next_cycle(clock)
 
 
@@ -3961,6 +4186,7 @@ OUTAGE_OWNERS = {
 }
 
 
+@pytest.mark.parametrize("failure", MAY_PASS.values(), ids=MAY_PASS.keys())
 @pytest.mark.parametrize(
     ("listed", "at_300", "deleted", "added", "read", "fails"),
     OUTAGE_OWNERS.values(),
@@ -3981,6 +4207,7 @@ def test_an_outage_ends_once_the_table_reads_none_of_its_symbols(
     added: tuple[str, ...],
     read: tuple[str, ...],
     fails: bool,
+    failure: Callable[[], dm.MassiveError],
 ) -> None:
     # A symbol that replaces a failing one gets the whole max_outage; the outage goes on while
     # the table still reads one of the symbols it is of, and when a cycle of it failed whole.
@@ -3988,10 +4215,10 @@ def test_an_outage_ends_once_the_table_reads_none_of_its_symbols(
     script.answer(*((symbol, 1.0) for symbol in listed), failed={})
     table = start(massive_session, script=script, pollers=pollers, clock=clock, symbols=symbols)
     until(lambda: len(pairs(table, dh_to_pylist)) == len(listed))
-    _five_minutes_of_failures(script, clock, *listed)
+    _five_minutes_of_failures(script, clock, *listed, failure=failure)
     match at_300:
         case "for now":
-            script.answer(failed={symbol: outage() for symbol in listed})
+            script.answer(failed={symbol: failure() for symbol in listed})
         case "for good":
             script.answer(failed={symbol: refusal() for symbol in listed})
         case "whole":
@@ -4001,7 +4228,7 @@ def test_an_outage_ends_once_the_table_reads_none_of_its_symbols(
         watch.delete(new_table([string_col("Symbol", list(deleted))]))
     if added:
         watch.add(new_table([string_col("Symbol", list(added))]))
-    script.answer(failed={symbol: outage() for symbol in read})
+    script.answer(failed={symbol: failure() for symbol in read})
     if fails:
         _last_cycle_fails_the_table(clock, pollers)
         assert script.symbols[-1] == read
@@ -4016,13 +4243,13 @@ def test_an_outage_ends_once_the_table_reads_none_of_its_symbols(
     assert script.symbols[-1] == read
     assert stream_rows()[0]["State"] == "RUNNING"
     for _ in range(4):  # failures at 420 to 600 s: under 300 s since the new outage began
-        script.answer(failed={symbol: outage() for symbol in read})
+        script.answer(failed={symbol: failure() for symbol in read})
         next_cycle(clock)
     assert stream_rows()[0]["State"] == "RUNNING"
     # One run of failed cycles all along: its span starts where rows first went missing.
     (gap,) = problems_of(massive_session, dh_to_pylist, FAILED)
     assert (utc(gap["SpanStart"]), gap["EndedAt"]) == ("2027-01-15T08:01:00Z", None)
-    script.answer(failed={symbol: outage() for symbol in read})  # 300 s into the new outage
+    script.answer(failed={symbol: failure() for symbol in read})  # 300 s into the new outage
     _last_cycle_fails_the_table(clock, pollers)
     until(lambda: is_failed(table))
     (row,) = stream_rows()

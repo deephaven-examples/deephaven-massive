@@ -3941,6 +3941,179 @@ def test_a_cycle_where_every_symbol_fails_for_now_is_a_failed_cycle(
     assert row["EndedAt"] is not None
 
 
+def _five_minutes_of_failures(script: Script, clock: FakeClock, *symbols: str) -> None:
+    # Cycles at 60 to 240 s in which every symbol fails for now; the outage begins at 60 s.
+    for _ in range(4):
+        script.answer(failed={symbol: outage() for symbol in symbols})
+        next_cycle(clock)
+
+
+# Each case: the watchlist, the cycle at 300 s (each symbol fails for now, fails for good, or
+# the cycle fails whole), the edits after it, the symbols the cycle at 360 s reads, and whether
+# that cycle, 300 s after the outage began, fails the table.
+OUTAGE_OWNERS = {
+    "unchanged": (("AAPL",), "for now", (), (), ("AAPL",), True),
+    "replaced": (("AAPL",), "for now", ("AAPL",), ("MSFT",), ("MSFT",), False),
+    "one of two left": (("AAPL", "MSFT"), "for now", ("MSFT",), (), ("AAPL",), True),
+    "deleted and added back": (("AAPL",), "for now", ("AAPL",), ("AAPL",), ("AAPL",), True),
+    "failed for good": (("AAPL",), "for good", (), ("MSFT",), ("MSFT",), False),
+    "after a cycle failed whole": (("AAPL",), "whole", ("AAPL",), ("MSFT",), ("MSFT",), True),
+}
+
+
+@pytest.mark.parametrize(
+    ("listed", "at_300", "deleted", "added", "read", "fails"),
+    OUTAGE_OWNERS.values(),
+    ids=OUTAGE_OWNERS.keys(),
+)
+def test_an_outage_ends_once_the_table_reads_none_of_its_symbols(
+    *,
+    massive_session: dm.MassiveSession,
+    script: Script,
+    pollers: Pollers,
+    clock: FakeClock,
+    stream_rows: Callable[[], list[dict[str, Any]]],
+    dh_to_pylist: ToPylist,
+    dh_input_table: Callable[..., InputTable],
+    listed: tuple[str, ...],
+    at_300: str,
+    deleted: tuple[str, ...],
+    added: tuple[str, ...],
+    read: tuple[str, ...],
+    fails: bool,
+) -> None:
+    # A symbol that replaces a failing one gets the whole max_outage; the outage goes on while
+    # the table still reads one of the symbols it is of, and when a cycle of it failed whole.
+    watch, symbols = symbol_watchlist(dh_input_table, *listed)
+    script.answer(*((symbol, 1.0) for symbol in listed), failed={})
+    table = start(massive_session, script=script, pollers=pollers, clock=clock, symbols=symbols)
+    until(lambda: len(pairs(table, dh_to_pylist)) == len(listed))
+    _five_minutes_of_failures(script, clock, *listed)
+    match at_300:
+        case "for now":
+            script.answer(failed={symbol: outage() for symbol in listed})
+        case "for good":
+            script.answer(failed={symbol: refusal() for symbol in listed})
+        case "whole":
+            script.fail(outage())
+    next_cycle(clock)
+    if deleted:
+        watch.delete(new_table([string_col("Symbol", list(deleted))]))
+    if added:
+        watch.add(new_table([string_col("Symbol", list(added))]))
+    script.answer(failed={symbol: outage() for symbol in read})
+    if fails:
+        _last_cycle_fails_the_table(clock, pollers)
+        assert script.symbols[-1] == read
+        until(lambda: is_failed(table))
+        (row,) = stream_rows()
+        assert row["Error"].startswith(
+            "stocks.dividends poll(): every cycle since 2027-01-15T08:01:00Z has failed for "
+            "300 s, reaching max_outage=300 s,"
+        )
+        return
+    next_cycle(clock)
+    assert script.symbols[-1] == read
+    assert stream_rows()[0]["State"] == "RUNNING"
+    for _ in range(4):  # failures at 420 to 600 s: under 300 s since the new outage began
+        script.answer(failed={symbol: outage() for symbol in read})
+        next_cycle(clock)
+    assert stream_rows()[0]["State"] == "RUNNING"
+    # One run of failed cycles all along: its span starts where rows first went missing.
+    (gap,) = problems_of(massive_session, dh_to_pylist, FAILED)
+    assert (utc(gap["SpanStart"]), gap["EndedAt"]) == ("2027-01-15T08:01:00Z", None)
+    script.answer(failed={symbol: outage() for symbol in read})  # 300 s into the new outage
+    _last_cycle_fails_the_table(clock, pollers)
+    until(lambda: is_failed(table))
+    (row,) = stream_rows()
+    assert row["Error"].startswith(
+        "stocks.dividends poll(): every cycle since 2027-01-15T08:06:00Z has failed for 300 s, "
+        "reaching max_outage=300 s,"
+    )
+
+
+def test_a_run_whose_outage_ended_reports_its_gap_from_its_first_failed_cycle(
+    *,
+    massive_session: dm.MassiveSession,
+    script: Script,
+    pollers: Pollers,
+    clock: FakeClock,
+    dh_to_pylist: ToPylist,
+    dh_input_table: Callable[..., InputTable],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    # AAPL fails at 60 s and MSFT replaces it: MSFT's failure at 120 s begins a new outage, but
+    # the run, and the rows that may be missing, still start at 60 s.
+    watch, symbols = symbol_watchlist(dh_input_table, "AAPL")
+    script.answer(("AAPL", 1.0), failed={})
+    table = start(massive_session, script=script, pollers=pollers, clock=clock, symbols=symbols)
+    until(lambda: pairs(table, dh_to_pylist) == [("AAPL", 1.0)])
+    script.answer(failed={"AAPL": outage()})
+    next_cycle(clock)
+    clock.wait_for_sleepers(1)
+    watch.delete(new_table([string_col("Symbol", ["AAPL"])]))
+    watch.add(new_table([string_col("Symbol", ["MSFT"])]))
+    script.answer(failed={"MSFT": outage()})
+    next_cycle(clock)
+    script.answer(("MSFT", 2.0), failed={})
+    with caplog.at_level(logging.INFO, LOGGER):
+        next_cycle(clock)
+    until(lambda: pairs(table, dh_to_pylist) == [("MSFT", 2.0)])
+    assert (
+        "stocks.dividends poll() stream 1: a cycle succeeded again; rows from "
+        "2027-01-15T08:01:00Z to 2027-01-15T08:03:00Z may be missing, recorded in m.problems()"
+    ) in caplog.messages
+    (gap,) = problems_of(massive_session, dh_to_pylist, FAILED)
+    assert (utc(gap["SpanStart"]), gap["EndedAt"] is not None) == ("2027-01-15T08:01:00Z", True)
+
+
+def test_a_running_cycle_of_a_replacing_symbol_gets_the_whole_max_outage(
+    *,
+    massive_session: dm.MassiveSession,
+    script: Script,
+    pollers: Pollers,
+    clock: FakeClock,
+    stream_rows: Callable[[], list[dict[str, Any]]],
+    dh_to_pylist: ToPylist,
+    dh_input_table: Callable[..., InputTable],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    # AAPL fails from 60 s; MSFT replaces it, and the cycle at 180 s that reads MSFT gets no
+    # page. The watch counts that cycle from its own start, not from AAPL's outage.
+    watch, symbols = symbol_watchlist(dh_input_table, "AAPL")
+    script.answer(("AAPL", 1.0), failed={})
+    table = start(massive_session, script=script, pollers=pollers, clock=clock, symbols=symbols)
+    until(lambda: pairs(table, dh_to_pylist) == [("AAPL", 1.0)])
+    for _ in range(2):
+        script.answer(failed={"AAPL": outage()})
+        next_cycle(clock)
+    clock.wait_for_sleepers(1)
+    watch.delete(new_table([string_col("Symbol", ["AAPL"])]))
+    watch.add(new_table([string_col("Symbol", ["MSFT"])]))
+    with caplog.at_level(logging.DEBUG, LOGGER):
+        clock.advance(60.0)
+        until(lambda: len(script.symbols) == 4)
+    assert script.symbols[-1] == ("MSFT",)
+    assert (
+        "stocks.dividends poll() stream 1: the table no longer reads the symbols whose failures "
+        "began the outage at 2027-01-15T08:01:00Z (1 [AAPL]), so the outage ends and the next "
+        "failed cycle begins a new one"
+    ) in caplog.messages
+    clock.advance(300.0)  # 360 s after AAPL's outage began, 300 s into the cycle
+    pollers.check_running()
+    assert not script.cancel.is_set()
+    clock.advance(1.0)
+    pollers.check_running()
+    assert script.cancel.is_set()
+    script.answer(failed={"MSFT": outage()})  # the read returns, and nothing is published
+    until(lambda: is_failed(table))
+    (row,) = stream_rows()
+    assert row["Error"].startswith(
+        "stocks.dividends poll(): the cycle running since 2027-01-15T08:03:00Z has received "
+        "nothing for 301 s, longer than max_outage=300 s,"
+    )
+
+
 def test_a_refused_symbol_racing_its_watchlist_edits_leaves_the_table_running(
     *,
     routed_session: dm.MassiveSession,

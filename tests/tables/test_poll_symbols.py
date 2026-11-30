@@ -164,6 +164,28 @@ def test_only_a_retrying_listed_symbol_holds_its_keys() -> None:
     ]
 
 
+# --- reads --------------------------------------------------------------------------------------
+
+
+def test_a_listed_symbol_is_read_until_it_fails_for_good_or_leaves() -> None:
+    symbols = names()
+    symbols.due(("AAPL", "IBM", "MSFT", "TSLA"), now=0.0)
+    symbols.settle(
+        ("AAPL", "IBM", "MSFT", "TSLA"),
+        {"AAPL": refused(), "IBM": busy()},
+        now=0.0,
+        at=AT,
+        since=AT,
+    )
+    symbols.due(("AAPL", "IBM", "MSFT"), now=1.0)  # TSLA leaves; IBM waits for its retry
+    assert [symbols.reads(name) for name in ("AAPL", "IBM", "MSFT", "TSLA")] == [
+        False,
+        True,
+        True,
+        False,
+    ]
+
+
 # --- settle -------------------------------------------------------------------------------------
 
 
@@ -174,6 +196,7 @@ def test_a_cycle_with_one_answer_is_good_and_spans_each_failure() -> None:
         ("AAPL", "IBM", "MSFT"), {"AAPL": refused(), "IBM": busy()}, now=0.0, at=AT, since=AT
     )
     assert (settled.answered, settled.failure, settled.fatal) == (True, None, None)
+    assert settled.may_pass == {"IBM"}  # AAPL's refusal is final
     assert spans_by_cause(settled) == {
         ProblemCause.REFUSED_SYMBOLS: {"AAPL"},
         ProblemCause.SYMBOL_READ_RETRYING: {"IBM"},
@@ -190,6 +213,7 @@ def test_a_cycle_where_nothing_answered_fails_on_a_failure_that_may_pass() -> No
         ("IBM", "MSFT"), {"IBM": error, "MSFT": busy()}, now=1.0, at=AT, since=AT
     )
     assert (settled.answered, settled.failure, settled.fatal) == (False, error, None)
+    assert settled.may_pass == {"IBM", "MSFT"}
 
 
 def test_a_cycle_whose_failures_are_all_final_is_neutral() -> None:

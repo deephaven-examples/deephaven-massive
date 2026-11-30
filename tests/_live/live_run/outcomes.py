@@ -48,7 +48,10 @@ OUTCOMES_OPTION: Final = "--live-outcomes"
 COLLECTION_OPTION: Final = "--live-collection"
 """The option that names the file the plugin writes the collected tests to."""
 
-PROBLEM_FIXED_REASON: Final = "the check passed: Massive fixed the problem, so close its issue"
+PROBLEM_FIXED_REASON: Final = (
+    "the check passed: Massive fixed what it checks, so close its issue once its checks show "
+    "the whole problem fixed"
+)
 """The reason of a `problem fixed` check."""
 
 _ITEMS: dict[str, list[str]] = {}

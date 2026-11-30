@@ -11,7 +11,8 @@ so:
 - the problem still shows: `expect_fixed` raises `ProblemShownError`, and pytest reports an
   expected failure (XFAIL), outcome `PRESENT`;
 - Massive fixed it: the check passes, and pytest reports the strict unexpected pass (XPASS) as a
-  failure whose reason names the issue to close, outcome `FIXED`;
+  failure whose reason names the issue to close once its checks show the whole problem fixed,
+  outcome `FIXED`;
 - Massive refused a request: the live tests' refusal hook skips the check, quoting Massive;
 - anything else fails (a network error, an empty answer, a failed precondition): an exception
   other than `ProblemShownError` is a plain failure, never taken for the problem or its fix.
@@ -105,11 +106,12 @@ def reason(issue: int) -> str:
         issue: The issue's number.
 
     Returns:
-        The reason, naming the issue to close when the check passes.
+        The reason, naming the issue to close once its checks show the whole problem fixed.
     """
     return (
         f"a check of the open Massive problem of issue #{issue}: it fails while the problem "
-        f"lasts, and a pass means Massive fixed it, so close issue #{issue}"
+        f"lasts, and a pass means Massive fixed what it checks, so close issue #{issue} once "
+        "its checks show the whole problem fixed"
     )
 
 

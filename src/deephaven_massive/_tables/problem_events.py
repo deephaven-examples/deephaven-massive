@@ -159,9 +159,8 @@ CAUSES: Final[Mapping[ProblemCause, CauseTraits]] = MappingProxyType(
             source=_USER,
             action=ProblemAction.SKIPPED,
             span=True,
-            summary="A value of a watchlist or other table you pass isn't Massive's exact ticker, "
-            "or `dm.canonicalize_symbols` couldn't convert it, so its row is skipped. A "
-            "`fetch()`, `history()`, or stream of a static table lists it once.",
+            summary="A value in a table you pass isn't Massive's exact ticker, so its row is "
+            "skipped. A value `dm.canonicalize_symbols` couldn't convert is skipped too.",
             fix="Fix or delete the row. Massive's lists, such as `m.reference.tickers()`, show "
             "its spelling.",
         ),
@@ -172,19 +171,16 @@ CAUSES: Final[Mapping[ProblemCause, CauseTraits]] = MappingProxyType(
             span=False,
             summary="Massive sent a row whose symbol the library can't read as Massive's ticker. "
             "The row is left out.",
-            fix="The library withheld the row because Massive sent it in a form the library "
-            "can't read. `Detail` gives what Massive sent and why, for a report to Massive. "
-            "Set `unreadable_symbols` to `dm.OnError.IGNORE` to quiet it, or to "
-            "`dm.OnError.RAISE` to fail the table.",
+            fix="`Detail` gives what Massive sent and why, for a report to Massive. "
+            "To quiet it or fail the table, set `unreadable_symbols` in "
+            "[`on_error`](configuration.md#on-error).",
         ),
         _C.UNAVAILABLE_SYMBOLS: CauseTraits(
             policy="unavailable_symbols",
             source=_MASSIVE,
             action=ProblemAction.SKIPPED,
             span=False,
-            summary="Massive has no data for the symbol. It answered HTTP 404, or a snapshot "
-            "row's `error` was `NOT_FOUND`. "
-            "For a crypto pair, the pair isn't on Massive's crypto ticker list.",
+            summary="Massive has no data for the symbol. `Detail` gives its answer.",
             fix="Look the symbol up in Massive's lists, such as `m.reference.tickers()`.",
         ),
         _C.REFUSED_SYMBOLS: CauseTraits(
@@ -216,10 +212,9 @@ CAUSES: Final[Mapping[ProblemCause, CauseTraits]] = MappingProxyType(
             span=False,
             summary="Massive answered a call's request with a row of a symbol the call "
             "didn't ask for. The row is left out.",
-            fix="Nothing, if the row is Massive's answer about another instrument. To read "
-            "that symbol, name it in the call or add it to the watchlist. Set "
-            "`unrequested_symbols` to "
-            "`dm.OnError.IGNORE` to quiet it, or to `dm.OnError.RAISE` to fail the table.",
+            fix="To read that symbol, name it in the call or add it to the watchlist. To "
+            "quiet it or fail the table, set `unrequested_symbols` in "
+            "[`on_error`](configuration.md#on-error).",
         ),
         _C.UNREADABLE_KEYS: CauseTraits(
             policy="unreadable_keys",
@@ -228,10 +223,9 @@ CAUSES: Final[Mapping[ProblemCause, CauseTraits]] = MappingProxyType(
             span=False,
             summary="Massive sent a row whose symbol, time, or other key the library can't read. "
             "The row is left out.",
-            fix="The library withheld the row because Massive sent it in a form the library "
-            "can't read. `Detail` gives what Massive sent and why, for a report to Massive. "
-            "Set `unreadable_keys` to `dm.OnError.IGNORE` to quiet it, or to "
-            "`dm.OnError.RAISE` to fail the table.",
+            fix="`Detail` gives what Massive sent and why, for a report to Massive. "
+            "To quiet it or fail the table, set `unreadable_keys` in "
+            "[`on_error`](configuration.md#on-error).",
         ),
         _C.UNCONVERTIBLE_VALUES: CauseTraits(
             policy="unconvertible_values",
@@ -240,10 +234,9 @@ CAUSES: Final[Mapping[ProblemCause, CauseTraits]] = MappingProxyType(
             span=False,
             summary="Massive sent a row with a value the library can't read as its column's type. "
             "The row is left out.",
-            fix="The library withheld the row because Massive sent it in a form the library "
-            "can't read. `Detail` gives what Massive sent and why, for a report to Massive. "
-            "Set `unconvertible_values` to `dm.OnError.IGNORE` to quiet it, or to "
-            "`dm.OnError.RAISE` to fail the table.",
+            fix="`Detail` gives what Massive sent and why, for a report to Massive. "
+            "To quiet it or fail the table, set `unconvertible_values` in "
+            "[`on_error`](configuration.md#on-error).",
         ),
         _C.MALFORMED_ROWS: CauseTraits(
             policy="malformed_rows",
@@ -251,17 +244,16 @@ CAUSES: Final[Mapping[ProblemCause, CauseTraits]] = MappingProxyType(
             action=ProblemAction.SKIPPED,
             span=False,
             summary="A line of a flat file isn't a row the library can read. The line is left out.",
-            fix="The library skipped the line because Massive sent it in a form the library "
-            "can't read. `Detail` names the file and its first such line, for a report to "
-            "Massive. Set `malformed_rows` to `dm.OnError.IGNORE` to quiet it, or to "
-            "`dm.OnError.RAISE` to fail the read.",
+            fix="`Detail` names the file and its first such line, for a report to Massive. "
+            "To quiet it or fail the read, set `malformed_rows` in "
+            "[`on_error`](configuration.md#on-error).",
         ),
         _C.REFUSED_VENUES: CauseTraits(
             policy="refused_venues",
             source=_MASSIVE,
             action=ProblemAction.SKIPPED,
             span=False,
-            summary="Massive refused the flat files of a futures exchange the call named "
+            summary="Massive refused the flat files of a futures exchange the call read "
             "(HTTP 403).",
             fix="Name in `venues` only the exchanges your plan includes.",
         ),
@@ -293,7 +285,7 @@ CAUSES: Final[Mapping[ProblemCause, CauseTraits]] = MappingProxyType(
             summary="A futures contract's rows have waited over 15 seconds for its trading "
             "session from Massive's schedules. They publish, dated, once it loads.",
             fix="Nothing, unless it lasts. The table fails once the wait passes "
-            "[`max_outage`](configuration.md#settings-reference).",
+            "[`max_outage`](configuration.md#setting-max_outage).",
         ),
         _C.STALE_SYMBOL_DATA: CauseTraits(
             policy=None,
@@ -322,7 +314,7 @@ CAUSES: Final[Mapping[ProblemCause, CauseTraits]] = MappingProxyType(
             span=True,
             summary="The connection was down, so rows may be missing.",
             fix="Nothing. The library reconnects, and the table fails only after "
-            "[`max_outage`](configuration.md#settings-reference). "
+            "[`max_outage`](configuration.md#setting-max_outage). "
             "If `Detail` says another program took the connection, see "
             "[Live tables](#live-table-messages).",
         ),
@@ -371,7 +363,7 @@ CAUSES: Final[Mapping[ProblemCause, CauseTraits]] = MappingProxyType(
             summary="`poll()` cycles failed, so rows may be missing. It ends with the next good "
             "cycle.",
             fix="Fix what `Detail` names. The poll keeps trying, and the table fails once its "
-            "cycles have failed for [`max_outage`](configuration.md#settings-reference).",
+            "cycles have failed for [`max_outage`](configuration.md#setting-max_outage).",
         ),
         _C.POLL_CYCLE_LATE: CauseTraits(
             policy=None,
@@ -386,8 +378,7 @@ CAUSES: Final[Mapping[ProblemCause, CauseTraits]] = MappingProxyType(
             source=_LIBRARY,
             action=ProblemAction.DELAYED,
             span=True,
-            summary="A symbol's read failed with a temporary error, so the library tries it "
-            "again. A read that waits on Massive's crypto ticker list is one of these.",
+            summary="A symbol's read failed with a temporary error, so the library tries it again.",
             fix="Nothing, unless it lasts. Then fix what `Detail` names.",
         ),
         _C.SYMBOL_READ_FAILED: CauseTraits(

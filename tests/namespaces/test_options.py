@@ -109,8 +109,20 @@ NAMES = (
     "open_interest",
     "open_interest_by_underlying",
     "greeks",
+    "exposure_by_underlying",
+    "exposure_by_strike",
+    "exposure_by_expiration",
     "unusual_trades",
 )
+
+
+UNDERLYING_DATASETS = (
+    "options.open_interest_by_underlying",
+    "options.exposure_by_underlying",
+    "options.exposure_by_strike",
+    "options.exposure_by_expiration",
+)
+"""The datasets whose symbols are the underlyings themselves, each row naming one alone."""
 
 
 def ny_midnight_ns(day: date) -> int:
@@ -136,10 +148,12 @@ def test_every_dataset_is_declared_in_method_order() -> None:
     assert tuple(spec.name for spec in options.DATASETS) == tuple(f"options.{n}" for n in NAMES)
     assert all(CATALOG.by_name[spec.name] is spec for spec in options.DATASETS)
     # Every dataset is options data, charged to the options subscription. The symbols of the
-    # open interest by underlying are the underlyings themselves, stocks and indices.
+    # open interest by underlying and of the exposure datasets are the underlyings themselves,
+    # stocks and indices.
     assert {spec.asset_class for spec in options.DATASETS} == {dm.AssetClass.OPTIONS}
     grammars = {spec.name: spec.symbols_class for spec in options.DATASETS}
-    assert grammars.pop("options.open_interest_by_underlying") is ClassFromPrefix.ANY
+    for name in UNDERLYING_DATASETS:
+        assert grammars.pop(name) is ClassFromPrefix.ANY
     assert set(grammars.values()) == {dm.AssetClass.OPTIONS}
 
 
@@ -192,11 +206,14 @@ def test_each_dataset_reads_its_sources() -> None:
         "options.open_interest": None,
         "options.open_interest_by_underlying": None,
         "options.greeks": None,
+        "options.exposure_by_underlying": None,
+        "options.exposure_by_strike": None,
+        "options.exposure_by_expiration": None,
         "options.unusual_trades": None,
     }
     # Every dataset but the chain and the contracts list, which take an underlying instead, and
     # the admin messages, whose rows name no contract, takes symbols: contracts, or the
-    # underlyings of the open interest by underlying.
+    # underlyings of the open interest by underlying and of the exposure datasets.
     takes = {spec.name for spec in options.DATASETS if CATALOG.takes_symbols(spec)}
     no_contracts = {"options.chain", "options.contracts", "options.admin_messages"}
     assert takes == {spec.name for spec in options.DATASETS} - no_contracts
@@ -237,6 +254,9 @@ def test_each_dataset_reads_its_sources() -> None:
         (R, "/options/v1/open-interest/underlying"),
     )
     assert options.GREEKS.sources == ((R, "/options/v1/analytics"),)
+    assert options.EXPOSURE_BY_UNDERLYING.sources == ((R, "/options/v1/analytics/underlying"),)
+    assert options.EXPOSURE_BY_STRIKE.sources == ((R, "/options/v1/analytics/strike"),)
+    assert options.EXPOSURE_BY_EXPIRATION.sources == ((R, "/options/v1/analytics/expiration"),)
     assert options.UNUSUAL_TRADES.sources == ((R, "/options/v1/unusual-trades"),)
 
 
@@ -258,6 +278,9 @@ def test_each_dataset_reads_its_sources() -> None:
         (options.OPEN_INTEREST, FetchQuery),
         (options.OPEN_INTEREST_BY_UNDERLYING, FetchQuery),
         (options.GREEKS, FetchQuery),
+        (options.EXPOSURE_BY_UNDERLYING, FetchQuery),
+        (options.EXPOSURE_BY_STRIKE, FetchQuery),
+        (options.EXPOSURE_BY_EXPIRATION, FetchQuery),
         (options.UNUSUAL_TRADES, FetchQuery),
     ],
 )
@@ -289,6 +312,9 @@ def test_page_sizes_are_the_largest_each_endpoint_returns() -> None:
         "options.open_interest": 50_000,
         "options.open_interest_by_underlying": 50_000,
         "options.greeks": 50_000,
+        "options.exposure_by_underlying": 50_000,
+        "options.exposure_by_strike": 50_000,
+        "options.exposure_by_expiration": 50_000,
         "options.unusual_trades": 50_000,
     }
 
@@ -426,6 +452,9 @@ def test_required_keys_are_the_row_keys_of_each_path() -> None:
         ("open_interest.json", "/options/v1/open-interest"),
         ("open_interest_by_underlying.json", "/options/v1/open-interest/underlying"),
         ("greeks.json", "/options/v1/analytics"),
+        ("exposure_by_underlying.json", "/options/v1/analytics/underlying"),
+        ("exposure_by_strike.json", "/options/v1/analytics/strike"),
+        ("exposure_by_expiration.json", "/options/v1/analytics/expiration"),
         ("unusual_trades.json", "/options/v1/unusual-trades"),
     ],
 )
@@ -865,6 +894,12 @@ def test_enum_arguments_reject_plain_strings(massive_session: dm.MassiveSession)
         m.options.greeks(contract_type=call)  # type: ignore[arg-type]  # the point: refused at run time
     with pytest.raises(TypeError, match=r"order must be dm\.Order"):
         m.options.greeks(order=desc)  # type: ignore[arg-type]  # the point: refused at run time
+    with pytest.raises(TypeError, match=r"order must be dm\.Order"):
+        m.options.exposure_by_underlying(order=desc)  # type: ignore[arg-type]  # the point: refused at run time
+    with pytest.raises(TypeError, match=r"order must be dm\.Order"):
+        m.options.exposure_by_strike(order=desc)  # type: ignore[arg-type]  # the point: refused at run time
+    with pytest.raises(TypeError, match=r"order must be dm\.Order"):
+        m.options.exposure_by_expiration(order=desc)  # type: ignore[arg-type]  # the point: refused at run time
     with pytest.raises(TypeError, match=r"order must be dm\.Order"):
         m.options.unusual_trades(order=desc)  # type: ignore[arg-type]  # the point: refused at run time
 
@@ -2080,25 +2115,37 @@ def test_open_interest_by_underlying_follows_a_watchlist_that_names_an_index(
     assert rows(rest_session.problems()) == []
 
 
-def test_open_interest_by_underlying_is_charged_to_the_options_subscription(
+@pytest.mark.parametrize(
+    ("spec", "factory"),
+    [
+        (options.OPEN_INTEREST_BY_UNDERLYING, lambda m: m.options.open_interest_by_underlying),
+        (options.EXPOSURE_BY_UNDERLYING, lambda m: m.options.exposure_by_underlying),
+        (options.EXPOSURE_BY_STRIKE, lambda m: m.options.exposure_by_strike),
+        (options.EXPOSURE_BY_EXPIRATION, lambda m: m.options.exposure_by_expiration),
+    ],
+)
+def test_a_dataset_of_underlyings_is_charged_to_the_options_subscription(
     *,
     rest_session: dm.MassiveSession,
     fake_rest: FakeRestServer,
     caplog: pytest.LogCaptureFixture,
     monkeypatch: pytest.MonkeyPatch,
+    spec: DatasetSpec,
+    factory: Callable[[dm.MassiveSession], Callable[..., FetchQuery]],
 ) -> None:
     # The rows are options data, so `rest_requests_per_minute={dm.Subscription.OPTIONS: n}`
     # paces these requests with the other options datasets', although the symbols are stock
     # and index tickers.
     monkeypatch.setattr(_log_limits, "_logged", LoggedKeys())  # as in a fresh process
-    fake_rest.reply(BY_UNDERLYING, Reply({"status": "OK", "results": [by_underlying_row("SPY")]}))
+    (path,) = spec.rest_paths
+    fake_rest.reply(path, Reply({"status": "OK", "results": [by_underlying_row("SPY")]}))
     serve_indices(fake_rest)
     with caplog.at_level(logging.DEBUG, logger="deephaven_massive._ingest.rest"):
-        rest_session.options.open_interest_by_underlying(["SPY", "I:SPX"]).fetch(wait=True)
+        factory(rest_session)(["SPY", "I:SPX"]).fetch(wait=True)
     charged = [m for m in caplog.messages if " is charged to the " in m]
     assert charged == [
         (
-            f"options.open_interest_by_underlying {BY_UNDERLYING}, symbols I:SPX, SPY, is "
+            f"{spec.name} {path}, symbols I:SPX, SPY, is "
             "charged to the options bucket as its data's class. Later requests of this path "
             "charged to it are not logged."
         )
@@ -2233,6 +2280,33 @@ DATED_LISTS = (
         ),
         id="greeks",
     ),
+    pytest.param(
+        DatedList(
+            lambda m: m.options.exposure_by_underlying(),
+            "/options/v1/analytics/underlying",
+            "exposure_by_underlying.json",
+            ("AMD", "2026-10-29"),
+        ),
+        id="exposure_by_underlying",
+    ),
+    pytest.param(
+        DatedList(
+            lambda m: m.options.exposure_by_strike(),
+            "/options/v1/analytics/strike",
+            "exposure_by_strike.json",
+            ("AAPL", "2026-10-29"),
+        ),
+        id="exposure_by_strike",
+    ),
+    pytest.param(
+        DatedList(
+            lambda m: m.options.exposure_by_expiration(),
+            "/options/v1/analytics/expiration",
+            "exposure_by_expiration.json",
+            ("AAPL", "2026-10-29"),
+        ),
+        id="exposure_by_expiration",
+    ),
 )
 
 
@@ -2284,6 +2358,311 @@ def test_a_row_without_its_date_under_raise_fails_the_table(
         pytest.raises(RowDataError, match="1 under unreadable_keys"),
     ):
         dated.call(m).fetch(wait=True)
+
+
+# --- Exposure by underlying, strike, and expiration ------------------------------------------
+
+
+class Exposure(NamedTuple):
+    # One exposure dataset: its spec, its factory, its sample page, and one of its own filters
+    # with the parameter Massive gets for it.
+    spec: DatasetSpec
+    factory: Callable[[dm.MassiveSession], Callable[..., FetchQuery]]
+    fixture: str
+    filters: dict[str, object]
+    sent: dict[str, str]
+
+
+EXPOSURES = (
+    pytest.param(
+        Exposure(
+            options.EXPOSURE_BY_UNDERLYING,
+            lambda m: m.options.exposure_by_underlying,
+            "exposure_by_underlying.json",
+            {},
+            {},
+        ),
+        id="underlying",
+    ),
+    pytest.param(
+        Exposure(
+            options.EXPOSURE_BY_STRIKE,
+            lambda m: m.options.exposure_by_strike,
+            "exposure_by_strike.json",
+            {"strike_price_gte": 600},
+            {"strike_price.gte": "600"},
+        ),
+        id="strike",
+    ),
+    pytest.param(
+        Exposure(
+            options.EXPOSURE_BY_EXPIRATION,
+            lambda m: m.options.exposure_by_expiration,
+            "exposure_by_expiration.json",
+            {"expiration_date_lte": "2026-12-31"},
+            {"expiration_date.lte": "2026-12-31"},
+        ),
+        id="expiration",
+    ),
+)
+
+_S, _D, _L = ColumnType.STRING, ColumnType.DOUBLE, ColumnType.LONG
+EXPOSURE_COLUMNS: dict[str, list[tuple[str, ColumnType]]] = {
+    "options.exposure_by_underlying": [
+        ("Symbol", _S),
+        ("Date", _S),
+        ("CallWall", _D),
+        ("DeltaExposure", _D),
+        ("ExcludedOpenInterest", _L),
+        ("GammaExposure", _D),
+        ("GammaExposureCalls", _D),
+        ("GammaExposurePuts", _D),
+        ("GammaFlip", _D),
+        ("OpenInterest", _L),
+        ("OpenInterestCalls", _L),
+        ("OpenInterestPuts", _L),
+        ("OpenInterestWithGreeks", _L),
+        ("PutCallRatio", _D),
+        ("PutWall", _D),
+        ("UnderlyingPrice", _D),
+        ("TimestampInsert", ColumnType.INSTANT),
+    ],
+    "options.exposure_by_strike": [
+        ("Symbol", _S),
+        ("Date", _S),
+        ("DeltaExposure", _D),
+        ("ExcludedOpenInterest", _L),
+        ("GammaExposure", _D),
+        ("GammaExposureCalls", _D),
+        ("GammaExposurePuts", _D),
+        ("OpenInterest", _L),
+        ("OpenInterestCalls", _L),
+        ("OpenInterestPuts", _L),
+        ("OpenInterestWithGreeks", _L),
+        ("StrikePrice", _D),
+        ("UnderlyingPrice", _D),
+        ("TimestampInsert", ColumnType.INSTANT),
+    ],
+    "options.exposure_by_expiration": [
+        ("Symbol", _S),
+        ("Date", _S),
+        ("DeltaExposure", _D),
+        ("ExcludedOpenInterest", _L),
+        ("ExpirationDate", _S),
+        ("GammaExposure", _D),
+        ("GammaExposureCalls", _D),
+        ("GammaExposurePuts", _D),
+        ("MaxPain", _D),
+        ("OpenInterest", _L),
+        ("OpenInterestCalls", _L),
+        ("OpenInterestPuts", _L),
+        ("OpenInterestWithGreeks", _L),
+        ("UnderlyingPrice", _D),
+        ("TimestampInsert", ColumnType.INSTANT),
+    ],
+}
+"""Each exposure dataset's columns and types, as Massive's pages of 2026-12-01 give its fields."""
+
+
+@pytest.mark.parametrize("exposure", EXPOSURES)
+def test_an_exposure_dataset_has_massive_s_fields_as_columns(exposure: Exposure) -> None:
+    schema = CATALOG.dataset_schema(exposure.spec)
+    columns = [(c.name, c.type) for c in schema.columns]
+    assert columns == EXPOSURE_COLUMNS[exposure.spec.name]
+    # The open interest is dated as Massive's `date` text says, beside the other datasets'.
+    notes = {c.name: c.description for c in schema.columns}
+    compared = (
+        "m.options.open_interest_by_underlying()"
+        if exposure.spec is options.EXPOSURE_BY_UNDERLYING
+        else "m.options.open_interest()"
+    )
+    for name in ("OpenInterest", "OpenInterestCalls", "OpenInterestPuts"):
+        assert f"`{compared}` dates one trading day earlier." in notes[name]
+
+
+@pytest.mark.parametrize("exposure", EXPOSURES)
+def test_an_exposure_dataset_sends_each_index_bare_and_names_it_canonical(
+    *,
+    rest_session: dm.MassiveSession,
+    fake_rest: FakeRestServer,
+    load_fixture: Callable[[str, str], bytes],
+    exposure: Exposure,
+) -> None:
+    sample = body(load_fixture, exposure.fixture)
+    assert isinstance(sample, dict)
+    index_row = {**sample["results"][0], "underlying_ticker": "SPX"}
+    page = {**sample, "results": [*sample["results"], index_row], "next_url": None}
+    (path,) = exposure.spec.rest_paths
+    fake_rest.reply(path, Reply(page))
+    serve_indices(fake_rest, "SPX")
+    fake_rest.reply(CONTRACTS_LIST, first_contract("OCEICS"))
+    out = rows(
+        exposure.factory(rest_session)(
+            ["AAPL", "I:SPX", "AMD"],
+            start=date(2026, 10, 28),
+            end="2026-10-29",
+            sort="gamma_exposure",
+            order=dm.Order.DESC,
+            filters=exposure.filters,
+        ).fetch(wait=True)
+    )
+    assert fake_rest.get_queries(one_value=True) == [
+        (
+            path,
+            {
+                # The index goes bare, as the contracts list takes it; the request keeps `I:SPX`.
+                "underlying_ticker.any_of": "AAPL,AMD,SPX",
+                **exposure.sent,
+                "date.gte": "2026-10-28",
+                "date.lte": "2026-10-29",
+                "sort": "gamma_exposure.desc",
+                "limit": "50000",
+            },
+        ),
+        (INDEX_LIST, {"market": "indices", "active": "true", "limit": "1000"}),
+        (INDEX_LIST, {"market": "indices", "active": "false", "limit": "1000"}),
+        # Only SPX is on the index list: its first contract, as of the row's day, says.
+        (CONTRACTS_LIST, {"underlying_ticker": "SPX", "limit": "1", "as_of": "2026-10-29"}),
+    ]
+    sent = [(r["underlying_ticker"], r["date"], r["gamma_exposure"]) for r in sample["results"]]
+    assert [(r["Symbol"], r["Date"], r["GammaExposure"]) for r in out] == [
+        *sent,
+        ("I:SPX", "2026-10-29", index_row["gamma_exposure"]),
+    ]
+    assert "UnderlyingTicker" not in out[0]
+    assert "OptionRoot" not in out[0]
+
+
+@pytest.mark.parametrize("exposure", EXPOSURES)
+def test_an_exposure_dataset_takes_only_stock_and_index_tickers(
+    massive_session: dm.MassiveSession, exposure: Exposure
+) -> None:
+    factory = exposure.factory(massive_session)
+    assert factory()._request.symbols is None
+    with pytest.raises(
+        ValueError,
+        match=whole(
+            f"{exposure.spec.name} does not take dm.ALL. Leave symbols out to read every "
+            "underlying."
+        ),
+    ):
+        factory(dm.ALL)
+    with pytest.raises(
+        ValueError,
+        match=whole(
+            "'C:EURUSD' is a forex ticker, and options are listed on stocks and indices only. "
+            "Pass a stock or index ticker, such as 'AAPL' or 'I:SPX'."
+        ),
+    ):
+        factory(["SPY", "C:EURUSD"])
+    with pytest.raises(
+        ValueError,
+        match=whole(
+            f"{CONTRACT!r} is an option ticker, and options are listed on stocks and indices "
+            "only. Pass a stock or index ticker, such as 'AAPL' or 'I:SPX'."
+        ),
+    ):
+        factory(CONTRACT)
+    with pytest.raises(ValueError, match="'spx' is not a Massive stock ticker"):
+        factory("spx")
+    with pytest.raises(ValueError, match="symbols holds no tickers"):
+        factory([])
+    with pytest.raises(ValueError, match=r"^The filter 'underlying_ticker' "):
+        factory(filters={"underlying_ticker": "SPY"})
+    with pytest.raises(ValueError, match=r"^The filter 'underlying_ticker_any_of' "):
+        factory(filters={"underlying_ticker_any_of": "SPY"})
+    # `start` and `end` send the date bounds, so the filters take none.
+    with pytest.raises(ValueError, match=r"^The filter 'date_gte' "):
+        factory(filters={"date_gte": "2026-10-29"})
+
+
+class Breakdown(NamedTuple):
+    # An exposure dataset whose rows cut an underlying's day by one more field: the call, its
+    # path, its sample (two rows of one underlying and day), and the field's column and wire key.
+    call: Callable[[dm.MassiveSession], FetchQuery]
+    path: str
+    fixture: str
+    column: str
+    field: str
+
+
+BREAKDOWNS = (
+    pytest.param(
+        Breakdown(
+            lambda m: m.options.exposure_by_strike(),
+            "/options/v1/analytics/strike",
+            "exposure_by_strike.json",
+            "StrikePrice",
+            "strike_price",
+        ),
+        id="strike",
+    ),
+    pytest.param(
+        Breakdown(
+            lambda m: m.options.exposure_by_expiration(),
+            "/options/v1/analytics/expiration",
+            "exposure_by_expiration.json",
+            "ExpirationDate",
+            "expiration_date",
+        ),
+        id="expiration",
+    ),
+)
+
+
+def poll_rows(rest_session: dm.MassiveSession, query: FetchQuery, count: int) -> list[Any]:
+    # The rows of the poll's first cycle, once `count` of them have landed.
+    table = query.poll(60)
+    try:
+        until(lambda: len(rows(table)) == count)
+        return rows(table)
+    finally:
+        rest_session.release(table)
+
+
+@pytest.mark.parametrize("breakdown", BREAKDOWNS)
+def test_a_poll_of_an_exposure_breakdown_keeps_a_row_per_strike_or_expiration(
+    *,
+    rest_session: dm.MassiveSession,
+    fake_rest: FakeRestServer,
+    load_fixture: Callable[[str, str], bytes],
+    breakdown: Breakdown,
+) -> None:
+    sample = body(load_fixture, breakdown.fixture)
+    assert isinstance(sample, dict)
+    fake_rest.reply(breakdown.path, Reply({**sample, "next_url": None}))
+    serve_indices(fake_rest)
+    out = poll_rows(rest_session, breakdown.call(rest_session), 2)
+    # Both rows have one `Symbol` and `Date`: the poll keys on the strike or expiration too.
+    assert sorted((r["Symbol"], r["Date"], r[breakdown.column]) for r in out) == sorted(
+        (r["underlying_ticker"], r["date"], r[breakdown.field]) for r in sample["results"]
+    )
+
+
+@pytest.mark.parametrize("breakdown", BREAKDOWNS)
+def test_an_exposure_row_without_its_strike_or_expiration_is_kept_by_a_fetch_not_a_poll(
+    *,
+    rest_session: dm.MassiveSession,
+    fake_rest: FakeRestServer,
+    load_fixture: Callable[[str, str], bytes],
+    monkeypatch: pytest.MonkeyPatch,
+    breakdown: Breakdown,
+) -> None:
+    # Massive marks the field optional. A fetch keeps Massive's row with its null; a poll keys
+    # its rows on the field, so it withholds the row it can't key.
+    sample = body(load_fixture, breakdown.fixture)
+    assert isinstance(sample, dict)
+    first, second = sample["results"]
+    page = [{k: v for k, v in first.items() if k != breakdown.field}, second]
+    fake_rest.reply(breakdown.path, Reply({"status": "OK", "results": page}))
+    serve_indices(fake_rest)
+    fetched = rows(breakdown.call(rest_session).fetch(wait=True))
+    assert [r[breakdown.column] for r in fetched] == [None, second[breakdown.field]]
+    events: list[ProblemEvent] = []
+    monkeypatch.setattr(rest_session._core, "problems", events.extend)
+    polled = poll_rows(rest_session, breakdown.call(rest_session), 1)
+    assert [r[breakdown.column] for r in polled] == [second[breakdown.field]]
+    assert [(e.cause, e.rows) for e in events] == [(ProblemCause.UNREADABLE_KEYS, 1)]
 
 
 def test_greeks_send_one_underlying_bare_and_keep_the_canonical_one(

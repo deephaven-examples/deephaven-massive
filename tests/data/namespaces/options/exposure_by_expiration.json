@@ -1,0 +1,39 @@
+{
+  "next_url": "https://api.massive.com/options/v1/analytics/expiration?cursor=YXA9ZGF0ZT0yMDI2LTEwLTI5JnVuZGVybHlpbmdfdGlja2VyPUFBUEwmZXhwaXJhdGlvbl9kYXRlPTIwMjYtMTEtMDQmbGltaXQ9MiZzb3J0PWRhdGUuZGVzYw",
+  "request_id": "2a6d9f1c4e7b4a3d8f5c0e2b6d9a1f4c",
+  "results": [
+    {
+      "date": "2026-10-29",
+      "delta_exposure": 1489882581.1,
+      "excluded_open_interest": 0,
+      "expiration_date": "2026-10-30",
+      "gamma_exposure": 474342855.02,
+      "gamma_exposure_calls": 683276314.77,
+      "gamma_exposure_puts": -208933459.75,
+      "max_pain": 342.5,
+      "open_interest": 323918,
+      "open_interest_calls": 152319,
+      "open_interest_puts": 171599,
+      "open_interest_with_greeks": 230928,
+      "underlying_price": 349.5103,
+      "underlying_ticker": "AAPL"
+    },
+    {
+      "date": "2026-10-29",
+      "delta_exposure": 278960473.2,
+      "excluded_open_interest": 0,
+      "expiration_date": "2026-11-04",
+      "gamma_exposure": 57835242.23,
+      "gamma_exposure_calls": 76884104.38,
+      "gamma_exposure_puts": -19048862.14,
+      "max_pain": 345,
+      "open_interest": 43909,
+      "open_interest_calls": 31819,
+      "open_interest_puts": 12090,
+      "open_interest_with_greeks": 43325,
+      "underlying_price": 349.5103,
+      "underlying_ticker": "AAPL"
+    }
+  ],
+  "status": "OK"
+}

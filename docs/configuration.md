@@ -3,7 +3,8 @@
 Every `dm.MassiveConfig` setting a settings file holds is here: what it does, the values it
 takes, its default, and when to change it. Keep your choices in a settings file, and every
 console and script loads the same ones. [Every setting in one file](#example-settings-file)
-shows each setting in place.
+shows each setting in place. Looking up one setting? [Values and defaults](#settings-table)
+is the table, and [When to change each setting](#setting-details) has the detail.
 
 <a id="write-a-settings-file"></a>
 
@@ -70,9 +71,9 @@ m = dm.MassiveSession(dataclasses.replace(config, max_concurrency=4))
 
 ## Keep keys out of the file
 
-A settings file can't hold your keys: loading a file that names one fails. With a settings file,
-set your keys as environment variables, since `from_file()` reads the API key from
-`MASSIVE_API_KEY` and fails without it. Without a file, you can pass them in code as the
+A settings file can't hold your keys: loading a file that names one fails. Set your keys as
+environment variables instead. `from_file()` reads the API key from `MASSIVE_API_KEY` and fails
+without it. Without a file, you can pass them in code as the
 `api_key`, `s3_access_key_id`, and `s3_secret_access_key` arguments of `dm.MassiveConfig`.
 [Environment variables](../README.md#environment-variables) names and describes each one.
 
@@ -80,9 +81,10 @@ set your keys as environment variables, since `from_file()` reads the API key fr
 
 ## Settings
 
-Most files start with your plans: `delayed_subscriptions` and `rest_requests_per_minute`
+Start a file with your plans. `delayed_subscriptions` and `rest_requests_per_minute`
 match the session to what you've bought. A file without `delayed_subscriptions` treats every
-subscription as real-time.
+subscription as real-time. [What one bad symbol or row does](#on-error) explains `on_error` and
+its causes.
 
 Each setting is a name in the settings file and an argument of `dm.MassiveConfig`. In a file,
 write the values shown here. In code, pass the matching Python value:
@@ -92,111 +94,6 @@ write the values shown here. In code, pass the matching Python value:
 | `delayed_subscriptions: [stocks]` | `delayed_subscriptions={dm.Subscription.STOCKS}`, a set |
 | `on_error: {malformed_rows: raise}` | `on_error=dm.ErrorPolicy(malformed_rows=dm.OnError.RAISE)` |
 | `websocket_hosts: {indices: business.massive.com}` | `websocket_hosts={dm.AssetClass.INDICES: "business.massive.com"}` |
-
-<a id="on-error"></a>
-
-### Bad symbols and rows
-
-`on_error` decides what one bad symbol or row does. It holds one setting per kind of problem,
-called a cause. By default the library skips the problem and keeps going, so one problem never
-stops a table. The exception is `refused_venues`, which raises by default. Each cause takes one
-of three values:
-
-| Value | What it does |
-|---|---|
-| `log` | Skips the symbol or row, keeps the rest, and logs a warning for the first problem of each cause on each table. |
-| `ignore` | Does the same, logging only at `DEBUG`. |
-| `raise` | Fails the call, or the live table, that met the problem. |
-
-`m.problems()` lists each problem a table met, with its cause and the setting that applied.
-
-Whatever the setting, the library never publishes a row of Massive's data it can't read: one
-whose symbol, time, or values don't convert to the table's columns.
-
-So under `log` a result can be partial. Suppose this call gets 5 rows from Massive, and the
-library can't read one of them:
-`m.stocks.bars("AAPL", dm.Timespan.DAY).history("2026-10-26", "2026-10-30")`. The table gets 4
-rows. `m.problems()` lists the fifth, and the log warns once.
-
-Set every cause to `raise` when a call must fail instead of skipping a symbol or row for a
-problem of any `on_error` cause:
-
-```python
-import deephaven_massive as dm
-
-m = dm.MassiveSession()
-bars = m.stocks.bars("AAPL", dm.Timespan.DAY, on_error=dm.ErrorPolicy(dm.OnError.RAISE))
-apple = bars.history("2026-10-26", "2026-10-30")
-```
-
-To do the same for every call, pass that policy to `MassiveConfig(on_error=...)`.
-
-A `fetch()` or `history()` with `wait=True` raises an error for a problem of a cause set to
-`raise` that it finds while it waits. Such a problem found after a call returns fails the
-table, and `Error` in `m.streams()` says why.
-
-A policy can also set one cause, such as `dm.ErrorPolicy(noncanonical_symbols=dm.OnError.RAISE)`.
-In a call's policy, a cause it leaves unset follows the session's. A cause the session's policy
-leaves unset follows the default.
-
-<a id="failed-symbols"></a>
-
-#### Symbols that fail
-
-In a `fetch()`, `history()`, `poll()`, or stream of several symbols, one symbol's failure is
-its own. By default, the other symbols keep their rows, and `m.problems()` lists the failed one
-with its cause. You can pass the symbols as a watchlist or in code, such as a list. A
-watchlist is a live table of symbols.
-
-Symbols that share one request fail together when it keeps failing with a temporary error,
-and symbols read from the same flat files fail together when a read of the files fails. Snapshots read several symbols in one request. A `history()` of many symbols can
-read them all from the same flat files. When Massive refuses a shared request, see
-[`on_error.refused_symbols`](#setting-details).
-
-A symbol fails when:
-
-- Massive refuses it.
-- Massive answers it with an error code its documentation doesn't list. A `poll()` or a
-  watchlist reads it again until that answer has lasted [`max_outage`](#setting-details).
-  See [`on_error.undocumented_errors`](#setting-details).
-- Its request keeps failing with a temporary error, such as HTTP 503. See
-  [`max_outage`](#setting-details).
-- The library can't read any row Massive sent for it, in a `poll()`.
-- The library can't read any row Massive sent for it that its table would receive, in a
-  `fetch()` or `history()` of a watchlist.
-
-By default, a symbol Massive has no data for doesn't fail. It gets no rows.
-
-A failed symbol isn't read again. To read it again:
-
-- In a watchlist, delete its row and add it back.
-- For symbols in code, call `fetch()`, `history()`, or `poll()` again.
-- For a stream of symbols in code, release each of its tables with `m.release()`, then call
-  the method again. In the console, call it in a later command, since a release takes effect
-  when the command ends.
-
-When a symbol of a `poll()` fails, a `dm.PollMode.REPLACE` table drops its rows. A
-`dm.PollMode.APPEND` or `dm.PollMode.UPSERT` table keeps them.
-
-<a id="read-failures"></a>
-
-#### Problems that fail the whole table
-
-Whatever the setting, each of these problems fails the whole table of a `fetch()`, `history()`,
-`poll()`, or stream:
-
-- Massive rejects your API key.
-- Massive sends delayed data to a `fetch()`, `poll()`, or stream whose subscription
-  [`delayed_subscriptions`](#setting-details) doesn't list. A stream from a host you set in
-  `websocket_hosts` opens anyway.
-- Massive refuses a call for `dm.ALL`.
-- Every symbol the table started with fails. A table whose watchlist was empty when you called
-  the method never fails this way.
-- The library can read none of the rows the table would receive, in a `fetch()` or
-  `history()` of `dm.ALL` or of symbols in code. A failed symbol's rows don't count, and
-  neither do REST rows of a day the flat files serve.
-- The library can read none of the rows Massive sends, in a `poll()` of `dm.ALL`.
-- A stream's or `poll()` table's outage outlasts [`max_outage`](#setting-details).
 
 <!-- The settings below are generated from MassiveConfig by scripts/render_reference.py. Edit the class's docstring, not this part of the page. -->
 
@@ -326,7 +223,11 @@ A key inside the `websocket_hosts` or `on_error` mapping is named by its full pa
 
 `help(dm.MassiveConfig)` shows the same text in the console, written for Python code.
 
+<a id="setting-delayed_subscriptions"></a>
+
 #### delayed_subscriptions
+
+Lists the subscriptions whose data Massive serves you delayed, so their streams use Massive's delayed feed and their snapshots accept its `DELAYED` label.
 
 Massive labels such data `DELAYED` in its answers, and its delayed feed runs 15
 minutes late, or 10 for futures. Never list
@@ -341,7 +242,11 @@ A stream from a host you set in `websocket_hosts` is the exception. It opens, an
 
 `history()` and other past data don't depend on this setting.
 
+<a id="setting-rest_requests_per_minute"></a>
+
 #### rest_requests_per_minute
+
+Gives each subscription's REST request limit on your plan, so its requests keep to it from the first one.
 
 List each subscription Massive limits, with its limit in requests a minute, such as
 5 for `stocks`. Leave out a subscription Massive doesn't limit.
@@ -356,7 +261,11 @@ learned one.
 Every session in this server that uses your key shares one limit per subscription.
 When sessions list different limits, the lowest applies.
 
+<a id="setting-max_outage"></a>
+
 #### max_outage
+
+Sets how many seconds a live table waits out an outage or Massive's rate limits before it fails.
 
 Set a larger value when your tables should ride out longer outages, or `0` when a
 table must fail at the first one. A stream or `poll()` table fails once its outage
@@ -374,12 +283,20 @@ Massive's documentation doesn't list, stops being read after `max_outage`, in a
 A failed table stays failed, so call the method again for a new one. See
 [Live table messages](troubleshooting.md#live-table-messages).
 
+<a id="setting-flush_interval"></a>
+
 #### flush_interval
+
+Sets how many seconds pass between the batches of streamed rows added to live tables.
 
 A shorter interval shows each row sooner, and a longer one adds more rows in each
 update.
 
+<a id="setting-flat_file_symbol_threshold"></a>
+
 #### flat_file_symbol_threshold
+
+Sets how many symbols in a list make a `history()` call read Massive's flat files instead of a request per symbol, when both can serve it.
 
 Lower it to read flat files for shorter lists, or raise it to keep them on requests.
 Each flat file holds a whole day of data, and a flat-file read downloads all of
@@ -394,25 +311,37 @@ A call for this many symbols or more reads flat files when all of these hold:
 A `history()` of `dm.ALL` reads flat files under the same conditions. A `history()`
 of a live table reads REST whenever REST can serve it.
 
+<a id="setting-max_concurrency"></a>
+
 #### max_concurrency
 
-Raise it to run more at once, or lower it to open fewer connections. Both limits
-cover all the session's calls together. It also sets how many downloads of
-`fetch()` and `history()` run at a time, counting each symbol of a watchlist read:
-the others wait their turn, and `m.streams()` shows them `LOADING`. A subscription
-with a request limit still keeps to it.
+Sets how many REST requests the session runs at a time, and separately how many flat files it reads at a time.
+
+Raise it to run more at once, or lower it to open fewer connections. Each limit
+covers all the session's calls together. The same number limits the downloads of
+`fetch()` and `history()` that run at a time, counting each symbol of a watchlist
+read. The others wait their turn, and `m.streams()` shows them `LOADING`. A
+subscription with a request limit still keeps to it.
+
+<a id="setting-on_error"></a>
 
 #### on_error
+
+Decides what one bad symbol or row does: fail the table, or skip it and keep going.
 
 Set a cause to `raise` when a table must not run past it.
 `help(dm.ErrorPolicy)` lists the causes. By default each logs, except
 `refused_venues`, which raises.
 
-A dataset method's `on_error=` overrides this policy for one call. A call that
-leaves it out, or passes None, uses this policy for every cause, and each cause
-unset here falls back to `dm.ErrorPolicy.DEFAULTS`.
+A dataset method's `on_error=` sets causes for one call. Each cause the call
+leaves unset follows this policy, and each cause unset here follows
+`dm.ErrorPolicy.DEFAULTS`.
+
+<a id="setting-on_error.noncanonical_symbols"></a>
 
 #### on_error.noncanonical_symbols
+
+Decides what happens to a row of a watchlist or other table you pass whose value isn't Massive's exact ticker or futures product code, such as `SPX` for `I:SPX`.
 
 Set `raise` to catch a typo in a watchlist at once. A bad row added
 later then fails the whole live table, even a watchlist read by `fetch()` or
@@ -422,7 +351,11 @@ This setting covers only tables. A symbol you pass in code must be Massive's exa
 ticker, or the call raises `ValueError`. A table whose every row is bad raises
 `ValueError` too, whatever this setting says.
 
+<a id="setting-on_error.unreadable_symbols"></a>
+
 #### on_error.unreadable_symbols
+
+Decides whether a row of Massive's data whose symbol the library can't read as Massive's ticker fails the table; the row is left out either way.
 
 Set `raise` to fail the table at the first such row. Such a symbol is
 Massive's data: `m.problems()` gives what Massive sent, for a report to Massive.
@@ -432,7 +365,11 @@ written together. Under `log` or `ignore` it gets no rows, and
 `m.problems()` lists it. A watchlist read by `fetch()` also names it in `Error` in
 `m.symbol_reads()`.
 
+<a id="setting-on_error.unavailable_symbols"></a>
+
 #### on_error.unavailable_symbols
+
+Decides what happens to a symbol Massive has no data for.
 
 Set `raise` when a missing symbol means your list is wrong. Under
 `log` and `ignore`, the call skips the symbol and reads the
@@ -446,14 +383,22 @@ gives one of these answers:
 A symbol Massive answers with no rows and no error has no rows, whatever this
 setting says.
 
+<a id="setting-on_error.refused_symbols"></a>
+
 #### on_error.refused_symbols
+
+Decides what happens to a symbol Massive refuses, usually because your plan doesn't serve it.
 
 Set `raise` when a `fetch()`, `history()`, `poll()`, or stream must not
 run without every symbol you named. Under `log` and `ignore`,
 the symbol gets no rows, the others are read, and `m.problems()` lists it with
 Massive's answer.
 
+<a id="setting-on_error.undocumented_errors"></a>
+
 #### on_error.undocumented_errors
+
+Decides what happens to a symbol Massive answers with an `error` code its documentation doesn't list.
 
 Set `raise` when a call or table must not run without every symbol
 you named. Under `log` and `ignore`, the symbol gets no
@@ -473,20 +418,29 @@ data. Massive documents two codes, each under its own setting:
 
 Every other code follows this setting.
 
+<a id="setting-on_error.unrequested_symbols"></a>
+
 #### on_error.unrequested_symbols
+
+Decides whether a row Massive returns for a symbol the call didn't ask for fails the table; the row is left out either way.
 
 Set `raise` to fail the call or table when Massive sends a row of a
 symbol the call didn't ask for. `m.problems()` lists each such row with its symbol
 and count. Massive sends such rows in these cases:
 
-- `m.options.open_interest_by_underlying()` asked for `SPX` gets rows of `I:SPX`.
+- `m.options.open_interest_by_underlying()` or an exposure dataset, such as
+  `m.options.exposure_by_strike()`, asked for `SPX` gets rows of `I:SPX`.
 - A dataset whose rows list their tickers, such as `m.partners.benzinga.news()`,
   sends a row that lists none of the tickers the call named.
 - An options dataset sends rows of another underlying. For example,
   `m.options.contracts("I:DJT")` leaves out the stock `DJT`'s contracts.
 - A futures read by a table of product codes gets a row of another code.
 
+<a id="setting-on_error.unreadable_keys"></a>
+
 #### on_error.unreadable_keys
+
+Decides whether a row of Massive's data whose key the library can't read fails the table; the row is left out either way.
 
 A key can't be read when it is one of these:
 
@@ -499,7 +453,11 @@ A symbol that is present but isn't Massive's ticker is `unreadable_symbols`. Set
 `raise` to fail the table at the first such row. Such a row is a sign
 that Massive's format changed.
 
+<a id="setting-on_error.unconvertible_values"></a>
+
 #### on_error.unconvertible_values
+
+Decides whether a row of Massive's data holding a value the library can't read as its column's type fails the table; the row is left out either way.
 
 A value the library can't read is one of these:
 
@@ -514,7 +472,11 @@ kept.
 Set `raise` when a table must fail rather than leave out a row with a
 value it can't read.
 
+<a id="setting-on_error.malformed_rows"></a>
+
 #### on_error.malformed_rows
+
+Decides what happens to a line of a Massive flat file that isn't a readable row: it doesn't split into the header's fields, or it isn't UTF-8 text.
 
 Set `raise` when a `history()` read from flat files must have every row
 of each file it reads.
@@ -529,7 +491,11 @@ of each file it reads.
 Only a `history()` that reads flat files meets such a line. Under any setting, a
 file whose every line is malformed fails the read.
 
+<a id="setting-on_error.unlisted_contracts"></a>
+
 #### on_error.unlisted_contracts
+
+Decides what happens to the rows of a futures ticker Massive streams that neither its futures snapshot nor its contracts list has held for 30 minutes.
 
 A futures stream dates each row from its product's trading schedule, which it finds
 through those lists, and holds the rows until then. Massive's lists sometimes lag
@@ -543,7 +509,11 @@ then and later, until a list holds it.
 
 `m.problems()` lists the rows left out under `unlisted_contracts`.
 
+<a id="setting-on_error.unscheduled_products"></a>
+
 #### on_error.unscheduled_products
+
+Decides what happens to the rows of a futures product that Massive's schedules give no session for: none at all, or none that holds the row's time.
 
 A futures stream dates each row from its product's trading schedule. A row no
 session holds waits while the library loads the schedule again. If Massive's answer
@@ -557,7 +527,11 @@ Massive publishes its sessions, its rows are dated and published again.
 
 `m.problems()` lists the rows left out under `unscheduled_products`.
 
+<a id="setting-on_error.refused_venues"></a>
+
 #### on_error.refused_venues
+
+Decides what a futures `history()` does when Massive refuses the flat files of an exchange the call names in `venues`, as it does for an exchange the plan doesn't include.
 
 It applies only to exchanges a call names. A call that leaves `venues` out reads
 every exchange the plan allows: where only flat files can serve it, it skips each
@@ -576,7 +550,11 @@ It applies only when REST can't serve the call: `dm.ALL`, or
 refuses the flat files. Under any setting, a call whose every exchange is refused
 raises `EntitlementError`.
 
+<a id="setting-websocket_hosts"></a>
+
 #### websocket_hosts
+
+Streams an asset class from a WebSocket host you name instead of the one the library picks, such as `business.massive.com` for index values.
 
 Set `indices` to `business.massive.com` to stream index values. Massive's
 documentation lists no other host for them, delayed or real-time. Set nothing
@@ -596,15 +574,25 @@ there:
 - `UNKNOWN`: Massive gave no label the library knows.
 
 Write the lower-case hostname alone: `business.massive.com`, not
-`wss://business.massive.com/indices` or `Business.massive.com`. The table above
-says when a class may take a `delayed.` host.
+`wss://business.massive.com/indices` or `Business.massive.com`. A host whose name
+starts with `delayed.`, such as `delayed.massive.com`, is refused for forex and
+crypto, and for any other class whose subscription `delayed_subscriptions` doesn't
+list.
+
+<a id="setting-subscription_confirmation_timeout"></a>
 
 #### subscription_confirmation_timeout
+
+Sets how many seconds Massive has to confirm a stream's channel before the library asks again.
 
 Raise it on a slow network, where confirmations arrive late. It must be below 60
 seconds.
 
+<a id="setting-reconnect_backoff"></a>
+
 #### reconnect_backoff
+
+Sets the shortest wait, in seconds, before reconnecting a dropped stream.
 
 Lower it to reconnect sooner after a brief drop. It must be at least 15 seconds,
 which limits reconnect churn, and at most `max_reconnect_backoff`.
@@ -613,12 +601,20 @@ Each failure in a row doubles the wait, up to `max_reconnect_backoff`, and the c
 resets once a connection stays up for 60 seconds. A failure no retry can fix, such as a
 rejected key, isn't retried.
 
+<a id="setting-max_reconnect_backoff"></a>
+
 #### max_reconnect_backoff
+
+Sets the longest wait, in seconds, before reconnecting a dropped stream.
 
 Lower it to retry more often during a long outage, or raise it to retry less often.
 It must be at least `reconnect_backoff`.
 
+<a id="setting-connection_taken"></a>
+
 #### connection_taken
+
+Decides what a live table does when another connection with the same API key takes over its own.
 
 Massive allows your account one WebSocket connection per asset class, and keeps the
 newest. When another program, or a session with different streaming settings,
@@ -634,19 +630,140 @@ Sessions with the same key and streaming settings share one connection whatever
 this setting. See
 [Live table messages](troubleshooting.md#live-table-messages).
 
+<a id="setting-rest_base_url"></a>
+
 #### rest_base_url
+
+Sets the URL REST requests go to.
 
 Change it only to reach a server other than Massive's, such as a local test server.
 The config refuses a URL with a path, a query, a fragment, a user and password, or
 port 0. It also refuses an `http` URL of a host that isn't on your own machine. The
 error shows `***` in place of the URL's query and password.
 
+<a id="setting-s3_endpoint_url"></a>
+
 #### s3_endpoint_url
+
+Sets the URL flat files are read from.
 
 Change it only to reach a server other than Massive's.
 
+<a id="setting-s3_bucket"></a>
+
 #### s3_bucket
+
+Sets the S3 bucket flat files are read from.
 
 Change it only with `s3_endpoint_url`.
 
 <!-- End of the generated settings. -->
+
+<a id="on-error"></a>
+
+## What one bad symbol or row does
+
+`on_error` decides what one bad symbol or row does. It holds one setting per kind of problem,
+called a cause. By default the library skips the problem and keeps going, so one bad symbol or
+row never stops the others. The exception is `refused_venues`, which raises by default. Each cause takes one
+of three values:
+
+| Value | What it does |
+|---|---|
+| `log` | Skips the symbol or row, keeps the rest, and logs a warning for the first problem of each cause on each table. |
+| `ignore` | Does the same, logging only at `DEBUG`. |
+| `raise` | Fails the call, or the live table, that met the problem. |
+
+`m.problems()` lists each problem a table met, with its cause and the setting that applied.
+
+Whatever the setting, the library never publishes a row of Massive's data it can't read: one
+whose symbol, time, or values don't convert to the table's columns.
+
+So under `log` a result can be partial. Suppose this call gets 5 rows from Massive, and the
+library can't read one of them:
+`m.stocks.bars("AAPL", dm.Timespan.DAY).history("2026-10-26", "2026-10-30")`. The table gets 4
+rows. `m.problems()` lists the fifth, and the log warns once.
+
+To fail at the first bad symbol or row, set every cause to `raise`. A `fetch()` or
+`history()` with `wait=True` then raises. Otherwise the table fails, and `Error` in
+`m.streams()` says why. This read raises at the first bad row:
+
+```python
+import deephaven_massive as dm
+
+m = dm.MassiveSession()
+bars = m.stocks.bars("AAPL", dm.Timespan.DAY, on_error=dm.ErrorPolicy(dm.OnError.RAISE))
+apple = bars.history("2026-10-26", "2026-10-30", wait=True)
+```
+
+To do the same for every call, pass that policy to `MassiveConfig(on_error=...)`. A policy can
+also set one cause, such as `dm.ErrorPolicy(noncanonical_symbols=dm.OnError.RAISE)`.
+
+<a id="failed-symbols"></a>
+
+### Symbols that fail
+
+You name a call's symbols in code, such as a list, or in a watchlist. A watchlist is a live
+table of symbols. One symbol's failure is its own. By default, the
+other symbols keep their rows, and `m.problems()` lists the failed one with its cause. A
+symbol Massive has no data for doesn't fail by default. It gets no rows.
+
+A symbol fails when:
+
+| What happens | In a `fetch()` or `history()` of symbols in code | In a `poll()`, or a read of a watchlist |
+|---|---|---|
+| Massive refuses it | It fails. | It fails. |
+| Massive answers it with an error code its documentation doesn't list. See [`on_error.undocumented_errors`](#setting-on_error.undocumented_errors) | It fails. | It is read again, and fails once that answer has lasted [`max_outage`](#setting-max_outage). |
+| Its request keeps failing with a temporary error, such as HTTP 503 | It fails once its retries run out. | It fails once the failures outlast [`max_outage`](#setting-max_outage). |
+| The library can't read any row Massive sent for it | It gets no rows. The whole table fails only when the library can read none of the rows the table would receive, as [Problems that fail the whole table](#read-failures) says. | It fails. In a `fetch()` or `history()` of a watchlist, only the rows the table would receive count. |
+
+In a stream, a symbol fails when Massive refuses it.
+
+Some symbols are read together, and they fail together:
+
+| Symbols read together | Fail together when |
+|---|---|
+| Symbols in one request, such as a snapshot's | The request fails for any reason but a refusal. |
+| Symbols of a `history()` read from the same flat files | A read of the files fails. |
+
+When Massive refuses a request for several symbols, the library sends it again in smaller
+parts, and only the symbols Massive refuses fail.
+
+A failed symbol isn't read again. To read it again:
+
+- In a watchlist, delete its row and add it back.
+- For symbols in code, call `fetch()`, `history()`, or `poll()` again.
+- For a stream of symbols in code, release each of its tables with `m.release()`, then call
+  the method again. In the console, call it in a later command, since a release takes effect
+  when the command ends.
+
+When a symbol of a `poll()` fails, a `dm.PollMode.REPLACE` table drops its rows. A
+`dm.PollMode.APPEND` or `dm.PollMode.UPSERT` table keeps them.
+
+<a id="read-failures"></a>
+
+### Problems that fail the whole table
+
+Whatever the setting, each of these problems fails the whole table of a `fetch()`, `history()`,
+`poll()`, or stream:
+
+- Massive rejects your API key.
+- Massive sends delayed data to a `fetch()`, `poll()`, or stream whose subscription
+  [`delayed_subscriptions`](#setting-delayed_subscriptions) doesn't list. A stream from a host you set in
+  `websocket_hosts` opens anyway.
+- Massive refuses a call for `dm.ALL`.
+- Every symbol the table started with fails. In a `poll()` or a read of a watchlist, this
+  holds only while none of those symbols has been read without failing or has left the
+  watchlist before failing. After that, each symbol's failure is its own. A table whose
+  watchlist was empty when you called the method never fails this way.
+- The library can read none of the rows the table would receive, in a `fetch()` or
+  `history()` of `dm.ALL` or of symbols in code. A failed symbol's rows don't count, and
+  neither do REST rows of a day the flat files serve.
+- The library can read none of the rows Massive sends, in a `poll()` of `dm.ALL`.
+- The library can't read 100 rows in a row that Massive streams for one dataset on one
+  channel, and publishes none of its rows between them. The dataset's streams of `dm.ALL` on
+  that channel fail, and so do its streams whose rows name no symbol. When the library can't
+  read those rows' symbols, its streams of named symbols fail too. When only one symbol's rows
+  are withheld 100 in a row, its streams keep running, and `m.problems()` lists the symbol
+  under `stale_symbol_data`.
+- A stream's or `poll()` table's outage outlasts [`max_outage`](#setting-max_outage).

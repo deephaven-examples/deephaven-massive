@@ -38,6 +38,7 @@ Use Cases: Real-time monitoring, algorithm scheduling, UI updates, and operation
 | `indicesGroups.s_and_p` | string | The status of Standard & Poor's ("S&P") indices trading hours. |
 | `indicesGroups.societe_generale` | string | The status of Societe Generale indices trading hours. |
 | `market` | string | The status of the market as a whole. |
+| `overnight` | boolean | Whether or not the market is in overnight hours (9:00 PM to 4:00 AM ET). |
 | `serverTime` | string | The current time of the server, returned as a date-time in RFC3339 format. |
 
 ## Sample Response

@@ -7,7 +7,9 @@ option chain), `snapshots` (the current state of chosen contracts), `contracts` 
 list), `contract_details` (named contracts' reference data), `daily_open_close`, `open_interest`
 (each contract's open interest by day), `open_interest_by_underlying` (each underlying's open
 interest by day, every contract summed), `greeks` (each contract's end-of-day greeks and implied
-volatility), and `unusual_trades` (large trades and sweeps).
+volatility), `exposure_by_underlying`, `exposure_by_strike`, and `exposure_by_expiration` (each
+underlying's daily open interest and gamma and delta exposure, in total, by strike, or by
+expiration), and `unusual_trades` (large trades and sweeps).
 
 Each dataset is one factory method on `OptionsNamespace`. The method validates its arguments and
 returns a query; nothing touches the network until a verb is called on the query. This module owns
@@ -34,9 +36,9 @@ The chain takes and writes an index as `I:SPX`, but the contracts list takes and
 (`wire_symbols.contracts_underlying`) and the rows' index underlyings get their `I:` back by
 their CFI code (`wire_symbols.index_underlyings`). The open interest and the unusual trades
 write it bare with no code, and the greeks carry no code either, so all three rows' `Underlying`
-gets its `I:` by one lookup per option root, and the open interest by underlying, whose
-`Symbol` is the underlying itself, by one lookup per bare ticker (`DatasetSpec.index_prefix`,
-`_ingest/option_roots.py`).
+gets its `I:` by one lookup per option root, and the open interest by underlying and the
+exposure datasets, whose `Symbol` is the underlying itself, by one lookup per bare ticker
+(`DatasetSpec.index_prefix`, `_ingest/option_roots.py`).
 
 One `/options` WebSocket connection allows 1,000 contracts. The stream verbs count topics
 against that cap and raise `ValueError` before subscribing a static list that would cross it.
@@ -126,6 +128,9 @@ _OPEN_CLOSE: Final = "/v1/open-close/{optionsTicker}/{date}"
 _OPEN_INTEREST: Final = "/options/v1/open-interest"
 _OPEN_INTEREST_BY_UNDERLYING: Final = "/options/v1/open-interest/underlying"
 _GREEKS: Final = "/options/v1/analytics"
+_EXPOSURE_BY_UNDERLYING: Final = "/options/v1/analytics/underlying"
+_EXPOSURE_BY_STRIKE: Final = "/options/v1/analytics/strike"
+_EXPOSURE_BY_EXPIRATION: Final = "/options/v1/analytics/expiration"
 _UNUSUAL_TRADES: Final = "/options/v1/unusual-trades"
 _ADMIN_MESSAGES: Final = "/options/v1/admin-messages"
 
@@ -416,7 +421,7 @@ _UNDERLYING_SYMBOL_NOTE: Final = (
     "gets a row only under the spelling the library gives it: its row under the other "
     "spelling is left out, as an `unrequested_symbols` problem."
 )
-"""The note on `Symbol` of the dataset whose rows name the bare underlying alone."""
+"""The note on `Symbol` of the datasets whose rows name the bare underlying alone."""
 
 OPEN_INTEREST_BY_UNDERLYING: Final = DatasetSpec(
     name="options.open_interest_by_underlying",
@@ -462,6 +467,80 @@ GREEKS: Final = DatasetSpec(
     },
 )
 
+_EXPOSURE_OPEN_INTEREST_COLUMNS: Final = ("OpenInterest", "OpenInterestCalls", "OpenInterestPuts")
+"""The exposure datasets' open interest columns, each dated as Massive's `date` text says."""
+
+
+def _exposure(
+    name: str,
+    path: str,
+    *,
+    summary: str,
+    poll_keys: tuple[str, ...],
+    open_interest_note: str,
+) -> DatasetSpec:
+    """The spec of one exposure dataset: daily options exposure keyed by its bare underlying.
+
+    The three differ only in their path, how finely a row cuts the underlying's contracts (its
+    poll keys), and which dataset their open interest is compared with.
+
+    Returns:
+        The dataset's spec, with `open_interest_note` on each open interest column.
+    """
+    return DatasetSpec(
+        name=name,
+        summary=summary,
+        # Options data, charged to the options subscription; the symbols are the underlyings,
+        # as for the open interest by underlying.
+        asset_class=AssetClass.OPTIONS,
+        fetch_path=path,
+        # The row's symbol is the underlying itself, every root on it summed; its day is
+        # Massive's `date`, so a row without either is withheld.
+        keys={(_REST, path): SourceKeys(symbol=KeySpec("UnderlyingTicker"), date=KeySpec("Date"))},
+        time_axis=("date.gte", "date.lte"),
+        symbol_param="underlying_ticker.any_of",
+        # A watchlist of underlyings is sent 250 to a request, as the contracts are.
+        symbols_per_request=SNAPSHOT_SYMBOLS_PER_REQUEST,
+        poll_keys=poll_keys,
+        index_prefix=IndexPrefix.BY_UNDERLYING,
+        column_notes={
+            "Symbol": _UNDERLYING_SYMBOL_NOTE,
+            **dict.fromkeys(_EXPOSURE_OPEN_INTEREST_COLUMNS, open_interest_note),
+        },
+    )
+
+
+_EXPOSURE_PER_CONTRACT_NOTE: Final = (
+    "Massive publishes it the morning of `Date`, for the prior trading day's close, the close "
+    "that `m.options.open_interest()` dates one trading day earlier."
+)
+"""The note on the open interest of the exposure datasets whose rows cut an underlying's
+contracts by strike or by expiration, so their figures compare with the per-contract dataset's."""
+
+EXPOSURE_BY_UNDERLYING: Final = _exposure(
+    "options.exposure_by_underlying",
+    _EXPOSURE_BY_UNDERLYING,
+    summary="Each underlying's daily options exposure, with its gamma flip and call and put walls.",
+    poll_keys=("Symbol", "Date"),
+    open_interest_note="Massive publishes it the morning of `Date`, for the prior trading day's "
+    "close, which `m.options.open_interest_by_underlying()` dates one trading day earlier.",
+)
+EXPOSURE_BY_STRIKE: Final = _exposure(
+    "options.exposure_by_strike",
+    _EXPOSURE_BY_STRIKE,
+    summary="Each underlying's daily options exposure at each strike price, every expiration "
+    "summed.",
+    poll_keys=("Symbol", "Date", "StrikePrice"),
+    open_interest_note=_EXPOSURE_PER_CONTRACT_NOTE,
+)
+EXPOSURE_BY_EXPIRATION: Final = _exposure(
+    "options.exposure_by_expiration",
+    _EXPOSURE_BY_EXPIRATION,
+    summary="Each underlying's daily options exposure for each expiration date, with its max pain.",
+    poll_keys=("Symbol", "Date", "ExpirationDate"),
+    open_interest_note=_EXPOSURE_PER_CONTRACT_NOTE,
+)
+
 UNUSUAL_TRADES: Final = DatasetSpec(
     name="options.unusual_trades",
     summary="Large trades and sweeps of US-listed options contracts, flagged by Massive.",
@@ -498,6 +577,9 @@ DATASETS: Final[tuple[DatasetSpec, ...]] = (
     OPEN_INTEREST,
     OPEN_INTEREST_BY_UNDERLYING,
     GREEKS,
+    EXPOSURE_BY_UNDERLYING,
+    EXPOSURE_BY_STRIKE,
+    EXPOSURE_BY_EXPIRATION,
     UNUSUAL_TRADES,
 )
 """Every dataset of `m.options`, one `DatasetSpec` each, in the order of the namespace's methods."""
@@ -1565,6 +1647,240 @@ class OptionsNamespace(Namespace):
                 "underlying_ticker": "underlying",
                 "underlying_ticker.any_of": "underlying",
             },
+            sort=sort,
+            order=order,
+            limit=limit,
+            filters=filters,
+            on_error=on_error,
+        )
+
+    @raises_through(list_query)
+    def exposure_by_underlying(
+        self,
+        symbols: SymbolsLike | None = None,
+        *,
+        start: DateLike | None = None,
+        end: DateLike | None = None,
+        sort: str | None = None,
+        order: Order | None = None,
+        limit: int | None = None,
+        filters: Mapping[str, FilterValue] | None = None,
+        on_error: ErrorPolicy | None = None,
+    ) -> FetchQuery:
+        """Each underlying's daily options exposure, with its gamma flip and call and put walls.
+
+        Each row sums one underlying's contracts on one trading day. It covers every root and
+        expiration, so `SPX` includes `SPXW`. Massive counts only standard contracts that
+        deliver 100 shares. `ExcludedOpenInterest` holds the open interest of the rest. Open
+        interest is as of the prior trading day's close, and Massive publishes it the morning
+        of `Date`. The gamma and delta values are from 15 minutes before the close on `Date`.
+        Massive updates the data once a day.
+
+        `Symbol` is the underlying's ticker, with `I:` for an index, such as `I:SPX`. If the
+        library can't tell whether a ticker is a stock's or an index's, it leaves that ticker's
+        rows out and lists them in `m.problems()` as `unreadable_symbols`.
+
+        Args:
+            symbols: Stock, ETF, or index tickers, such as `"AAPL"` or `"I:SPX"`; leave it
+                out for every underlying.
+            start: The first trading day.
+            end: The last trading day.
+            sort: Any of Massive's field names, such as `"gamma_exposure"`.
+            order: The direction of `sort`.
+            limit: The most rows to return, in total. A watchlist's `fetch()` caps every request
+                instead.
+            filters: Further endpoint parameters.
+            on_error: What a bad symbol or row does in this call (`dm.ErrorPolicy`). None,
+                the default, takes each cause from the session's `MassiveConfig.on_error`.
+
+        Returns:
+            A query. Its columns, plans, and methods:
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/options.exposure_by_underlying.md.
+
+        Raises:
+            TypeError: If an argument has the wrong type.
+            ValueError: If:
+                - `symbols` is `dm.ALL` or empty;
+                - a ticker isn't Massive's exact spelling of a stock or index ticker;
+                - a ticker is another asset class's, such as a forex pair (`"C:EURUSD"`) or an
+                  option contract;
+                - a bound isn't a date, or `end` is before `start`;
+                - `limit` isn't positive;
+                - `order` is given without `sort`, or with a `sort` that has its own `.asc` or
+                  `.desc`;
+                - a filter isn't one the dataset takes, or its value doesn't fit.
+
+        Example:
+            ::
+
+                walls = m.options.exposure_by_underlying(
+                    ["SPY", "I:SPX"], start="2026-11-27"
+                ).fetch()
+        """
+        return list_query(
+            self._core,
+            EXPOSURE_BY_UNDERLYING,
+            all_alternative="Leave symbols out to read every underlying.",
+            symbols=symbols,
+            start=start,
+            end=end,
+            sort=sort,
+            order=order,
+            limit=limit,
+            filters=filters,
+            on_error=on_error,
+        )
+
+    @raises_through(list_query)
+    def exposure_by_strike(
+        self,
+        symbols: SymbolsLike | None = None,
+        *,
+        start: DateLike | None = None,
+        end: DateLike | None = None,
+        sort: str | None = None,
+        order: Order | None = None,
+        limit: int | None = None,
+        filters: Mapping[str, FilterValue] | None = None,
+        on_error: ErrorPolicy | None = None,
+    ) -> FetchQuery:
+        """Each underlying's daily options exposure at each strike price, every expiration summed.
+
+        Each row sums one underlying's contracts at one strike price on one trading day. It
+        covers every root, so `SPX` includes `SPXW`. Massive counts only standard contracts
+        that deliver 100 shares. `ExcludedOpenInterest` holds the open interest of the rest.
+        Open interest is as of the prior trading day's close, and Massive publishes it the
+        morning of `Date`. The gamma and delta values are from 15 minutes before the close on
+        `Date`. Massive updates the data once a day.
+
+        `Symbol` is the underlying's ticker, with `I:` for an index, such as `I:SPX`. If the
+        library can't tell whether a ticker is a stock's or an index's, it leaves that ticker's
+        rows out and lists them in `m.problems()` as `unreadable_symbols`.
+
+        Args:
+            symbols: Stock, ETF, or index tickers, such as `"AAPL"` or `"I:SPX"`; leave it
+                out for every underlying.
+            start: The first trading day.
+            end: The last trading day.
+            sort: Any of Massive's field names, such as `"gamma_exposure"`.
+            order: The direction of `sort`.
+            limit: The most rows to return, in total. A watchlist's `fetch()` caps every request
+                instead.
+            filters: Further endpoint parameters, such as `{"strike_price_gte": 600}`.
+            on_error: What a bad symbol or row does in this call (`dm.ErrorPolicy`). None,
+                the default, takes each cause from the session's `MassiveConfig.on_error`.
+
+        Returns:
+            A query. Its columns, plans, and methods:
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/options.exposure_by_strike.md.
+
+        Raises:
+            TypeError: If an argument has the wrong type.
+            ValueError: If:
+                - `symbols` is `dm.ALL` or empty;
+                - a ticker isn't Massive's exact spelling of a stock or index ticker;
+                - a ticker is another asset class's, such as a forex pair (`"C:EURUSD"`) or an
+                  option contract;
+                - a bound isn't a date, or `end` is before `start`;
+                - `limit` isn't positive;
+                - `order` is given without `sort`, or with a `sort` that has its own `.asc` or
+                  `.desc`;
+                - a filter isn't one the dataset takes, or its value doesn't fit.
+
+        Example:
+            ::
+
+                profile = m.options.exposure_by_strike(
+                    "SPY", start="2026-11-27", end="2026-11-27"
+                ).fetch()
+        """
+        return list_query(
+            self._core,
+            EXPOSURE_BY_STRIKE,
+            all_alternative="Leave symbols out to read every underlying.",
+            symbols=symbols,
+            start=start,
+            end=end,
+            sort=sort,
+            order=order,
+            limit=limit,
+            filters=filters,
+            on_error=on_error,
+        )
+
+    @raises_through(list_query)
+    def exposure_by_expiration(
+        self,
+        symbols: SymbolsLike | None = None,
+        *,
+        start: DateLike | None = None,
+        end: DateLike | None = None,
+        sort: str | None = None,
+        order: Order | None = None,
+        limit: int | None = None,
+        filters: Mapping[str, FilterValue] | None = None,
+        on_error: ErrorPolicy | None = None,
+    ) -> FetchQuery:
+        """Each underlying's daily options exposure for each expiration date, with its max pain.
+
+        Each row sums one underlying's contracts that expire on `ExpirationDate`, as of the
+        trading day `Date`. It covers every root, so `SPX` includes `SPXW`. Massive counts only
+        standard contracts that deliver 100 shares. `ExcludedOpenInterest` holds the open
+        interest of the rest. Open interest is as of the prior trading day's close, and Massive
+        publishes it the morning of `Date`. The gamma and delta values are from 15 minutes
+        before the close on `Date`. Massive updates the data once a day.
+
+        `Symbol` is the underlying's ticker, with `I:` for an index, such as `I:SPX`. If the
+        library can't tell whether a ticker is a stock's or an index's, it leaves that ticker's
+        rows out and lists them in `m.problems()` as `unreadable_symbols`.
+
+        Args:
+            symbols: Stock, ETF, or index tickers, such as `"AAPL"` or `"I:SPX"`; leave it
+                out for every underlying.
+            start: The first trading day.
+            end: The last trading day.
+            sort: Any of Massive's field names, such as `"gamma_exposure"`.
+            order: The direction of `sort`.
+            limit: The most rows to return, in total. A watchlist's `fetch()` caps every request
+                instead.
+            filters: Further endpoint parameters, such as `{"expiration_date_lte": "2026-12-31"}`.
+            on_error: What a bad symbol or row does in this call (`dm.ErrorPolicy`). None,
+                the default, takes each cause from the session's `MassiveConfig.on_error`.
+
+        Returns:
+            A query. Its columns, plans, and methods:
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/options.exposure_by_expiration.md.
+
+        Raises:
+            TypeError: If an argument has the wrong type.
+            ValueError: If:
+                - `symbols` is `dm.ALL` or empty;
+                - a ticker isn't Massive's exact spelling of a stock or index ticker;
+                - a ticker is another asset class's, such as a forex pair (`"C:EURUSD"`) or an
+                  option contract;
+                - a bound isn't a date, or `end` is before `start`;
+                - `limit` isn't positive;
+                - `order` is given without `sort`, or with a `sort` that has its own `.asc` or
+                  `.desc`;
+                - a filter isn't one the dataset takes, or its value doesn't fit.
+
+        Example:
+            ::
+
+                pins = m.options.exposure_by_expiration(
+                    "AAPL",
+                    start="2026-11-27",
+                    end="2026-11-27",
+                    filters={"expiration_date_lte": "2026-12-31"},
+                ).fetch()
+        """
+        return list_query(
+            self._core,
+            EXPOSURE_BY_EXPIRATION,
+            all_alternative="Leave symbols out to read every underlying.",
+            symbols=symbols,
+            start=start,
+            end=end,
             sort=sort,
             order=order,
             limit=limit,

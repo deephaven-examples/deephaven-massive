@@ -684,7 +684,7 @@ class MassiveSession:  # noqa: PLR0904 - the API's top level: ten dataset namesp
         is never a problem: a null Massive sent, or a symbol with no rows in the range, has no
         row here. The rows stay for the session's life. Each call returns a new table, which
         keeps its final rows after `close()`. Every cause, and what to do about it:
-        https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/troubleshooting.md#problems.
+        https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/troubleshooting.md#problem-causes.
 
         Returns:
             A live table keyed by `StreamId`, `Cause`, `Symbol`, `Field`, and `SpanStart`, with

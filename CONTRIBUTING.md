@@ -41,7 +41,7 @@ A release is one manual run of the Release workflow on `main`;
 User documentation has four parts:
 
 - [`README.md`](README.md): the landing page, which takes a new user from "what is this?"
-  through install and configuration to a tutorial of thirteen examples.
+  through install and configuration to a tutorial of sixteen examples.
 - [`docs/troubleshooting.md`](docs/troubleshooting.md): every error message and symptom with
   its fix, the diagnostics tables, the debug log, and how to report a bug.
 - [`docs/configuration.md`](docs/configuration.md): every `MassiveConfig` setting and the

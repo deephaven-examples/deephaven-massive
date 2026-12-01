@@ -517,8 +517,8 @@ def _derived(
 
     Returns:
         `OptionRoot` for a dataset whose symbols are options contracts
-        (`DatasetSpec.symbols_class`; not the open interest by underlying, whose `Symbol` is
-        the underlying), or one whose rows include options contracts
+        (`DatasetSpec.symbols_class`; not a dataset whose symbols are underlyings, whose
+        `Symbol` is the underlying), or one whose rows include options contracts
         (`DatasetSpec.option_rows`), with a `Symbol`: a `String` column with the transports
         and wire keys of `Symbol`, from which it is computed, or the carried column.
     """

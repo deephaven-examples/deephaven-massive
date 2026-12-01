@@ -47,9 +47,10 @@ symbol-table value it skips a `noncanonical_symbols` span.
 **Each symbol on its own.** A poll of symbols or of a table of values reads each one on its own
 (the REST reader's `read_cycle`), so one symbol's failure never takes another's rows, and
 `PollSymbols` (`_tables/poll_symbols.py`) keeps each symbol's run: a symbol whose read may pass
-(a 5xx after the client's retries, a timeout) is read again on the retry schedule of a followed
-`fetch()`, and keeps its keys in a `REPLACE` table meanwhile; one Massive refuses, or whose rows
-the library withheld every one of, or that has failed for `MassiveConfig.max_outage`, is not
+(a 5xx after the client's retries, a timeout, or a cycle whose every row for it the library
+withheld under `LOG` or `IGNORE`, since the next cycle reads Massive's next answer) is read
+again on the retry schedule of a followed `fetch()`, and keeps its keys in a `REPLACE` table
+meanwhile; one Massive refuses, or that has failed for `MassiveConfig.max_outage`, is not
 read again, and its keys leave a `REPLACE` table, until its row is deleted from the table of
 symbols and added back (a `SymbolWatch` reports the deletion, so a delete and re-add between two
 cycles counts) or the poll is called again. Each such symbol is a `refused_symbols`,
@@ -66,9 +67,10 @@ the row `FAILED` (`SessionCore.fail_stream`), and ends the poller: `Authenticati
 `EntitlementError` of the whole read (a poll of `dm.ALL`, or a feed refusal such as a delayed
 page for a real-time plan, `FeedRefusalError`), a `PermanentError`, and a symbol's problem whose
 cause the policy sets to `RAISE` (`CycleRows.fatal`). The permanent errors are `RowDataError` (a
-read of `dm.ALL` of which the library could read no row whole, or a withheld row of a cause the
-policy sets to `RAISE`; one row the library cannot read whole is withheld and reported, and the
-table goes on, a row with a null poll key, which would merge unrelated rows, included),
+withheld row of a cause the policy sets to `RAISE`; one row the library cannot read whole is
+withheld and reported, and the table goes on, a row with a null poll key, which would merge
+unrelated rows, included; a cycle of `dm.ALL` whose every row was withheld under `LOG` or
+`IGNORE` is a failed cycle, below, not a fatal one),
 `SymbolRowError` (a symbol table's row that is not Massive's ticker, under
 `noncanonical_symbols=RAISE`; under `LOG` and `IGNORE` the row is skipped and listed in
 `m.problems()`), and `UnavailableSymbolError` (a symbol Massive has no data for, under
@@ -79,7 +81,8 @@ and kind of refusal, and each later `poll()` table refused the same way logs at 
 poll makes its own requests and gets its own error, so twenty polls of a dataset the plan
 does not include would otherwise log twenty WARNINGs for one cause. A cycle of symbols in which
 none answered and one at least failed in a way that may pass, as in an outage of Massive, is a
-failed cycle like a cycle that raised; one in which no symbol was due, or whose failures are
+failed cycle like a cycle that raised, and so is a cycle of `dm.ALL` whose every row was
+withheld; one in which no symbol was due, or whose failures are
 all final, is neither failed nor good. Any
 other error, also one while publishing, opens the table's `poll_cycle_failed` span of
 `m.problems()`, with the error and the time of the last good cycle (or, before one, of the
@@ -162,6 +165,8 @@ from deephaven_massive._errors import (
     PermanentError,
     RowDataError,
     SessionClosedError,
+    WithheldReadError,
+    WithheldSymbolError,
     failure_text,
     is_bug_of,
     library_bug,
@@ -273,10 +278,45 @@ _PUBLISHED_MODES: Final = frozenset({PollMode.REPLACE, PollMode.UPSERT, PollMode
 """The modes a cycle publishes by; `AUTO` is resolved to one of them before a poller starts."""
 
 _FATAL: Final = (AuthenticationError, EntitlementError, PermanentError)
-"""The errors that fail a `poll()` table: retrying the next cycle cannot fix them."""
+"""The errors that fail a `poll()` table: retrying the next cycle cannot fix them. The two
+forms of every row withheld (`WithheldSymbolError`, `WithheldReadError`) are `PermanentError`s
+too, but never reach this set: the poller wraps each in a retryable error first
+(`_may_pass_next_cycle`), since the next cycle reads Massive's next answer."""
 
 _LIBRARY_BUGS: Final = (True, ErrorSource.LIBRARY)
 """The kind (`_run_of`) of a run of cycles that fail of a bug in the library."""
+
+
+def _may_pass_next_cycle(error: MassiveError) -> MassiveError:
+    """Return a cycle's failure as a poll judges it: one of every row withheld may pass.
+
+    A read that withheld every row Massive sent for a symbol, or for a table of `dm.ALL`, fails
+    a `fetch()` for good, since calling it again reads the same window. A `poll()` reads again
+    next cycle, against Massive's next answer, so there the same failure may pass, as a
+    server error may: the symbol is retried, or the cycle counts as failed, until the run has
+    failed for `MassiveConfig.max_outage`. The error is wrapped rather than copied, so that no
+    `PermanentError` ever says it may pass, and the text a user sees is the same.
+
+    Args:
+        error: A symbol's or a cycle's failure.
+
+    Returns:
+        For a `WithheldSymbolError` or `WithheldReadError`, a retryable `MassiveError` with its
+        message, status, `request_id`, source, and `is_bug`, chained to it; any other error as
+        it is, since only these two forms are judged anew by the poll.
+    """
+    if not isinstance(error, WithheldSymbolError | WithheldReadError):
+        return error  # its class already says whether it may pass
+    wrapped = MassiveError(
+        str(error),
+        status=error.status,
+        request_id=error.request_id,
+        source=error.source,
+        is_retryable=True,
+        is_bug=error.is_bug,
+    )
+    wrapped.__cause__ = error
+    return wrapped
 
 
 def _run_of(error: Exception) -> tuple[bool, ErrorSource | None]:
@@ -1151,7 +1191,9 @@ class Poller:
         """Run one cycle: read, publish, and update the table's row.
 
         Every step is guarded: a failure while publishing is handled like one while reading,
-        so it never ends the poller unseen.
+        so it never ends the poller unseen. A fatal error (`_FATAL`) fails the table; any other
+        error, a cycle of one table whose every row was withheld (`WithheldReadError`)
+        included, is a failed cycle (`_carry_on`).
 
         Args:
             pool: The poller's fan-out pool.
@@ -1166,6 +1208,11 @@ class Poller:
         self._watch_begin()  # while it runs, this frame holds the core for `check_running`
         try:
             return self._publish_cycle(core, pool)
+        except WithheldReadError as error:
+            # A cycle of one table whose every row was withheld is a failed cycle, not a fatal
+            # one: the next cycle reads Massive's next answer. Caught before `_FATAL`, which
+            # names its base.
+            return self._carry_on(core, _may_pass_next_cycle(error), symbols=None)
         except _FATAL as error:
             self._watch_end()
             if not self._stop.is_set():
@@ -1188,6 +1235,9 @@ class Poller:
 
     def _publish_cycle(self, core: SessionCore, pool: ThreadPoolExecutor) -> bool:
         """Read the cycle's rows, publish them, and update the table's row.
+
+        Each symbol's or value's failure is settled as a poll judges it
+        (`_may_pass_next_cycle`): one whose every row was withheld may pass, as a 5xx may.
 
         Args:
             core: The session's core.
@@ -1224,7 +1274,10 @@ class Poller:
         if due is not None:
             settled = self._names.settle(
                 due,
-                {**read.failures, **unread},
+                {
+                    name: _may_pass_next_cycle(error)
+                    for name, error in {**read.failures, **unread}.items()
+                },
                 now=self._clock.monotonic(),
                 at=int(self._clock.time() * 1e9),
                 since=int(self._began_at * 1e9),
@@ -1349,8 +1402,10 @@ class Poller:
     ) -> bool:
         """Report a cycle's error as the table's problem, or fail the table once it is too late.
 
-        The table keeps its rows, and its `poll_cycle_failed` span names the cycle's error and
-        the last good cycle's time. A failure that comes `MassiveConfig.max_outage` seconds or
+        The error is one that does not fail the table at once: a 5xx, no answer, a defect, or
+        every row of a cycle of one table withheld (`_may_pass_next_cycle`). The table keeps
+        its rows, and its `poll_cycle_failed` span names the cycle's error and the last good
+        cycle's time. A failure that comes `MassiveConfig.max_outage` seconds or
         more after the run's outage began fails the table instead (`_outage_failure`), in every
         mode, and the poller ends. The outage begins at its first failed cycle's last progress:
         the cycle's start, or its latest page. Counting from there, not from the last good
@@ -1532,7 +1587,8 @@ class Poller:
         A cycle of symbols or values judges each one by its own rows, as its read does
         (`ReadTally.unread_symbols`): a symbol whose every row this cycle was withheld fails on
         its own, and the poller settles it with the cycle's other failures, so one symbol's
-        rows never fail another's. A cycle of one table fails it when every row was withheld.
+        rows never fail another's. A cycle of one table fails when every row was withheld,
+        which the poller counts as a failed cycle (`_cycle`).
 
         Args:
             core: The session's core.
@@ -1545,12 +1601,12 @@ class Poller:
             was withheld.
 
         Raises:
-            RowDataError: Under `unreadable_keys=RAISE`, when a row is withheld; or, whatever
-                the policy, when every row of a cycle of one table (no symbols or values) is
-                withheld, the sign of a change in Massive's format. Each names the dataset and
-                the first such row: its position in the cycle, the key column, and its non-null
-                values but its `TimestampInsert`, truncated to `_ROW_TEXT` characters, so the
-                row can be found although it was never published.
+            RowDataError: Under `unreadable_keys=RAISE`, when a row is withheld. It names the
+                dataset and the first such row: its position in the cycle, the key column, and
+                its non-null values but its `TimestampInsert`, truncated to `_ROW_TEXT`
+                characters, so the row can be found although it was never published.
+            WithheldReadError: Under `LOG` or `IGNORE`, when every row of a cycle of one table
+                (no symbols or values) is withheld, naming the first row as above.
         """
         nullable = self._spec.nullable_poll_keys
         masks = [
@@ -1595,7 +1651,7 @@ class Poller:
                 else f"every one of the {counted(table.num_rows, 'row')} Massive sent this cycle "
                 "has a null key column, so the library withheld them all"
             )
-            raise RowDataError(
+            raise WithheldReadError(
                 f"{dataset}: {sent}. {reason_sentence(withheld.first_reason)} {WITHHELD_LISTED}"
             )
         return withheld.rows, None, {}

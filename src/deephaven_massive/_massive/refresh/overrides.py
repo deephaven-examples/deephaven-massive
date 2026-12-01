@@ -1401,6 +1401,29 @@ DESCRIPTION_FIXES: Mapping[tuple[str, str], DescriptionFix] = MappingProxyType(
             "the same field of corporate guidance and earnings (`/benzinga/v1/guidance` and "
             "`/benzinga/v1/earnings` `importance`), which names no kind of event.",
         ),
+        **_for(
+            (
+                "/options/v1/analytics/underlying",
+                "/options/v1/analytics/strike",
+                "/options/v1/analytics/expiration",
+            ),
+            ("date",),
+            DescriptionFix(
+                vendor="The trading date the values apply to (formatted as YYYY-MM-DD). Open "
+                "interest is as published the morning of date, for the prior trading day's "
+                "close. Greeks are from 15 minutes before the close on date.",
+                text="The trading session the values apply to (formatted as YYYY-MM-DD). Open "
+                "interest is for this session, published the next morning. Greeks are from 15 "
+                "minutes before the close on date.",
+                reason="Massive's own page for each endpoint contradicts it: 'The `date` field "
+                "is the trading session each figure is for. Open interest is published each "
+                "morning for the prior session'. A live read agrees with the page: on the "
+                "evening of 2026-11-30 the latest `date` was 2026-11-27, and AAPL's exposure "
+                "open interest for 2026-11-27, 5,448,917, is the figure "
+                "`/options/v1/open-interest/underlying` gives for 2026-11-27, not for an "
+                "earlier day.",
+            ),
+        ),
     }
 )
 """`(source, wire key)` to the corrected description of a field whose vendor text is wrong,

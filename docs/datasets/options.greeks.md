@@ -64,7 +64,7 @@ How recent the data is on each of Massive's plans, and how far back its history 
 | `Gamma` | double | Change in delta per $1 move in the underlying |
 | `ImpliedVolatility` | double | Annualized implied volatility solved against option_price, as a decimal (0.48 means 48%). Null when the solver cannot produce a value |
 | `Model` | String | Pricing model: binomial |
-| `OpenInterest` | long | Open interest as published the morning of date, for the prior trading day's close. Massive publishes it the morning of `Date`, for the prior trading day's close, so it is the value `m.options.open_interest()` dates one trading day earlier. |
+| `OpenInterest` | long | Open interest as published the morning of date, for the prior trading day's close |
 | `OptionPrice` | double | The option price the solver used: the NBBO midpoint 15 minutes before the close |
 | `QuoteTimestamp` | Instant | Nanosecond timestamp of the NBBO used |
 | `Rho` | double | Change in option price per 1 percentage point move in the risk-free rate |

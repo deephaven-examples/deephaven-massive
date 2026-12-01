@@ -2,7 +2,7 @@
 
 Date: 2026-11-30
 
-Status: open
+Status: settled 2026-12-01: each exposure endpoint takes an index underlying bare and writes it bare (`underlying_ticker=SPX` gives rows of `SPX`, `I:SPX` gives none), so the library's bare request and its `I:` by the contracts list hold
 
 Unknown: whether `/options/v1/analytics/underlying`, `/options/v1/analytics/strike`, and
 `/options/v1/analytics/expiration` (`m.options.exposure_by_underlying()`,
@@ -18,8 +18,23 @@ gives each row's bare `underlying_ticker` its `I:` by the contracts list, one lo
 would read no rows; if it wrote `I:SPX`, the lookup would be asked about a prefixed ticker and
 the rows' `Symbol` would be wrong.
 
-Verified by `test_exposure_takes_and_writes_an_index_underlying_bare` in
+Settled by `test_exposure_takes_and_writes_an_index_underlying_bare` in
 `tests/namespaces/test_options_integration.py`, on a plan that includes the exposure endpoints.
 It reads one row of each endpoint for `underlying_ticker=SPX` and for `I:SPX` through the wire
 client, asserts that each `SPX` page has a row that writes `SPX`, and asserts that
 `m.options.exposure_by_underlying(["I:SPX", "AAPL"])` gives a row with `Symbol` `I:SPX`.
+
+Evidence, from the owner's run of 2026-12-01 03:22 UTC on `main` at `50fcdd39`: each of the
+three endpoints gave a row for `underlying_ticker=SPX` that wrote `SPX`, for 2026-11-27, and
+no row for `underlying_ticker=I:SPX`. The library's `exposure_by_underlying(["I:SPX", "AAPL"])`
+for 2026-11-27 gave rows of `I:SPX` (open interest 25,384,121) and `AAPL` (5,448,917), with no
+problem reported.
+
+The same run dates the open interest. `AAPL`'s exposure open interest for 2026-11-27,
+5,448,917 with `ExcludedOpenInterest` 0, is the figure
+`m.options.open_interest_by_underlying("AAPL")` gives for 2026-11-27 (2026-11-25 gave
+5,416,805), and on the evening of 2026-11-30 the latest `date` of both was 2026-11-27. So the
+two date the same session's open interest alike, as Massive's pages for both endpoints say
+("The `date` field is the trading session each figure is for"), and the exposure field text
+("as published the morning of date, for the prior trading day's close") is wrong: the column
+notes and the `Date` description say so.

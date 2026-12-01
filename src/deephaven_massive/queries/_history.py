@@ -599,8 +599,8 @@ class HistoryQuery(Query):
             The static table (`RestTransport.history`).
 
         Raises:
-            RowDataError: If the library could read none of the rows of the call's symbols
-                and window whole (`ReadTally.check`), whatever its policy.
+            RowDataError: If the library could read none of the rows the table would receive
+                whole (`ReadTally.check`), whatever its policy.
 
         Other errors are those of `RestTransport.history`.
         """

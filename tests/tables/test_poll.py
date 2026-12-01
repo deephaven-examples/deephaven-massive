@@ -40,7 +40,7 @@ from deephaven_massive._errors import (
     RowDataError,
 )
 from deephaven_massive._ingest.rest import RestEndpoints
-from deephaven_massive._massive import Cancel, DriftReport, Transport
+from deephaven_massive._massive import Cancel, DriftReport, RowFault, Transport
 from deephaven_massive._tables import poll
 from deephaven_massive._tables.execution_context import entered
 from deephaven_massive._tables.liveness import (
@@ -58,6 +58,7 @@ from deephaven_massive._tables.problem_events import (
     ProblemEvent,
 )
 from deephaven_massive._tables.session_core import SessionCore
+from deephaven_massive._tables.withheld import mark, with_marks
 from deephaven_massive.namespaces._query_building import build_query
 from deephaven_massive.queries import FetchQuery
 from tests._fakes.clock import FakeClock
@@ -3007,6 +3008,32 @@ def test_a_symbol_whose_every_row_has_a_null_poll_key_fails_on_its_own(
     )
     (withheld,) = problems_of(feed_session, dh_to_pylist, ProblemCause.UNREADABLE_KEYS)
     assert (withheld["Symbol"], withheld["Rows"]) == ("AAPL", 2)
+
+
+def test_each_symbol_whose_every_row_was_withheld_fails_with_its_own_first_reason() -> None:
+    # Rows of several symbols interleave, and each row is given to the symbol it was read for,
+    # whatever symbol it names: AAPL and IBM fail, each with its own count and the reason of
+    # its own first row, in the order of their first withheld rows; MSFT kept a row.
+    asked = pa.chunked_array([["IBM", "AAPL", "MSFT", "IBM", "AAPL", "MSFT", "AAPL"]])
+    rows = pa.table({"Symbol": ["IBM", "AAPL", "MSFT", "X", "AAPL", "MSFT", "AAPL"]})
+    unkeyed = pa.chunked_array([[True, True, True, True, True, False, True]])
+    marked = mark(
+        with_marks(rows, {}, sent=rows.column("Symbol")),
+        RowFault.UNREADABLE_KEYS,
+        unkeyed,
+        field="Id",
+        reason=lambda row: f"row {row} has no Id",
+    )
+    failures = poll._unread_names(marked, unkeyed, asked, dataset="stocks.x", where="GET /x")
+    assert {name: str(error) for name, error in failures.items()} == {
+        "IBM": "stocks.x: Massive sent 2 rows for IBM from GET /x, and the library could read "
+        "none of them whole, so it withheld them all. Row 0 has no Id. m.problems() counts the "
+        "withheld rows by cause and symbol.",
+        "AAPL": "stocks.x: Massive sent 3 rows for AAPL from GET /x, and the library could read "
+        "none of them whole, so it withheld them all. Row 1 has no Id. m.problems() counts the "
+        "withheld rows by cause and symbol.",
+    }
+    assert list(failures) == ["IBM", "AAPL"]
 
 
 def test_a_poll_whose_only_symbol_has_a_null_poll_key_in_every_row_fails(

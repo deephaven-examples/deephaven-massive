@@ -2825,7 +2825,7 @@ def test_a_timestamp_out_of_bounds_is_a_data_failure(
     with pytest.raises(RowDataError) as info:
         fetch(session, SMA, symbols=["AAPL"])
     assert str(info.value) == (
-        "indicators.sma: Massive sent 1 row of the read's symbols and window from GET "
+        "indicators.sma: Massive sent 1 row the table would hold from GET "
         "/v1/indicators/sma/AAPL, and the library could not read it whole, so it withheld it. "
         "Timestamp unit mismatch for indicators.sma.TimestampStart: 1704310200000000000 ms "
         "overflows 64-bit nanoseconds. m.problems() counts the withheld rows by cause and symbol."
@@ -3068,7 +3068,7 @@ def test_a_read_whose_rows_in_the_window_are_all_unreadable_fails(
     fake_rest.reply(TRADES_PATH.format(stockTicker="AAPL"), Reply(envelope(page)))
     with pytest.raises(
         RowDataError,
-        match=r"^stocks\.trades: Massive sent \d rows? of the read's symbols and window from "
+        match=r"^stocks\.trades: Massive sent \d rows? the table would hold from "
         r"GET /v3/trades/AAPL, and the library could",
     ):
         history(session, TRADES, start="2025-03-03", end="2025-03-03", symbols=["AAPL"])
@@ -3110,7 +3110,7 @@ def test_a_read_of_many_pages_whose_rows_are_all_unreadable_fails(
     *, session: dm.MassiveSession, fake_rest: FakeRestServer
 ) -> None:
     serve_pages(fake_rest, [[window_trade(index + 1, "x")] for index in range(11)])
-    with pytest.raises(RowDataError, match="Massive sent 11 rows of the read's symbols"):
+    with pytest.raises(RowDataError, match="Massive sent 11 rows the table would hold"):
         history(session, TRADES, start="2025-03-03", end="2025-03-03", symbols=["AAPL"])
 
 

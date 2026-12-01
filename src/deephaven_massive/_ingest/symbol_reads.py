@@ -235,6 +235,45 @@ class AnsweredRows(NamedTuple):
 
 
 @dataclass(frozen=True, slots=True)
+class _RequestCount:
+    """One answered request's rows of the symbols it named, for the read's tally.
+
+    Counted only once the read knows which symbols failed (`add_to`), since a failed
+    symbol's rows reach no table.
+
+    Attributes:
+        kept: The count of each named symbol's rows the request kept; a symbol with none may
+            be absent.
+        withheld: The request's withheld rows, grouped.
+        own: The symbols the request named.
+        by_lookup: Whether the index lookup prefixes the asked column after a row was
+            withheld (`IndexPrefix.prefixed_by_lookup`).
+        source: What the request was read from, such as `"GET /v3/trades/AAPL"`.
+    """
+
+    kept: Mapping[str, int]
+    withheld: Withheld
+    own: tuple[str, ...]
+    by_lookup: bool
+    source: str
+
+    def add_to(self, tally: ReadTally, failures: Mapping[str, MassiveError]) -> None:
+        """Count the request's rows of the symbols that did not fail (`ReadTally.add_request`).
+
+        Args:
+            tally: The read's count of its rows and of those withheld.
+            failures: Each failed symbol's error; their rows, kept or withheld, are left out.
+        """
+        alive = tuple(symbol for symbol in self.own if symbol not in failures)
+        tally.add_request(
+            kept=sum(rows for symbol, rows in self.kept.items() if symbol not in failures),
+            withheld=self.withheld,
+            owners=functools.partial(_owners, alive, by_lookup=self.by_lookup),
+            source=self.source,
+        )
+
+
+@dataclass(frozen=True, slots=True)
 class AttributedRows:
     """What a read by symbol's requests gave each symbol, before any Deephaven table is built.
 
@@ -805,7 +844,8 @@ def attribute_units(
     are reported (`_attribute`, the module docstring); a request's failure is the failure of
     each symbol it named, and a symbol fails with the first failure that names it, in plan
     order. A symbol Massive had no data for gets no rows. Each answered request's rows count
-    in `tally`, by the symbol they would have gone to.
+    in `tally`, by the symbol they would have gone to, once every failure is known: a failed
+    symbol's rows, kept or withheld, reach no table, so they never count.
 
     Args:
         reader: The reader, whose policy and problem sink the read uses.
@@ -820,6 +860,7 @@ def attribute_units(
     """
     failures: dict[str, MassiveError] = {}
     answered: list[AnsweredRows] = []
+    counts: list[_RequestCount] = []
     for (rest_path, planned), result in zip(units, results, strict=True):
         own = planned.symbols
         if isinstance(result, MassiveError):
@@ -837,13 +878,15 @@ def attribute_units(
                 template=rest_path.template,
                 planned=planned,
                 kept=answered,
-                tally=tally,
+                counts=counts,
             )
             if unrequested is not None:
                 for symbol in own:
                     failures.setdefault(symbol, unrequested)
         else:
             assert_never(result)
+    for count in counts:
+        count.add_to(tally, failures)
     return AttributedRows(failures, answered)
 
 
@@ -1187,7 +1230,7 @@ def _attribute(
     template: str,
     planned: Call,
     kept: list[AnsweredRows],
-    tally: ReadTally,
+    counts: list[_RequestCount],
 ) -> RowDataError | None:
     """Give one request's rows to the symbols it named, and report the rows of any other.
 
@@ -1197,9 +1240,9 @@ def _attribute(
     symbol such rows name, by the symbol as Massive sent it (`SYMBOL_SENT`; `ProblemEvent`),
     with the table's spelling in the detail where it differs, handed to the session's
     reporter, which alarms once per table and lists each in `m.problems()`. The same rule
-    counts the request's rows for the read's tally (`ReadTally.add_request`), once, here: its
-    kept rows of the symbols it named, and each withheld row under the asked symbol it would
-    have gone to (`_owners`). The withheld rows were reported under their own cause at the
+    counts the request's rows for the read's tally (`_RequestCount`), once, here: its kept
+    rows of each symbol it named, and each withheld row under the asked symbol it would have
+    gone to (`_owners`). The withheld rows were reported under their own cause at the
     page, by the symbol as Massive sent it, so none is reported here again. A request that
     failed has no rows to give, so none of its rows is left out or counted: its failure is its
     symbols' outcome.
@@ -1214,7 +1257,8 @@ def _attribute(
         planned: The request, whose symbols are those it named (`Call.symbols`).
         kept: Each request's kept rows so far, which receive the request's
             (`AttributedRows.answered`); `AttributedRows.pieces` groups them by symbol.
-        tally: The read's count of its rows and of those withheld, which the request's add to.
+        counts: Each request's count so far, which receives the request's, for the read's
+            tally once the read knows which symbols failed.
 
     Returns:
         The failure of the request's symbols when a row was left out under
@@ -1228,21 +1272,39 @@ def _attribute(
     asked = pc.fill_null(pc.is_in(symbols, value_set=pa.array(own, pa.string())), fill_value=False)
     # The rows are filtered only when some are another symbol's: a copy of a large read whose
     # every row is the request's would double its memory for nothing.
-    kept.append(AnsweredRows(column, own, rows if pc.all(asked).as_py() else rows.filter(asked)))
+    mine = rows if pc.all(asked).as_py() else rows.filter(asked)
+    kept.append(AnsweredRows(column, own, mine))
     left = pc.invert(asked)
     others = Counter(
         zip(pc.filter(sent, left).to_pylist(), pc.filter(symbols, left).to_pylist(), strict=True)
     )
-    by_lookup = spec.index_prefix.prefixed_by_lookup == column
-    tally.add_request(
-        kept=rows.num_rows - sum(others.values()),
-        withheld=answered.withheld,
-        owners=functools.partial(_owners, own, by_lookup=by_lookup),
-        source=answered.source,
+    counts.append(
+        _RequestCount(
+            _kept_by_symbol(mine[column], own),
+            answered.withheld,
+            own,
+            by_lookup=spec.index_prefix.prefixed_by_lookup == column,
+            source=answered.source,
+        )
     )
     if not others:
         return None
     return _report_unrequested(reader, spec, others, own=own, column=column, template=template)
+
+
+def _kept_by_symbol(named: pa.ChunkedArray, own: tuple[str, ...]) -> dict[str, int]:
+    """Count a request's kept rows of each symbol it named, in one compute pass.
+
+    Args:
+        named: The kept rows' asked column, each value one of `own`.
+        own: The symbols the request named.
+
+    Returns:
+        The count of each named symbol's kept rows; a symbol with none may be absent.
+    """
+    if len(own) == 1:
+        return {own[0]: len(named)}
+    return {run["values"]: run["counts"] for run in pc.value_counts(named).to_pylist()}
 
 
 def _rows_by_symbol(rows: pa.Table, column: str, own: Sequence[str]) -> dict[str, pa.Table]:

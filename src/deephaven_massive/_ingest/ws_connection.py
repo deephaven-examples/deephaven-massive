@@ -422,6 +422,9 @@ class ConnectionStream:
         refused: Each of its topics Massive refused, with the topic's symbol and Massive's
             message, until the symbol leaves the stream or a later subscription of the topic
             is acknowledged: its `refused_symbols` spans.
+        topic_symbols: The symbols each topic of `symbols` stands for
+            (`Connection._topic_symbols`), with the `symbols` they were found from, so a burst
+            of refusals finds them once; None until first needed.
     """
 
     stream_id: int
@@ -436,6 +439,7 @@ class ConnectionStream:
     awaits_call_time: bool = False
     removed_before_call_time: set[str] = field(default_factory=set)
     refused: dict[str, tuple[str, str]] = field(default_factory=dict)
+    topic_symbols: tuple[frozenset[str], Mapping[str, str]] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -623,6 +627,9 @@ class Connection:
         self._taken_at: float | None = None
         self._backlog_timer: Timer | None = None
         self._change_scheduled = False
+        # The streams whose refused topics changed this loop turn, in order, for
+        # `_publish_change` to show once.
+        self._refusals_changed: dict[int, None] = {}
 
     @property
     def closing(self) -> bool:
@@ -893,10 +900,12 @@ class Connection:
 
         A refusal of every one of them fails the stream, as a symbol list's does. One that
         came before this call, while the replay's change was on its way, is judged now. So is
-        a removal that came before it: the table's changes and this call reach the loop in
-        the order they were posted, and a change posted from an update-graph thread may land
-        between the replay's change and this call, so a starting symbol removed by then
-        settles the check here, as its removal after this call would.
+        a removal or an acknowledgement that came before it. The table's changes and this call
+        reach the loop in the order they were posted, but between the replay's change and this
+        call Massive may answer the replay's subscriptions, and a change posted from an
+        update-graph thread may land. A starting symbol removed by then, or one whose topic
+        Massive acknowledged on the current socket, settles the check here, as it would after
+        this call.
 
         Args:
             stream_id: The stream.
@@ -919,8 +928,8 @@ class Connection:
                 sorted(symbols),
             )
             return
-        # An acknowledgement since is no refusal, so it never makes the check below true.
         stream.call_time = symbols or None
+        self._settle_on_acknowledgement(stream, self.subscriptions.acknowledged)
         if self._refused_at_call(stream):
             error = EntitlementError(self._call_time_text(stream))
             log_failure(logger, error, "%s")
@@ -1445,7 +1454,10 @@ class Connection:
                     f"{policy_hint(OnError.LOG, 'refused_symbols', purpose=_GO_ON)}"
                 )
                 failing.setdefault((text, False, dataset), []).append(stream.stream_id)
-        self._show_refusals(listed)
+        # Shown once per loop turn: one frame may refuse thousands of topics, each in its own
+        # status, and showing a stream's refusals formats every one of them.
+        self._refusals_changed.update(dict.fromkeys(listed))
+        self._changed()
         self._fail_refused(failing)
 
     def _fail_refused(self, failing: Mapping[tuple[str, bool, str], list[int]]) -> None:
@@ -1515,32 +1527,36 @@ class Connection:
             return False
         return stream.call_time <= {symbol for symbol, _ in stream.refused.values()}
 
-    def _topic_symbols(self, stream: ConnectionStream) -> dict[str, str]:
-        """Return the symbol of each of a stream's topics.
+    def _topic_symbols(self, stream: ConnectionStream) -> Mapping[str, str]:
+        """Return the symbol of each of a stream's topics, found once per set of its symbols.
 
         Args:
             stream: A stream of explicit symbols.
 
         Returns:
-            Each topic with its canonical symbol.
+            Each topic with its canonical symbol (`ConnectionStream.topic_symbols`).
         """
+        symbols = required(stream.symbols, f"stream {stream.stream_id}'s symbols")
+        if stream.topic_symbols is not None and stream.topic_symbols[0] is symbols:
+            return stream.topic_symbols[1]
         pairs: dict[str, tuple[str, str]] = {}
         if self.asset_class is AssetClass.CRYPTO:
             with self._lock:  # every symbol of the stream was split before it was added
                 pairs = dict(self._group.pairs)
-        symbols = required(stream.symbols, f"stream {stream.stream_id}'s symbols")
-        return {
+        found = {
             topic: symbol
             for symbol in symbols
             for topic in stream_topics(self.asset_class, stream.channel, (symbol,), pairs=pairs)
         }
+        stream.topic_symbols = (symbols, found)
+        return found
 
     def _settle(self, stream: ConnectionStream, acknowledged: frozenset[str]) -> bool:
         """Apply Massive's acknowledgements to a stream's call-time check and refused topics.
 
-        An acknowledged topic of a call-time symbol settles the check: Massive serves the call
-        something, so no later refusal fails the stream. A refused topic acknowledged since,
-        subscribed again for this stream or another, ends its span.
+        An acknowledged topic of a call-time symbol settles the check
+        (`_settle_on_acknowledgement`). A refused topic acknowledged since, subscribed again for
+        this stream or another, ends its span.
 
         Args:
             stream: The stream.
@@ -1549,14 +1565,37 @@ class Connection:
         Returns:
             True when a refused topic's span ended.
         """
-        if stream.call_time is not None and stream.topics & acknowledged:
-            call_time = self._topic_symbols(stream)
-            if any(call_time[t] in stream.call_time for t in stream.topics & acknowledged):
-                stream.call_time = None
+        self._settle_on_acknowledgement(stream, acknowledged)
         ended = [topic for topic in stream.refused if topic in acknowledged]
         for topic in ended:
             del stream.refused[topic]
         return bool(ended)
+
+    def _settle_on_acknowledgement(
+        self, stream: ConnectionStream, acknowledged: frozenset[str]
+    ) -> None:
+        """Settle a stream's call-time check once Massive acknowledged a call-time symbol.
+
+        An acknowledged topic of a call-time symbol means Massive serves the call something,
+        so no later refusal fails the stream.
+
+        Args:
+            stream: The stream.
+            acknowledged: The topics acknowledged on the current socket.
+        """
+        call_time = stream.call_time
+        if call_time is not None and stream.topics & acknowledged:
+            symbols = self._topic_symbols(stream)
+            served = sorted(t for t in stream.topics & acknowledged if symbols[t] in call_time)
+            if served:
+                logger.debug(
+                    "stream %d: Massive acknowledged %s of its starting symbols %s, so no refusal "
+                    "is the call's",
+                    stream.stream_id,
+                    served,
+                    sorted(call_time),
+                )
+                stream.call_time = None
 
     def _show_refusals(self, stream_ids: Iterable[int]) -> None:
         """Report each stream's refused topics as its `refused_symbols` spans, or end them.
@@ -2025,15 +2064,18 @@ class Connection:
         """Apply the acknowledgements of a loop turn to each stream's call-time check and refusals.
 
         Only streams with an open check or a refused topic are read, so a connection with none
-        reads no topic set.
+        reads no topic set. Then shows the refused topics of each stream whose refusals this
+        turn changed (`_refused`) or ended.
         """
+        changed, self._refusals_changed = self._refusals_changed, {}
         open_ = [s for s in self._streams.values() if s.call_time is not None or s.refused]
-        if not open_:
-            return
-        acknowledged = self.subscriptions.acknowledged
-        ended = [s.stream_id for s in open_ if self._settle(s, acknowledged)]
-        if ended:
-            self._show_refusals(ended)
+        if open_:
+            acknowledged = self.subscriptions.acknowledged
+            changed.update((s.stream_id, None) for s in open_ if self._settle(s, acknowledged))
+        # A stream that left since its refusal ended its spans as it left (`release_stream`).
+        shown = [stream_id for stream_id in changed if stream_id in self._streams]
+        if shown:
+            self._show_refusals(shown)
 
     def _show_notes(self, *, opened: Collection[int] = ()) -> None:
         """Publish the admitted options topics, and report each stream's cap and no-ack spans.

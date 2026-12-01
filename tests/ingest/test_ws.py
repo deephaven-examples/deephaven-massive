@@ -44,7 +44,13 @@ from deephaven_massive._errors import (
     RowDataError,
     session_closed,
 )
-from deephaven_massive._ingest import futures_calendar, host_decision, ws, ws_connection
+from deephaven_massive._ingest import (
+    futures_calendar,
+    host_decision,
+    subscriptions,
+    ws,
+    ws_connection,
+)
 from deephaven_massive._ingest.clients import SessionClients
 from deephaven_massive._ingest.rest import RestReader
 from deephaven_massive._massive import Status, StatusKind, Transport, WsState
@@ -950,6 +956,139 @@ def test_a_refused_symbol_among_entitled_ones_is_found_under_a_whole_frame_refus
     custom_session.send(trade("AAPL"), trade("MSFT"))
     custom_session.flush()
     rows_when(result, lambda rows: sorted(r["Symbol"] for r in rows) == ["AAPL", "MSFT"])
+
+
+UNACKNOWLEDGED = ProblemCause.UNACKNOWLEDGED_TOPICS.value
+REFUSED = ProblemCause.REFUSED_SYMBOLS.value
+
+
+def unconfirmed_aapl(
+    make_ws_session: Callable[..., WsSession],
+    fake_ws_server: FakeMassiveServer,
+    dh_to_pylist: ToPylist,
+    *,
+    monkeypatch: pytest.MonkeyPatch,
+    dh_input_table: Callable[..., InputTable],
+) -> tuple[WsSession, InputTable, Table, int]:
+    # A trades stream of a watchlist that opened with IBM, confirmed, and then added AAPL, which
+    # Massive never confirms: AAPL is listed unacknowledged, and re-sent each second.
+    monkeypatch.setattr(subscriptions, "NO_ACK_RESEND", 1.0)
+    custom_session = make_ws_session(subscription_confirmation_timeout=0.05)
+    watchlist = watchlist_of(dh_input_table, "IBM")
+    result = custom_session.query(TRADES, watchlist).append_only()
+    custom_session.subscribed("T.IBM")
+    fake_ws_server.silent.add("T.AAPL")
+    watchlist.add(new_table([string_col("Symbol", ["AAPL"])]))
+    wait_for(lambda: unconfirmed(custom_session, dh_to_pylist) == [("T.AAPL", False)])
+    [row] = streams_of(custom_session, dh_to_pylist)
+    return custom_session, watchlist, result, row["StreamId"]
+
+
+def unconfirmed(ws_session: WsSession, dh_to_pylist: ToPylist) -> list[tuple[str, object]]:
+    # The session's unacknowledged_topics spans as (the topics their detail names, ended).
+    spans = spans_of(ws_session, dh_to_pylist, UNACKNOWLEDGED)
+    return [
+        (" ".join(re.findall(r"T\.[A-Z]+", str(detail))), ended)
+        for _, _, _, detail, _, ended in spans
+    ]
+
+
+def subscribes(fake_ws_server: FakeMassiveServer) -> list[str]:
+    # The params of each subscribe frame of the latest connection, in order.
+    requests = [json.loads(f) for f in fake_ws_server.frames()]
+    return [r["params"] for r in requests if r["action"] == "subscribe"]
+
+
+def round_after(fake_ws_server: FakeMassiveServer, frame: str) -> None:
+    # Wait for a round of re-sends of T.AAPL after the last subscribe frame of `frame`.
+    def came(server: FakeMassiveServer) -> bool:
+        sent = subscribes(server)
+        return frame in sent and "T.AAPL" in sent[len(sent) - sent[::-1].index(frame) :]
+
+    fake_ws_server.wait_for(came)
+
+
+@pytest.mark.parametrize(
+    ("added", "refused", "step"),
+    [(["MSFT"], "MSFT", "T.MSFT"), (["MSFT", "QQQ"], "QQQ", "T.MSFT,T.QQQ")],
+    ids=["a step of one", "a step of two"],
+)
+def test_a_symbol_refused_beside_an_unconfirmed_one_is_refused_and_never_re_sent(
+    make_ws_session: Callable[..., WsSession],
+    fake_ws_server: FakeMassiveServer,
+    dh_to_pylist: ToPylist,
+    *,
+    monkeypatch: pytest.MonkeyPatch,
+    dh_input_table: Callable[..., InputTable],
+    added: list[str],
+    refused: str,
+    step: str,
+) -> None:
+    # Massive refuses a symbol added while AAPL is unconfirmed, naming no symbol, so the
+    # refusal could be AAPL's: the library sends the symbol again alone, and its refusal then
+    # lists it refused, never re-sent with AAPL.
+    custom_session, watchlist, result, stream_id = unconfirmed_aapl(
+        make_ws_session,
+        fake_ws_server,
+        dh_to_pylist,
+        monkeypatch=monkeypatch,
+        dh_input_table=dh_input_table,
+    )
+    topic = f"T.{refused}"
+    fake_ws_server.refuse[topic] = "not authorized"
+    watchlist.add(new_table([string_col("Symbol", added)]))
+    listed = (stream_id, refused, refused_text(topic), False)
+    wait_for(lambda: refusals_of(custom_session, dh_to_pylist) == [listed])
+    round_after(fake_ws_server, topic)
+    sent = subscribes(fake_ws_server)
+    after = sent[sent.index(step) + 1 :]
+    alone = [frame for frame in after if frame != "T.AAPL"]
+    assert alone  # sent again alone, at either timeout
+    assert set(alone) == {topic}
+    assert after[: len(alone)] == alone  # and never again once AAPL's round goes
+    assert problems_of(custom_session, dh_to_pylist) == [
+        (REFUSED, refused, False),
+        (UNACKNOWLEDGED, None, False),
+    ]
+    assert unconfirmed(custom_session, dh_to_pylist) == [("T.AAPL", False)]
+    [row] = streams_of(custom_session, dh_to_pylist)
+    assert row["State"] == "RUNNING"
+    del result
+
+
+def test_an_unconfirmed_symbol_refused_during_its_round_is_refused(
+    make_ws_session: Callable[..., WsSession],
+    fake_ws_server: FakeMassiveServer,
+    dh_to_pylist: ToPylist,
+    *,
+    monkeypatch: pytest.MonkeyPatch,
+    dh_input_table: Callable[..., InputTable],
+) -> None:
+    # AAPL is the one unconfirmed symbol, so a refusal answering its round alone is its own.
+    # `silent` keeps it: a topic in `refuse` draws its refusal whatever `silent` holds, and a
+    # round read between two edits must not be acknowledged.
+    custom_session, _, result, stream_id = unconfirmed_aapl(
+        make_ws_session,
+        fake_ws_server,
+        dh_to_pylist,
+        monkeypatch=monkeypatch,
+        dh_input_table=dh_input_table,
+    )
+    fake_ws_server.refuse["T.AAPL"] = "not authorized"
+    listed = (stream_id, "AAPL", refused_text("T.AAPL"), False)
+    wait_for(lambda: refusals_of(custom_session, dh_to_pylist) == [listed])
+    assert problems_of(custom_session, dh_to_pylist) == [
+        (REFUSED, "AAPL", False),
+        (UNACKNOWLEDGED, None, True),
+    ]
+    assert unconfirmed(custom_session, dh_to_pylist) == [("T.AAPL", True)]
+    [row] = streams_of(custom_session, dh_to_pylist)
+    assert row["State"] == "RUNNING"
+    [link] = connections_of(custom_session, dh_to_pylist)
+    assert link["UnconfirmedTopics"] == 0
+    connection = custom_session.connection()
+    assert custom_session.on_loop(connection, lambda: connection.subscriptions.no_ack) == set()
+    del result
 
 
 def test_every_symbol_a_refusal_leaves_without_rows_has_its_own_problem(

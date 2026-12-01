@@ -449,32 +449,141 @@ def refused_nothing(loop: Loop, caplog: pytest.LogCaptureFixture, awaiting: str)
     assert f"a refusal named no topic while {awaiting}; it fails nothing: huh" in (caplog.messages)
 
 
-def test_a_refusal_naming_no_topic_after_a_round_fails_nothing(
+@pytest.mark.parametrize("topic", ["T.AAPL", "C.EUR-USD"])
+def test_a_refusal_during_a_round_of_the_one_unconfirmed_topic_refuses_it(topic: str) -> None:
+    # The round's topic is the only one awaiting an answer, and its own frame is in flight.
+    loop = no_ack(topic)
+    loop.timers.fire()
+    assert loop.sender.take() == [("subscribe", 1, (topic,))]
+    loop.subs.status(refusal())
+    assert loop.refused == [((topic,), "not authorized")]
+    assert loop.subs.no_ack == frozenset()
+    assert loop.subs.counts() == (0, 0, 0, 0)
+    loop.timers.fire()  # the next round finds nothing to re-send
+    assert loop.sender.take() == []
+
+
+def test_a_refusal_during_a_round_of_a_wildcard_fails_nothing(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    # Even a round of one topic: the refusal may answer an older subscribe of that topic.
-    loop = no_ack("T.AAPL")
+    # A late refusal of a topic removed meanwhile would otherwise fail the whole feed.
+    loop = no_ack("T.*")
     loop.timers.fire()
     refused_nothing(
         loop, caplog, "2 topics await an answer (0 in flight, 1 never acknowledged, 1 re-sent)"
     )
-    assert loop.subs.no_ack == frozenset({"T.AAPL"})  # it keeps its note
+    assert loop.subs.no_ack == frozenset({"T.*"})  # it keeps its note
 
 
-def test_a_late_refusal_of_an_old_topic_never_fails_a_new_step(
+def test_a_refusal_during_a_round_of_several_fails_nothing(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
+    loop = no_ack("T.AAPL", "T.IBM")
+    loop.timers.fire()
+    refused_nothing(
+        loop, caplog, "4 topics await an answer (0 in flight, 2 never acknowledged, 2 re-sent)"
+    )
+    assert loop.subs.no_ack == frozenset({"T.AAPL", "T.IBM"})
+
+
+def test_a_refusal_during_a_round_whose_other_topic_left_fails_nothing(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    # T.AAPL leaves while the round of both awaits its answer: the refusal may be its own.
+    loop = no_ack("T.AAPL", "T.IBM")
+    loop.timers.fire()
+    loop.subs.remove(["T.AAPL"])
+    refused_nothing(
+        loop, caplog, "3 topics await an answer (0 in flight, 2 never acknowledged, 1 re-sent)"
+    )
+    assert loop.subs.no_ack == frozenset({"T.AAPL", "T.IBM"})
+
+
+def test_a_refusal_between_rounds_fails_nothing(caplog: pytest.LogCaptureFixture) -> None:
+    # Nothing is in flight: the refusal may answer an older subscribe of the topic.
+    loop = no_ack("T.AAPL")
+    refused_nothing(
+        loop, caplog, "1 topics await an answer (0 in flight, 1 never acknowledged, 0 re-sent)"
+    )
+    assert loop.subs.no_ack == frozenset({"T.AAPL"})
+
+
+def test_a_late_refusal_of_an_old_topic_never_fails_a_new_step() -> None:
     # T.AAPL never got an answer; a watchlist adds T.MSFT, whose step is in flight alone when
-    # a refusal naming no topic arrives. It may be T.AAPL's, so it fails neither.
+    # a refusal naming no topic arrives. It may be T.AAPL's, so T.MSFT is sent again alone,
+    # and its acknowledgement then shows the refusal was not its.
     loop = no_ack("T.AAPL")
     loop.subs.add(["T.MSFT"])
     loop.subs.reconcile()
     assert loop.sender.take() == [("subscribe", 1, ("T.MSFT",))]
-    refused_nothing(
-        loop, caplog, "2 topics await an answer (1 in flight, 1 never acknowledged, 0 re-sent)"
-    )
+    loop.subs.status(refusal())
+    assert loop.refused == []
+    loop.timers.fire()  # the step's timeout: T.MSFT alone; the round waits for it
+    assert loop.sender.take() == [("subscribe", 1, ("T.MSFT",))]
     loop.subs.status(ack("T.MSFT"))
+    assert loop.refused == []
     assert loop.subs.acknowledged == frozenset({"T.MSFT"})
+    assert loop.subs.no_ack == frozenset({"T.AAPL"})
+
+
+def test_a_one_topic_step_refused_beside_a_no_ack_topic_is_sent_alone_then_refused(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    loop = no_ack("T.AAPL")
+    loop.subs.add(["T.MSFT"])
+    loop.subs.reconcile()
+    loop.sender.take()
+    caplog.clear()  # the WARNING of T.AAPL
+    with caplog.at_level(logging.INFO, logger="deephaven_massive._ingest.subscriptions"):
+        loop.subs.status(refusal())
+        assert loop.refused == []
+        loop.timers.fire()  # the step's timeout: T.MSFT alone; the round waits for it
+        assert loop.sender.take() == [("subscribe", 1, ("T.MSFT",))]
+        loop.subs.status(refusal())
+    assert loop.refused == [(("T.MSFT",), "not authorized")]
+    assert loop.subs.no_ack == frozenset({"T.AAPL"})
+    assert caplog.messages == [
+        (
+            f'{URL}: Massive answered a subscription step with "not authorized" and named no '
+            "subscription while Massive has not confirmed T.AAPL either, so the library sends "
+            "T.MSFT again alone to be sure the refusal is its."
+        ),
+        f"{URL}: the search of a refused subscription step sent 1 part and found T.MSFT refused.",
+    ]
+    loop.timers.fire()  # the round, which no longer holds T.MSFT
+    assert loop.sender.take() == [("subscribe", 1, ("T.AAPL",))]
+
+
+def test_a_refusal_after_the_first_timeout_is_judged_at_the_second() -> None:
+    # Massive answers late: the refusal lands while T.MSFT is re-sent alone at its first
+    # timeout, and the second judges it, so T.MSFT never joins T.AAPL in the rounds.
+    loop = no_ack("T.AAPL")
+    loop.subs.add(["T.MSFT"])
+    loop.subs.reconcile()
+    loop.sender.take()
+    loop.timers.fire()  # the first timeout: T.MSFT re-sent alone
+    assert loop.sender.take() == [("subscribe", 1, ("T.MSFT",))]
+    loop.subs.status(refusal())
+    assert loop.refused == []
+    loop.timers.fire()  # the second timeout: a search, T.MSFT sent alone
+    assert loop.sender.take() == [("subscribe", 1, ("T.MSFT",))]
+    loop.subs.status(refusal())
+    assert loop.refused == [(("T.MSFT",), "not authorized")]
+    assert loop.subs.no_ack == frozenset({"T.AAPL"})
+
+
+def test_a_step_refused_beside_a_no_ack_topic_searches_its_one_unanswered_topic() -> None:
+    loop = no_ack("T.AAPL")
+    loop.subs.add(["T.B", "T.C"])
+    loop.subs.reconcile()
+    assert loop.sender.take() == [("subscribe", 1, ("T.B", "T.C"))]
+    loop.subs.status(refusal())
+    loop.subs.status(ack("T.B"))
+    loop.timers.fire()  # the step's timeout: T.C, the one left, alone
+    assert loop.sender.take() == [("subscribe", 1, ("T.C",))]
+    loop.subs.status(refusal())
+    assert loop.refused == [(("T.C",), "not authorized")]
+    assert loop.subs.no_ack == frozenset({"T.AAPL"})
 
 
 def test_a_refused_step_of_several_is_searched_while_an_older_topic_is_no_ack() -> None:
@@ -938,14 +1047,24 @@ def test_a_new_generation_drops_the_search() -> None:
     assert loop.refused == []
 
 
-def test_a_marked_step_with_one_topic_left_re_sends_it_alone() -> None:
-    # One unanswered topic needs no search: a refusal of its re-send alone is surely its.
+def test_a_marked_step_with_one_topic_left_re_sends_it_alone(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    # A refusal of its re-send alone is surely its.
     loop = refused_step("T.A", "T.B")
     loop.subs.status(ack("T.A"))
-    loop.timers.fire()
-    assert loop.sender.take() == [("subscribe", 1, ("T.B",))]
-    loop.subs.status(refusal())
+    with caplog.at_level(logging.INFO, logger="deephaven_massive._ingest.subscriptions"):
+        loop.timers.fire()
+        assert loop.sender.take() == [("subscribe", 1, ("T.B",))]
+        loop.subs.status(refusal())
     assert loop.refused == [(("T.B",), "not authorized")]
+    assert caplog.messages == [
+        (
+            f'{URL}: Massive answered a subscription step with "not authorized" and named no '
+            "subscription, so the library sends T.B again alone to be sure the refusal is its."
+        ),
+        f"{URL}: the search of a refused subscription step sent 1 part and found T.B refused.",
+    ]
 
 
 def test_a_refusal_naming_no_topic_skips_the_resolved_topics() -> None:

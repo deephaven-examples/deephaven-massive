@@ -31,9 +31,8 @@ stand.
 
 ## Reason
 
-The ruling took the recommendation, whose reason was: a poll reads Massive's next answer each
-cycle, which may be readable, while a followed read asks again for the same window and mostly
-gets the same unreadable rows. No other reason was given.
+A poll reads Massive's next answer each cycle, which may be readable, while a followed read asks again
+for the same window and mostly gets the same unreadable rows.
 
 ## Consequences
 

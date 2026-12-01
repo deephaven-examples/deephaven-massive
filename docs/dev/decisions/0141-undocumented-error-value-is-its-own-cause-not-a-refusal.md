@@ -16,34 +16,36 @@ nothing said the plan refused it. What is such a value?
 
 ## Options
 
-1. Keep reporting it as `refused_symbols`, with Massive's text quoted and a WARNING that the
-   value is undocumented.
+1. Keep reporting it as `refused_symbols`.
 2. Give it its own cause and `dm.ErrorPolicy` setting, default `LOG`, quoting Massive's code
    and message, failing the table only under `RAISE`, with live checks that flag any such
-   value Massive sends and a refresh gate that compares Massive's documentation with the
-   values the library knows.
-3. Keep the `refused_symbols` cause, but raise another error type under `RAISE`.
-4. Report it under an existing cause other than `refused_symbols`.
+   value and a refresh check against Massive's documentation.
+3. Keep `refused_symbols`, but raise another error type under `RAISE`.
+4. Report it under another existing cause.
+
+And once a symbol gets such an answer: (a) fail it until it is re-added, as a refused symbol;
+(b) read it again, as after a server error.
 
 ## Ruling
 
-Option 2, decided by the owner in the coordinating chat session on 2026-11-30. A value
-Massive does not document is never a refusal: it gets a cause and setting of its
-own, `LOG` by default; the integration tests do as much as they can to find such values,
-and the refresh procedure checks Massive's documentation for new documented values.
+Option 2 with (b), decided by the owner in the coordinating chat session on 2026-11-30. A
+value Massive does not document is never a refusal: it gets a cause and setting of its own,
+`undocumented_errors`, `LOG` by default. A symbol with such an answer is read again, and
+fails only once the answer has lasted `max_outage`. The integration tests do as much as they
+can to find such values, and the refresh procedure checks Massive's documentation for newly
+documented values.
 
 ## Reason
 
-The owner called filing such an answer under a refusal a clear bug: a refusal is a reason
-Massive never gave.
+Filing such an answer as a refusal claims a reason Massive never gave, and a value the
+library can't explain may be temporary.
 
 ## Consequences
 
-A new setting, `undocumented_errors`, and a new `m.problems()` cause. A symbol with such an
-answer gets no rows until it is re-added, as a refused symbol does. A value
-Massive starts to document must be added by name, which the refresh gate enforces.
+A new setting, `on_error.undocumented_errors`, and a new `m.problems()` cause. A value
+Massive starts to document must be added by name, which the refresh check enforces.
 
 ## Rule
 
 `docs/configuration.md`, `on_error.undocumented_errors`; `docs/dev/spec-refresh.md`, the
-`answer-value` step.
+answer-value step.

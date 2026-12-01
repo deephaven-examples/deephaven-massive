@@ -13,7 +13,8 @@ does not serve might get another value.
 
 Meanwhile the library reads the two documented values by name (`unavailable_symbols` and
 `refused_symbols`) and reports any other value as `undocumented_errors`, Massive's answer it
-cannot explain and never a refusal: the symbol gets no rows, the others are served, and
+cannot explain and never a refusal: the symbol gets no rows while the answer lasts, the others
+are served, and
 `m.problems()` quotes Massive's code and message. A value this check finds goes into
 `ERROR_ROW_VALUES` with the cause it is, or gets a new cause, and until then is reported as
 undocumented.

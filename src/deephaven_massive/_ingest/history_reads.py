@@ -22,7 +22,7 @@ and decides what the call returns when they cannot serve all of it:
   first or last session may be incomplete, and says so on the table.
 - The call is one read: its files and its REST reads count their rows in one `ReadTally`,
   checked once after the last of them, so the call fails only when the library could read
-  none of the rows of its symbols and window whole, wherever they came from. When S3 refuses
+  none of the rows its table would receive whole, wherever they came from. When S3 refuses
   the files and REST serves the whole call, the rows of files read before the refusal are
   discarded, and so is their count.
 - A read by symbol (`read_history_by_symbol`, for a table that follows a live symbol table)
@@ -41,8 +41,6 @@ from dataclasses import replace
 from datetime import date, datetime, timedelta
 from typing import TYPE_CHECKING, Final, Protocol
 
-import pyarrow as pa
-from deephaven import arrow as dh_arrow
 from deephaven import merge
 
 from deephaven_massive._datasets.bar_periods import intraday
@@ -169,8 +167,8 @@ def read_history(
             Massive usually publishes ..., but the time varies. Retry later, ..."`; or if the
             days at the range's end have no file and none follows them, a week or more before
             today (`FlatFileRead.absent`): `"<dataset>: no flat file exists for <dates>, ..."`.
-        RowDataError: If the library could read none of the rows of the call's symbols and
-            window whole, across its files and REST reads (`ReadTally.check`), whatever its
+        RowDataError: If the library could read none of the rows the table would receive
+            whole, across its files and REST reads (`ReadTally.check`), whatever its
             policy.
     """
     problem = rest_history_problem(spec, request)
@@ -409,21 +407,24 @@ def _uncertain_sessions(spec: DatasetSpec, sessions: Sequence[date]) -> str | No
 
 def _rest_day_reads(
     spec: DatasetSpec, request: Request, window: HistoryWindow, *, days: Sequence[date]
-) -> list[tuple[Request, HistoryWindow, Table | None]]:
+) -> list[tuple[Request, HistoryWindow, Sequence[date] | None]]:
     """Plan the REST reads of the files the flat-file read could not serve, within the range.
 
-    Bars of a day or longer are read with the call's own request and window, which keep a bar
-    only when its whole window fits the range, and then only the days asked for are kept, by
-    their `Date` (for futures, the session label): an index day bar ends at 01:00 New York the
-    next day and a futures session bar starts before its session opens, so a window of the
-    day's own instants would drop them. Every other dataset is read one file at a time,
-    clipped to the range: a range of days reads the whole day, and a range of instants the
-    day's instants inside it (for futures, its session's hours), which tile with the files'
-    days. A file Massive cuts at midnight in another zone (`history_source.file_days`, an index
-    minute file's Chicago day) is read as the instants it holds inside the range, whether the
-    range is of days or instants, so REST returns exactly the rows the file would have.
-    Each day's window is built for the call's instant (`HistoryWindow.now`), never the clock's,
-    so a day read later keeps exactly the rows the call's own window would.
+    Bars of a day or longer are read with the call's own request, and a window that keeps a bar
+    only when its whole window fits the range and its `Date` (for futures, the session label) is
+    a day asked for (`BarBounds.days`): an index day bar ends at 01:00 New York the next day and
+    a futures session bar starts before its session opens, so a window of the day's own instants
+    would drop them. A bar of a day the files serve is dropped with the window, before it is
+    withheld or counted, so it never fails the read; a bar whose time can't be read stays,
+    withheld and counted, since no window can place it (`withheld.placed`). Every other dataset
+    is read one file at a time, clipped to the range: a range of days reads the whole day, and a
+    range of instants the day's instants inside it (for futures, its session's hours), which
+    tile with the files' days. A file Massive cuts at midnight in another zone
+    (`history_source.file_days`, an index minute file's Chicago day) is read as the instants it
+    holds inside the range, whether the range is of days or instants, so REST returns exactly
+    the rows the file would have. Each day's window is built for the call's instant
+    (`HistoryWindow.now`), never the clock's, so a day read later keeps exactly the rows the
+    call's own window would.
 
     Args:
         spec: The dataset.
@@ -432,17 +433,19 @@ def _rest_day_reads(
         days: The dates of the files (for futures, sessions), oldest first.
 
     Returns:
-        Each read's request and window, and the `Date` labels of the rows to keep from it as a
-        static key table (a static table, not a formula, whose query scope would capture the
-        caller's frame and with it the session), or None to keep every row.
+        Each read's request and window, and for the read of bars over the whole window the
+        days it keeps, which limit an all-symbol read to one grouped-daily request per day
+        (`RestTransport.history`); None for a read of one day.
     """
     timespan = request.timespan
     if spec.is_bars and timespan is not None and not intraday(timespan):
-        labels = pa.table({"Date": [day.isoformat() for day in days]})
-        return [(request, window, dh_arrow.to_table(labels))]
+        bars = window.bars
+        assert bars is not None  # every window of bars has a bar window
+        kept = frozenset(day.isoformat() for day in days)
+        return [(request, replace(window, bars=replace(bars, days=kept)), days)]
     files = file_days(spec, request)
     by_instants = isinstance(window.span, TimeRange) or files.zone is not None
-    reads: list[tuple[Request, HistoryWindow, Table | None]] = []
+    reads: list[tuple[Request, HistoryWindow, Sequence[date] | None]] = []
     for day in days:
         start: date | datetime = day
         end: date | datetime | None = day
@@ -507,20 +510,10 @@ def _rest_days(
         The days' rows inside the range; none for a day without trading.
     """
     rest = core.rest_transport()
-    with entered(core.exec_ctx):
-        reads = _rest_day_reads(spec, request, window, days=days)
-    tables = []
-    for one, one_window, keep in reads:
-        if keep is None:
-            tables.append(rest.history(spec, one, one_window, call=call, tally=tally, stop=stop))
-            continue
-        # `days` limits an all-symbol read of bars to one grouped-daily request per missing
-        # day instead of one per day of the range. Every row inside the call's window counts
-        # as read, those of the files' days too: Massive sent them, and they read whole.
-        rows = rest.history(spec, one, one_window, call=call, tally=tally, stop=stop, days=days)
-        with entered(core.exec_ctx):
-            tables.append(rows.where_in(keep, "Date"))
-    return tables
+    return [
+        rest.history(spec, one, one_window, call=call, tally=tally, stop=stop, days=only)
+        for one, one_window, only in _rest_day_reads(spec, request, window, days=days)
+    ]
 
 
 def read_history_by_symbol(
@@ -718,14 +711,12 @@ def _rest_days_by_symbol(
     rest = core.rest_transport()
     pieces = {symbol: [table] for symbol, table in tables.items()}
     failures: dict[str, MassiveError] = {}
-    with entered(core.exec_ctx):
-        reads = _rest_day_reads(spec, request, window, days=days)
-    for one, one_window, keep in reads:
+    for one, one_window, _ in _rest_day_reads(spec, request, window, days=days):
         left = [symbol for symbol in tables if symbol not in failures]
         outcomes = rest.history_by_symbol(
             spec, one, one_window, symbols=left, call=call, tally=tally, stop=stop
         )
-        _gather(core, outcomes, keep=keep, pieces=pieces, failures=failures)
+        _gather(outcomes, pieces=pieces, failures=failures)
     with entered(core.exec_ctx):
         # The files' days and REST's tile, so sorting by the time column puts every row of a
         # symbol in time order across the sources.
@@ -738,19 +729,15 @@ def _rest_days_by_symbol(
 
 
 def _gather(
-    core: SessionCore,
     outcomes: Mapping[str, SymbolOutcome],
     *,
-    keep: Table | None,
     pieces: dict[str, list[Table]],
     failures: dict[str, MassiveError],
 ) -> None:
     """Add one REST day read's outcomes to each symbol's rows or failure.
 
     Args:
-        core: The session's core.
         outcomes: The read's outcome of each symbol.
-        keep: The `Date` labels of the rows to keep, or None to keep every row.
         pieces: Each symbol's tables so far, which receive the read's rows.
         failures: Each failed symbol's error, which receives the read's failures.
     """
@@ -758,11 +745,7 @@ def _gather(
         if isinstance(outcome, SymbolFailure):
             failures[symbol] = outcome.error
             continue
-        rows = outcome.table
-        if keep is not None:
-            with entered(core.exec_ctx):
-                rows = rows.where_in(keep, "Date")
-        pieces[symbol].append(rows)
+        pieces[symbol].append(outcome.table)
 
 
 def _warn_rest_served(core: SessionCore, spec: DatasetSpec, why: str) -> None:

@@ -31,7 +31,10 @@ classifiers = [
     "Typing :: Typed",
 ]
 dependencies = [
-    "deephaven-core>=42.0",
+    # 43.0 is the first release that fails a `where_in` result only once when both of its tables
+    # fail (deephaven-core PR #8583); 42.9 and earlier fail it twice, and the second failure
+    # ends the server process.
+    "deephaven-core>=43.0",
     # 23.0.1 is the first release that fixes a use-after-free when reading an Arrow IPC file
     # (GHSA-rgxp-2hwp-jwgg); the library never reads IPC files itself. deephaven-core puts
     # no bound on pyarrow. pa.ListViewType, which deephaven-core needs, and numpy 2 support
@@ -86,7 +89,8 @@ dependencies = [
     # README's chart and dashboard examples, which tests/test_docs.py runs, import them. 0.40.0
     # is the first deephaven-plugin-ui release built for deephaven-core 42. 0.19.0 is the first
     # deephaven-plugin-plotly-express release that accepts deephaven-core 42 (it asks for 41.1
-    # or later; 0.20.0 and later ask for 42.2, above the deephaven-core floor).
+    # or later). Both ask for no upper bound, and the whole suite passes on them with
+    # deephaven-core 43.0.
     "deephaven-plugin-ui>=0.40.0",
     "deephaven-plugin-plotly-express>=0.19.0",
 ]
@@ -95,7 +99,7 @@ dependencies = [
 # Deephaven's server, for a user who starts one (`deephaven server`) from the environment the
 # library is installed in. A user who installs the library into a server that already runs,
 # such as Deephaven's Docker image, leaves it out.
-server = ["deephaven-server>=42.0"]
+server = ["deephaven-server>=43.0"]
 orjson = [
     # 3.11.6 is the first release that limits recursion in orjson.dumps for deeply nested
     # objects (GHSA-hx9q-6w63-j58v); the codec only decodes, so the fix does not reach it.
@@ -129,7 +133,7 @@ dev = [
     # The embedded server the tests and scripts run in. The server extra declares the same
     # floor for users; the dev group names it too, so every `uv sync` installs it without
     # `--extra server`.
-    "deephaven-server>=42.0",
+    "deephaven-server>=43.0",
     # The documentation site's griffe extension, under scripts/, subclasses griffe.Extension,
     # which mypy checks with this package's types. 2.0.0 is the first release of griffe's
     # library under this name; Extension and the on_instance hook are older.

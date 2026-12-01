@@ -9,10 +9,12 @@ part.
 
 - **A read of one table** (`check`): a `fetch()` or `history()` that names no symbol
   (`dm.ALL`, a path without symbols), or a static one of a list, whose every row goes to its
-  one table: it fails, whatever its policy, when it had rows and the library could read none
-  of them whole, a problem of every row it would publish (`WithheldReadError`). A `poll()`
-  cycle of `dm.ALL` is checked the same way, and its poller counts such a failure as a failed
-  cycle, since the next cycle reads Massive's next answer.
+  one table: it fails, whatever its policy, when it had rows the table would receive and the
+  library could read none of them whole, a problem of every row it would publish
+  (`WithheldReadError`). A failed symbol's rows, and a row the read drops for another source's
+  day, would reach no table, so they never count. A `poll()` cycle of `dm.ALL` is checked the
+  same way, and its poller counts such a failure as a failed cycle, since the next cycle reads
+  Massive's next answer.
 - **A read by symbol** (`judge`): each symbol is judged by its own rows, so one symbol's rows
   never fail another. A symbol fails when it got no row and the library withheld rows that
   were its own (`add_request`, by the asked symbol each withheld row would have gone to;
@@ -111,6 +113,7 @@ class ReadTally:
         self._first_reason = ""
         self._sources: dict[str, None] = {}
         self._owned: dict[str, _Withholding] = {}
+        # The requests that kept no row and withheld rows of no known symbol, in order.
         self._requests: list[_Request] = []
         self._scan = _Request()
 
@@ -154,16 +157,16 @@ class ReadTally:
     ) -> None:
         """Count one request's rows of a read by symbol, for `judge` and for `check`.
 
-        The rows that count are those of the asked symbols: its kept rows, and the withheld rows
-        `owners` gives to one or more of them. A withheld row of another symbol counts for
-        neither, since no table of the read would have received it.
+        The rows that count are those a table of the read would receive: its kept rows of the
+        asked symbols that did not fail, and the withheld rows `owners` gives to one or more of
+        them. A withheld row of another symbol, or of a failed one, counts for neither.
 
         Args:
-            kept: The request's rows given to the symbols it named.
+            kept: The request's rows given to the symbols it named that did not fail.
             withheld: The request's withheld rows, grouped.
-            owners: The asked symbols a withheld group's rows could be, from its
-                `WithheldGroup.symbol`: one symbol for its own, several when the symbol is
-                not known, none for another symbol's.
+            owners: The asked symbols that did not fail a withheld group's rows could be, from
+                its `WithheldGroup.symbol`: one symbol for its own, several when the symbol is
+                not known, none for another symbol's or a failed one's.
             source: What the request was read from, such as `"GET /v3/trades/AAPL"`.
         """
         request = _Request(kept)
@@ -172,7 +175,7 @@ class ReadTally:
             for group in withheld.groups:
                 found = owners(group.symbol)
                 if not found:
-                    continue  # another symbol's row is none of the read's
+                    continue  # another symbol's or a failed one's row reaches no table
                 asked += group.rows
                 self._withheld += group.rows
                 self._first_reason = self._first_reason or group.reason
@@ -185,7 +188,10 @@ class ReadTally:
             self._asked += asked
             if asked:
                 self._sources.setdefault(source, None)
-            self._requests.append(request)
+            # Only such a request can fail a symbol (`symbol_failure`), and a read of thousands
+            # of symbols checks each against every request kept.
+            if not kept and request.unknown:
+                self._requests.append(request)
 
     def failure(self, dataset: str) -> WithheldReadError | None:
         """Return the read's failure if the library could read none of its rows (`add`) whole.
@@ -196,15 +202,15 @@ class ReadTally:
             dataset: The dataset, for the message.
 
         Returns:
-            The `WithheldReadError` of a read that had rows of its symbols and window and
-            withheld every one of them, whatever the read's policy, naming what the rows were
-            read from; None for any other read, one with no such rows included.
+            The `WithheldReadError` of a read that had rows its table would hold and withheld
+            every one of them, whatever the read's policy, naming what the rows were read
+            from; None for any other read, one with no such rows included.
         """
         with self._lock:
             asked, withheld, first = self._asked, self._withheld, self._first_reason
             sources = dict(self._sources)
         logger.debug(
-            "%s: %d rows of the read's symbols and window from %s, %d withheld",
+            "%s: %d rows the table would hold, from %s; %d withheld",
             dataset,
             asked,
             ", ".join(sources) or "no source",
@@ -213,9 +219,7 @@ class ReadTally:
         if not asked or withheld < asked:
             return None
         withholding = _Withholding(asked, first, sources)
-        return WithheldReadError(
-            _message(dataset, withholding, whose="of the read's symbols and window")
-        )
+        return WithheldReadError(_message(dataset, withholding, whose="the table would hold"))
 
     def check(self, dataset: str) -> None:
         """Fail a read of one table if the library could read none of its rows whole.

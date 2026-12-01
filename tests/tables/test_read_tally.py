@@ -50,7 +50,7 @@ def test_a_read_whose_rows_are_all_withheld_fails_with_its_first_reason() -> Non
     with pytest.raises(WithheldReadError) as info:
         tally.check("stocks.trades")
     assert str(info.value) == (
-        "stocks.trades: Massive sent 4 rows of the read's symbols and window from the flat files "
+        "stocks.trades: Massive sent 4 rows the table would hold from the flat files "
         "of us_stocks_sip/trades_v1, GET /v3/trades/AAPL, and the library could read none of them "
         "whole, so it withheld them all. First. m.problems() counts the withheld rows by cause and "
         "symbol."

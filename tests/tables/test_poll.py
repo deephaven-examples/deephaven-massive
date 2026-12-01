@@ -42,7 +42,7 @@ from deephaven_massive._errors import (
     WithheldSymbolError,
 )
 from deephaven_massive._ingest.rest import RestEndpoints
-from deephaven_massive._massive import Cancel, DriftReport, Transport
+from deephaven_massive._massive import Cancel, DriftReport, RowFault, Transport
 from deephaven_massive._tables import poll
 from deephaven_massive._tables.execution_context import entered
 from deephaven_massive._tables.liveness import (
@@ -60,6 +60,7 @@ from deephaven_massive._tables.problem_events import (
     ProblemEvent,
 )
 from deephaven_massive._tables.session_core import SessionCore
+from deephaven_massive._tables.withheld import mark, with_marks
 from deephaven_massive.namespaces._query_building import build_query
 from deephaven_massive.queries import FetchQuery
 from tests._fakes.clock import FakeClock
@@ -3145,6 +3146,62 @@ UNKEYED_AAPL = (
     "the withheld rows by cause and symbol."
 )
 """AAPL's failure in a cycle whose two AAPL rows both have a null poll key."""
+
+
+def test_each_symbol_whose_every_row_was_withheld_fails_with_its_own_first_reason() -> None:
+    # Rows of several symbols interleave, and each row is given to the symbol it was read for,
+    # whatever symbol it names: AAPL and IBM fail, each with its own count and the reason of
+    # its own first row, in the order of their first withheld rows; MSFT kept a row.
+    asked = pa.chunked_array([["IBM", "AAPL", "MSFT", "IBM", "AAPL", "MSFT", "AAPL"]])
+    rows = pa.table({"Symbol": ["IBM", "AAPL", "MSFT", "X", "AAPL", "MSFT", "AAPL"]})
+    unkeyed = pa.chunked_array([[True, True, True, True, True, False, True]])
+    marked = mark(
+        with_marks(rows, {}, sent=rows.column("Symbol")),
+        RowFault.UNREADABLE_KEYS,
+        unkeyed,
+        field="Id",
+        reason=lambda row: f"row {row} has no Id",
+    )
+    failures = poll._unread_names(marked, unkeyed, asked, dataset="stocks.x", where="GET /x")
+    assert {name: str(error) for name, error in failures.items()} == {
+        "IBM": "stocks.x: Massive sent 2 rows for IBM from GET /x, and the library could read "
+        "none of them whole, so it withheld them all. Row 0 has no Id. m.problems() counts the "
+        "withheld rows by cause and symbol.",
+        "AAPL": "stocks.x: Massive sent 3 rows for AAPL from GET /x, and the library could read "
+        "none of them whole, so it withheld them all. Row 1 has no Id. m.problems() counts the "
+        "withheld rows by cause and symbol.",
+    }
+    assert list(failures) == ["IBM", "AAPL"]
+
+
+def test_a_poll_whose_only_symbol_has_a_null_poll_key_in_every_row_fails_at_zero_max_outage(
+    *,
+    feed_session: dm.MassiveSession,
+    fake_rest: FakeRestServer,
+    dh_to_pylist: ToPylist,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Every symbol of the first cycle failed, and no outage is allowed, so the table fails at
+    # its first cycle, quoting the error of the rows read from Massive.
+    core = feed_session._core
+    monkeypatch.setattr(core, "config", dataclasses.replace(core.config, max_outage=0))
+    fake_rest.reply(PATH, Reply(envelope([NULL_ID, NULL_ID])))
+    q = build_query(
+        feed_session._core, FEED, query_type=FetchQuery, symbols=["AAPL"], start="2025-01-02"
+    )
+    table = q.poll(60, mode=PollMode.APPEND)
+    until(lambda: bool(table.j_table.isFailed()))
+    (row,) = streams_of(feed_session, dh_to_pylist)
+    assert row["State"] == "FAILED"
+    assert row["Error"] == (
+        "AAPL has failed for 0 s, as long as max_outage=0 s allows. The latest error: "
+        "stocks.dividends: Massive sent 2 rows for AAPL from GET /stocks/v1/dividends, and the "
+        "library could read none of them whole, so it withheld them all. Row 0 of the cycle "
+        "has a null key column 'Id': {'Symbol': 'AAPL', 'Currency': 'USD'}. m.problems() "
+        "counts the withheld rows by cause and symbol. Call m.stocks.dividends again for a new "
+        "live table."
+    )
+    assert row["RowsPublished"] == 0
 
 
 def test_a_poll_whose_only_symbol_has_a_null_poll_key_in_every_row_fails_after_max_outage(

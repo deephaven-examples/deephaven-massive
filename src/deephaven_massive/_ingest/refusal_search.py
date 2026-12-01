@@ -9,7 +9,10 @@ or failed for a reason that says nothing about entitlement:
 
 1. The refused request splits by class first, one part per class, since a plan serves one
    class and not another. A part of one class splits into two halves by group count. A group
-   is the items one request can't split apart (two symbols spelled alike on the wire).
+   is the items one request can't split apart (two symbols spelled alike on the wire). A
+   request of one group has no neighbor to tell its refusal from, but the caller may not know
+   the refusal was its own (a refusal naming nothing, while an older request also awaits its
+   answer), so it is sent again once, alone, and a refusal then is surely its.
 2. An answered part is final: its items are served.
 3. When both halves of a part are refused whole and each holds two groups or more, one group
    of each is sent alone (a probe). Both probes refused refuse the two probed groups and send
@@ -26,10 +29,10 @@ or failed for a reason that says nothing about entitlement:
    and the rest of the part is sent again.
 
 Among `n` groups of one class, finding one refused group costs at most
-`2 * ceil(log2(n))` requests, a refusal of every group `n + 2` when `n` is four or more, and no
-search more than `2 * n - 2`. The search is pure: it sends nothing and keeps no clock. A REST
-read sends every pending part of a level at once; a WebSocket connection sends one part at a
-time.
+`2 * ceil(log2(n))` requests, a refusal of every group `n + 2` when `n` is four or more, and any
+search at most `2 * n - 2` when `n` is two or more, and one when it is one. The search
+is pure: it sends nothing and keeps no clock. A REST read sends every pending part of a level at
+once; a WebSocket connection sends one part at a time.
 """
 
 from __future__ import annotations
@@ -127,7 +130,11 @@ class RefusalSearch(Generic[E]):
         self._refused: list[str] = []
         self._failed: dict[str, E] = {}
         self._requests = 0
-        self._split(tuple(tuple(g) for g in by_key.values()))
+        groups = tuple(tuple(g) for g in by_key.values())
+        if len(groups) == 1:  # nothing else is sent with it: a refusal now is surely its
+            self._send(groups)
+        else:
+            self._split(groups)
 
     @property
     def done(self) -> bool:

@@ -55,14 +55,14 @@ from deephaven_massive._ingest.symbol_reads import (
     split_failures,
     symbol_outcomes,
 )
-from deephaven_massive._massive import Transport
+from deephaven_massive._massive import RowFault, Transport
 from deephaven_massive._tables import problem_reporter
 from deephaven_massive._tables.columns import dataset_table
 from deephaven_massive._tables.execution_context import entered
 from deephaven_massive._tables.problem_events import ProblemAction, ProblemCause, ProblemEvent
 from deephaven_massive._tables.read_tally import ReadTally
 from deephaven_massive._tables.transports import SymbolFailure, SymbolRows
-from deephaven_massive._tables.withheld import SYMBOL_SENT, Withheld
+from deephaven_massive._tables.withheld import SYMBOL_SENT, Withheld, WithheldGroup
 from deephaven_massive.namespaces import _futures as futures
 from deephaven_massive.namespaces import _options as options
 from tests._fakes.rest import FakeRestServer, Reply, envelope
@@ -468,6 +468,105 @@ def test_attribution_gives_each_request_s_rows_failure_or_no_data_to_its_symbols
     assert out == AttributedRows({"AAPL": error, "MSFT": error}, [])
     assert out.pieces(symbols) == {"AAPL": [], "MSFT": [], "NVDA": []}
     assert out.failures["AAPL"] is error  # the one error object, shared by the request's symbols
+
+
+_ERROR = MassiveError("HTTP 503", status=503)
+"""A request's failure after its retries, which fails the symbols it named."""
+
+
+@dataclasses.dataclass(frozen=True)
+class _Answer:
+    # One request's answer: a row read whole of each `kept` symbol, and a withheld row of each
+    # `withheld` symbol (None when its symbol could not be read); `failed` fails its tickers.
+    kept: Sequence[str]
+    withheld: Sequence[str | None]
+    failed: Mapping[str, MassiveError] = dataclasses.field(default_factory=dict)
+
+
+@pytest.mark.parametrize(
+    ("requests", "fails", "empty_failed"),
+    [
+        # A symbol that failed in another request: its kept rows reach no table, so the read
+        # whose other rows were all withheld fails.
+        pytest.param(
+            [
+                (("AAPL",), _Answer(["AAPL"], [])),
+                (("AAPL",), _ERROR),
+                (("MSFT",), _Answer([], ["MSFT"])),
+            ],
+            True,
+            ["MSFT"],
+            id="failed-symbol-kept-row",
+        ),
+        # Its withheld rows reach no table either, so they fail nothing.
+        pytest.param(
+            [(("AAPL",), _Answer([], ["AAPL"])), (("AAPL",), _ERROR), (("MSFT",), None)],
+            False,
+            [],
+            id="failed-symbol-withheld-row",
+        ),
+        # A kept row of a symbol that did not fail saves the read, not another symbol.
+        pytest.param(
+            [(("AAPL",), _Answer(["AAPL"], [])), (("MSFT",), _Answer([], ["MSFT"]))],
+            False,
+            ["MSFT"],
+            id="kept-row",
+        ),
+        # A row of no known symbol of a request naming a failed symbol and another counts for
+        # the other, whatever the failed one kept.
+        pytest.param(
+            [(("AAPL", "MSFT"), _Answer(["AAPL"], [None], {"AAPL": _ERROR}))],
+            True,
+            ["MSFT"],
+            id="unknown-row-beside-a-failed-symbol",
+        ),
+        # Of a request naming only failed symbols, it counts for none.
+        pytest.param(
+            [(("AAPL",), _Answer([], [None], {"AAPL": _ERROR})), (("MSFT",), None)],
+            False,
+            [],
+            id="unknown-row-of-a-failed-symbol",
+        ),
+    ],
+)
+def test_a_failed_symbol_s_rows_count_for_no_table(
+    *,
+    session: dm.MassiveSession,
+    requests: list[tuple[tuple[str, ...], _Answer | MassiveError | None]],
+    fails: bool,
+    empty_failed: list[str],
+) -> None:
+    # Each kind of row of a read by symbol against each outcome: the read of one table
+    # (`ReadTally.check`) and each symbol's own (`ReadTally.judge`).
+    transport = session._core.rest_transport()
+    assert isinstance(transport, rest.RestEndpoints)
+    reader = transport._reader("call-7", session._core.policy, waiter=rate_limits.Waiter.CALL)
+    [(rest_path, _)], _ = fetch_units(reader, DIVIDENDS, Request(), symbols=["AAPL"], cancel=None)
+    schema = session._core.dataset_schema(DIVIDENDS).arrow_schema()
+    schema = schema.append(pa.field(SYMBOL_SENT, pa.string()))
+    units = [(rest_path, Call({}, {}, symbols=own)) for own, _ in requests]
+    results: list[RequestRows | MassiveError | None] = []
+    for _, answer in requests:
+        if not isinstance(answer, _Answer):
+            results.append(answer)
+            continue
+        rows = pa.Table.from_pylist(
+            [{"Symbol": s, "CashAmount": 1.0, SYMBOL_SENT: s} for s in answer.kept], schema=schema
+        )
+        groups = tuple(
+            WithheldGroup(RowFault.UNCONVERTIBLE_VALUES, s, s, "CashAmount", 1, "x")
+            for s in answer.withheld
+        )
+        withheld = Withheld(pa.table({}), groups, "x" if groups else "")
+        results.append(RequestRows(rows, withheld, f"GET {len(results)}", answer.failed))
+    tally = ReadTally()
+    out = attribute_units(reader, DIVIDENDS, units, results=results, tally=tally)
+    failure = tally.failure(DIVIDENDS.name)
+    assert (failure is not None) == fails
+    symbols = list(dict.fromkeys(s for own, _ in requests for s in own))
+    pieces = out.pieces(symbols)
+    empty = [s for s in symbols if s not in out.failures and not any(t.num_rows for t in pieces[s])]
+    assert list(tally.unread_symbols(DIVIDENDS.name, empty, symbols)) == empty_failed
 
 
 class _CountingCompute:

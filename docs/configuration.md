@@ -158,10 +158,10 @@ A symbol fails when:
 - Massive refuses it.
 - Its request keeps failing with a temporary error, such as HTTP 503. See
   [`max_outage`](#setting-details).
-- In a `poll()`, the library can't read any row Massive sends for it, cycle after cycle. See
+- The library can't read any row Massive sends for it, cycle after cycle, in a `poll()`. See
   [`max_outage`](#setting-details).
-- In a `fetch()` or `history()` of a watchlist, the library can't read any row Massive sent for
-  it.
+- The library can't read any row Massive sent for it that its table would receive, in a
+  `fetch()` or `history()` of a watchlist.
 
 By default, a symbol Massive has no data for doesn't fail. It gets no rows.
 
@@ -190,8 +190,9 @@ Whatever the setting, each of these problems fails the whole table of a `fetch()
 - Massive refuses a call for `dm.ALL`.
 - Every symbol the table started with fails. A table whose watchlist was empty when you called
   the method never fails this way.
-- The library can read none of the rows Massive sends. This applies to a `fetch()` or
-  `history()` of `dm.ALL` or of symbols in code.
+- The library can read none of the rows the table would receive, in a `fetch()` or
+  `history()` of `dm.ALL` or of symbols in code. A failed symbol's rows don't count, and
+  neither do REST rows of a day the flat files serve.
 - A stream's or `poll()` table's outage outlasts [`max_outage`](#setting-details). A `poll()`
   cycle in which the library can read none of Massive's rows counts toward the outage.
 

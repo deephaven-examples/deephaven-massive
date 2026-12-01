@@ -245,6 +245,10 @@ _ROW_TEXT: Final = 300
 """The longest rendering of a row in the reason of a null poll key."""
 _SYMBOL: Final = "Symbol"
 """The canonical symbol column, by which withheld rows are grouped when a dataset has one."""
+_ASKED: Final = "__MassiveAsked"
+"""The column of the symbol or value each withheld row was read for, by which a cycle of
+symbols or values groups them (`_unread_names`). Dataset columns are PascalCase wire names,
+so none can take this name."""
 
 LIVE_COLUMN: Final = "__MassiveLive"
 """The hidden column of a `REPLACE` table's publisher: False marks a tombstone. Dataset columns
@@ -1637,9 +1641,7 @@ class Poller:
             raise RowDataError(failure)
         unkeyed = functools.reduce(pc.or_, (mask for _, mask in masks))
         if asked is not None:
-            unread = _unread_names(
-                marked, unkeyed, asked, symbol=symbol, dataset=spec.name, where=where
-            )
+            unread = _unread_names(marked, unkeyed, asked, dataset=spec.name, where=where)
             return withheld.rows, asked.filter(pc.invert(unkeyed)), unread
         if not withheld.rows.num_rows:
             sent = (
@@ -2243,52 +2245,41 @@ def _unread_names(
     unkeyed: pa.ChunkedArray,
     asked: pa.ChunkedArray,
     *,
-    symbol: str | None,
     dataset: str,
     where: str,
 ) -> dict[str, MassiveError]:
     """Return the failure of each symbol or value of a cycle whose every row was withheld.
 
+    The rows of every such symbol or value are grouped in one pass, by the one each was read
+    for whatever symbol it names, so a cycle of thousands costs no more than one of a few.
+
     Args:
         marked: The cycle's rows, each withheld one marked (`withheld.mark`).
         unkeyed: Which rows were withheld.
         asked: Each row's symbol or value (`CycleRows.asked`).
-        symbol: The rows' symbol column, for the withheld rows' symbol as Massive sent it, or
-            None when the dataset has none.
         dataset: The dataset, for the messages.
         where: The request the rows came from, such as `"GET /v3/reference/dividends"`.
 
     Returns:
         Each such symbol's or value's failure (`ReadTally.unread_symbols`), in the order of
-        its first withheld row; a symbol or value that kept a row has none.
+        its first withheld row; a symbol or value that kept a row has none, since its withheld
+        rows fail no one.
     """
+    withheld = pc.unique(asked.filter(unkeyed))  # in the order of their first withheld row
+    kept = pc.unique(asked.filter(pc.invert(unkeyed)))
+    empty = withheld.filter(pc.invert(pc.is_in(withheld, value_set=kept)))
+    own = pc.is_in(asked, value_set=empty)
+    rows = marked.filter(own).append_column(_ASKED, asked.filter(own))
+    names: list[str] = empty.to_pylist()
+    read_for: dict[str | None, tuple[str, ...]] = {name: (name,) for name in names}
     tally = ReadTally()
-    empty: list[str] = []
-    for name in pc.unique(asked.filter(unkeyed)).to_pylist():
-        own = pc.equal(asked, name)
-        if pc.any(pc.and_(own, pc.invert(unkeyed))).as_py():
-            continue  # it kept a row, so its withheld rows fail no one
-        empty.append(name)
-        tally.add_request(
-            kept=0,
-            withheld=withhold_rows(marked.filter(own), symbol=symbol),
-            owners=functools.partial(_owned_by, name),
-            source=where,
-        )
-    return dict(tally.unread_symbols(dataset, empty, empty))
-
-
-def _owned_by(name: str, _sent: str | None) -> tuple[str, ...]:
-    """Give withheld rows to the one symbol or value they were read for, whatever they name.
-
-    Args:
-        name: The symbol or value.
-        _sent: The symbol the rows name as Massive sent it, which does not matter here.
-
-    Returns:
-        The name alone.
-    """
-    return (name,)
+    tally.add_request(
+        kept=0,
+        withheld=withhold_rows(rows, symbol=_ASKED),
+        owners=read_for.__getitem__,
+        source=where,
+    )
+    return dict(tally.unread_symbols(dataset, names, names))
 
 
 def _null_key_reason(table: pa.Table, name: str, row: int) -> str:

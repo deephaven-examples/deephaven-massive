@@ -224,13 +224,15 @@ class PollSymbols:
             run = self._runs.setdefault(name, SymbolRun())
             if _is_due(run, now):
                 due.append(name)
-        if len(due) < len(names):
+        # Built only for DEBUG: listing the waiting symbols reads every listed one.
+        if len(due) < len(names) and logger.isEnabledFor(logging.DEBUG):
+            read = set(due)
             logger.debug(
                 "%s poll(): %d of %d symbols are read this cycle; waiting or failed: %s",
                 self._dataset,
                 len(due),
                 len(names),
-                bounded_list([name for name in names if name not in set(due)]),
+                bounded_list([name for name in names if name not in read]),
             )
         return tuple(due)
 

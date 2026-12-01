@@ -473,12 +473,15 @@ class BarBounds:
         futures_completion: For futures bars of a session or longer, when such a bar has
             certainly ended; None for every other bar, which has ended once its
             `TimestampEnd` has passed.
+        days: The `Date`s a kept bar must have, as ISO text, for a REST read of the days the
+            flat files lack, which reads the call's whole window; None for every day.
     """
 
     earliest: datetime
     latest: datetime
     start_rule: StartRule
     futures_completion: FuturesBarCompletion | None = None
+    days: frozenset[str] | None = None
 
 
 def whole(rows: _Rows, bounds: BarBounds) -> pa.Array:
@@ -490,7 +493,9 @@ def whole(rows: _Rows, bounds: BarBounds) -> pa.Array:
     is no earlier than `BarBounds.earliest`, so a bar whose start reaches before the range (an
     index week stamped on its weekend) is left out. A futures bar of a session or longer is
     kept only once it has certainly ended (`_futures_ended`). A row whose start or end is
-    unknown (a futures bar sent without its label) is kept, the column null.
+    unknown (a futures bar sent without its label) is kept, the column null. Where
+    `BarBounds.days` is set, only a bar whose `Date` is one of them is kept, so a bar of a day
+    another source serves is neither published nor counted; a bar with a null `Date` is not.
 
     Args:
         rows: Rows with their time columns filled (`TimeRule.fill`).
@@ -511,6 +516,10 @@ def whole(rows: _Rows, bounds: BarBounds) -> pa.Array:
         keep = pc.and_(keep, pc.fill_null(late, fill_value=True))
     if bounds.futures_completion is not None and START in names:
         keep = pc.and_(keep, _futures_ended(rows, bounds.futures_completion))
+    if bounds.days is not None:
+        days = pa.array(sorted(bounds.days), pa.string())
+        on_day = pc.fill_null(pc.is_in(rows.column(DATE), value_set=days), fill_value=False)
+        keep = pc.and_(keep, on_day)
     return keep
 
 

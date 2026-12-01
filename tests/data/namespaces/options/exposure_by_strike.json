@@ -1,0 +1,37 @@
+{
+  "next_url": "https://api.massive.com/options/v1/analytics/strike?cursor=YXA9ZGF0ZT0yMDI2LTEwLTI5JnVuZGVybHlpbmdfdGlja2VyPUFBUEwmc3RyaWtlX3ByaWNlPTI3NSZsaW1pdD0yJnNvcnQ9ZGF0ZS5kZXNj",
+  "request_id": "8c1f4a7e2d9b4c6a8e0f3b5d7a9c2e4f",
+  "results": [
+    {
+      "date": "2026-10-29",
+      "delta_exposure": 1210104246.61,
+      "excluded_open_interest": 0,
+      "gamma_exposure": -6163058.32,
+      "gamma_exposure_calls": 8429392.85,
+      "gamma_exposure_puts": -14592451.17,
+      "open_interest": 121620,
+      "open_interest_calls": 42255,
+      "open_interest_puts": 79365,
+      "open_interest_with_greeks": 120246,
+      "strike_price": 270,
+      "underlying_price": 349.5103,
+      "underlying_ticker": "AAPL"
+    },
+    {
+      "date": "2026-10-29",
+      "delta_exposure": 327167756.5,
+      "excluded_open_interest": 0,
+      "gamma_exposure": -3144262.25,
+      "gamma_exposure_calls": 2151783.38,
+      "gamma_exposure_puts": -5296045.63,
+      "open_interest": 41946,
+      "open_interest_calls": 11138,
+      "open_interest_puts": 30808,
+      "open_interest_with_greeks": 41279,
+      "strike_price": 275,
+      "underlying_price": 349.5103,
+      "underlying_ticker": "AAPL"
+    }
+  ],
+  "status": "OK"
+}

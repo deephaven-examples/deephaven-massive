@@ -63,6 +63,25 @@ def client(fake_rest: FakeRestServer) -> Iterator[RestClient]:
             option_requests.first_contract(underlying="AAPL"),
             {"underlying_ticker": "AAPL", "limit": "1"},
         ),
+        (
+            option_requests.exposure(
+                option_requests.EXPOSURE_BY_STRIKE,
+                underlying="SPX",
+                day=date(2026, 10, 29),
+                limit=50000,
+            ),
+            {"underlying_ticker": "SPX", "date": "2026-10-29", "limit": "50000"},
+        ),
+        (
+            option_requests.exposure(
+                option_requests.EXPOSURE_BY_EXPIRATION, underlying="I:SPX", limit=1
+            ),
+            {"underlying_ticker": "I:SPX", "limit": "1"},
+        ),
+        (
+            option_requests.exposure(option_requests.EXPOSURE_BY_UNDERLYING, limit=1),
+            {"limit": "1"},
+        ),
         (option_requests.unusual_trades(limit=300), {"limit": "300"}),
         (
             option_requests.index_list(active=True),

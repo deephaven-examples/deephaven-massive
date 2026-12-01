@@ -94,6 +94,9 @@ Create a session with `m = dm.MassiveSession()`. A dataset method, such as `m.st
 | [`m.options.open_interest`](options.open_interest.md) | The open interest of each US-listed options contract at the end of each trading day. | `fetch()`, `poll()` |
 | [`m.options.open_interest_by_underlying`](options.open_interest_by_underlying.md) | Each underlying's open interest at the end of each trading day, calls and puts split out. | `fetch()`, `poll()` |
 | [`m.options.greeks`](options.greeks.md) | The end-of-day greeks and implied volatility of each US-listed options contract. | `fetch()`, `poll()` |
+| [`m.options.exposure_by_underlying`](options.exposure_by_underlying.md) | Each underlying's daily options exposure, with its gamma flip and call and put walls. | `fetch()`, `poll()` |
+| [`m.options.exposure_by_strike`](options.exposure_by_strike.md) | Each underlying's daily options exposure at each strike price, every expiration summed. | `fetch()`, `poll()` |
+| [`m.options.exposure_by_expiration`](options.exposure_by_expiration.md) | Each underlying's daily options exposure for each expiration date, with its max pain. | `fetch()`, `poll()` |
 | [`m.options.unusual_trades`](options.unusual_trades.md) | Large trades and sweeps of US-listed options contracts, flagged by Massive. | `fetch()`, `poll()` |
 
 ## Futures

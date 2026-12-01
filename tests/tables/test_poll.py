@@ -1288,7 +1288,7 @@ def test_a_zero_max_outage_fails_a_poll_at_its_first_failed_cycle(
 
 
 ALL_WITHHELD = (
-    "stocks.dividends: Massive sent 2 rows of the read's symbols and window from GET "
+    "stocks.dividends: Massive sent 2 rows the table would hold from GET "
     "/stocks/v1/dividends, and the library could read none of them whole, so it withheld them "
     "all. Row 0: Frequency expects long, got 4.5. m.problems() counts the withheld rows by "
     "cause and symbol."

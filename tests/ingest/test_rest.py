@@ -5697,7 +5697,7 @@ def test_a_poll_cycle_of_all_whose_every_row_is_withheld_raises_the_withheld_rea
             pace=rate_limits.PaceCheck("stocks.dividends poll()", 60.0),
         )
     assert str(info.value) == (
-        "stocks.dividends: Massive sent 2 rows of the read's symbols and window from GET "
+        "stocks.dividends: Massive sent 2 rows the table would hold from GET "
         "/stocks/v1/dividends, and the library could read none of them whole, so it withheld "
         "them all. /stocks/v1/dividends: row 0: Frequency (wire key 'frequency') expects long, "
         "got 4.5. m.problems() counts the withheld rows by cause and symbol."

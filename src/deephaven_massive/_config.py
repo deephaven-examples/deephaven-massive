@@ -322,10 +322,11 @@ class MassiveConfig:
             - A `poll()` table's outage is the time its polls keep failing, keep getting only
               rows the library can't read, or wait for Massive's answer.
 
-            A symbol whose reads keep failing with a temporary error stops being read after
-            `max_outage`, in a `poll()` and in a `fetch()` or `history()` of a watchlist. In a
-            `poll()`, so does a symbol whose rows the library can't read, cycle after cycle.
-            Its row in `m.problems()` says why.
+            A symbol whose reads keep failing with a temporary error, or with an `error` code
+            Massive's documentation doesn't list, stops being read after `max_outage`, in a
+            `poll()` and in a `fetch()` or `history()` of a watchlist. In a `poll()`, so does a
+            symbol whose rows the library can't read, cycle after cycle. Its row in
+            `m.problems()` says why.
 
             A failed table stays failed, so call the method again for a new one. See
             https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/troubleshooting.md#live-table-messages.
@@ -1725,6 +1726,7 @@ _EXAMPLE: Final[Mapping[str, _Example]] = {
             unreadable_symbols=OnError.LOG,
             unavailable_symbols=OnError.LOG,
             refused_symbols=OnError.LOG,
+            undocumented_errors=OnError.LOG,
             unrequested_symbols=OnError.LOG,
             unreadable_keys=OnError.LOG,
             unconvertible_values=OnError.LOG,
@@ -1773,6 +1775,8 @@ _CAUSE_COMMENTS: Final[Mapping[str, str]] = {
     "unreadable_symbols": "A symbol in Massive's data that the library can't read.",
     "unavailable_symbols": "A symbol Massive has no data for.",
     "refused_symbols": "A symbol Massive refuses.",
+    "undocumented_errors": "A symbol Massive answers with an error code its documentation "
+    "doesn't list.",
     "unrequested_symbols": "A row Massive sent for a symbol the call didn't ask for.",
     "unreadable_keys": "A row of Massive's data whose key the library can't read.",
     "unconvertible_values": "A row of Massive's data with a value the library can't read.",

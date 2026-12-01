@@ -9,12 +9,16 @@ long or longer after the run's first is final, with an error that names the limi
 (`outage_failure`). A failure no retry can fix, such as Massive's refusal of the symbol, is
 final at once. The limit is a threshold checked as each failure lands, not a wall-clock
 bound: the retry delays and each read's own length can carry a symbol past it before the
-failure that ends it lands.
+failure that ends it lands. Massive's answer with an error its documentation does not show
+(`UndocumentedAnswerError`) may pass too, so it is read again on the same schedule.
 
 A symbol that is retrying or has failed is a span of `m.problems()`, under the cause its state
-and error give (`span_cause`): a refusal of the symbol (an `EntitlementError` that is not the
-feed's) is `refused_symbols`, whose setting decides how loudly it is logged; any other final
-failure is `symbol_read_failed`; a retry is `symbol_read_retrying`.
+and error give (`span_cause`, `failure_cause`): a refusal of the symbol (an `EntitlementError`
+that is not the feed's) is `refused_symbols`, and Massive's answer with an error its
+documentation does not show (`UndocumentedAnswerError`) is `undocumented_errors` while it is
+retried and once it has failed, each under a setting that decides how loudly it is logged
+(`is_massive_answer` names both); any other final failure is `symbol_read_failed`; any other
+retry is `symbol_read_retrying`.
 
 This module holds that rule as a function over plain values (`next_step`) and the
 bookkeeping of one symbol's run (`SymbolRun`). Nothing here waits, reads, or touches a table:
@@ -27,7 +31,12 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final, assert_never
 
-from deephaven_massive._errors import EntitlementError, FeedRefusalError, copy_error
+from deephaven_massive._errors import (
+    EntitlementError,
+    FeedRefusalError,
+    UndocumentedAnswerError,
+    copy_error,
+)
 from deephaven_massive._tables.problem_events import ProblemCause
 from deephaven_massive._tables.symbol_read_rows import SymbolReadState
 
@@ -41,7 +50,10 @@ __all__ = [
     "Failed",
     "Retry",
     "SymbolRun",
+    "failure_cause",
+    "is_massive_answer",
     "is_symbol_refusal",
+    "is_undocumented_answer",
     "next_step",
     "outage_failure",
     "span_cause",
@@ -58,6 +70,7 @@ SPAN_CAUSES: Final = (
     ProblemCause.SYMBOL_READ_RETRYING,
     ProblemCause.SYMBOL_READ_FAILED,
     ProblemCause.REFUSED_SYMBOLS,
+    ProblemCause.UNDOCUMENTED_ERRORS,
 )
 """Every cause `span_cause` gives: the spans of `m.problems()` a symbol's run can hold."""
 
@@ -75,6 +88,53 @@ def is_symbol_refusal(error: MassiveError | None) -> bool:
     return isinstance(error, EntitlementError) and not isinstance(error, FeedRefusalError)
 
 
+def is_undocumented_answer(error: MassiveError | None) -> bool:
+    """Return whether a symbol's failure is Massive's answer with an undocumented error.
+
+    Args:
+        error: The symbol's failure, or None for none.
+
+    Returns:
+        True for an `UndocumentedAnswerError`; False for any other error, and for None.
+    """
+    return isinstance(error, UndocumentedAnswerError)
+
+
+def is_massive_answer(error: MassiveError | None) -> bool:
+    """Return whether a symbol's failure is Massive's own answer about that symbol.
+
+    Such a failure has a cause with a `dm.ErrorPolicy` setting of its own (`refused_symbols`
+    or `undocumented_errors`), which decides whether it fails the whole call and how loudly it
+    is logged, and the problem reporter alarms it, so no other site logs it at WARNING.
+
+    Args:
+        error: The symbol's failure, or None for none.
+
+    Returns:
+        True for a refusal of the symbol (`is_symbol_refusal`) or an undocumented answer
+        (`is_undocumented_answer`); False for any other error, and for None.
+    """
+    return is_symbol_refusal(error) or is_undocumented_answer(error)
+
+
+def failure_cause(error: MassiveError | None) -> ProblemCause:
+    """Return the cause of the span a symbol that has failed for good holds.
+
+    Args:
+        error: The symbol's final failure, or None for none.
+
+    Returns:
+        `refused_symbols` when Massive refused the symbol (`is_symbol_refusal`),
+        `undocumented_errors` when Massive answered it with an error its documentation does
+        not show (`is_undocumented_answer`), else `symbol_read_failed`.
+    """
+    if is_symbol_refusal(error):
+        return ProblemCause.REFUSED_SYMBOLS
+    if is_undocumented_answer(error):
+        return ProblemCause.UNDOCUMENTED_ERRORS
+    return ProblemCause.SYMBOL_READ_FAILED
+
+
 def span_cause(state: SymbolReadState, error: MassiveError | None) -> ProblemCause | None:
     """Return the cause of the span of `m.problems()` a symbol in `state` holds, if any.
 
@@ -83,17 +143,19 @@ def span_cause(state: SymbolReadState, error: MassiveError | None) -> ProblemCau
         error: Its latest failure, or None while it has none.
 
     Returns:
-        `symbol_read_retrying` while `RETRYING`; for `FAILED`, `refused_symbols` when Massive
-        refused the symbol (`is_symbol_refusal`), else `symbol_read_failed`; None in every
-        other state, which holds no span.
+        While `RETRYING`, `undocumented_errors` for Massive's answer with an error its
+        documentation does not show (`is_undocumented_answer`), whose setting decides how
+        loudly it is logged while it is retried too, else `symbol_read_retrying`; for
+        `FAILED`, the cause of its failure (`failure_cause`); None in every other state, which
+        holds no span.
     """
     match state:
         case SymbolReadState.RETRYING:
+            if is_undocumented_answer(error):
+                return ProblemCause.UNDOCUMENTED_ERRORS
             return ProblemCause.SYMBOL_READ_RETRYING
         case SymbolReadState.FAILED:
-            if is_symbol_refusal(error):
-                return ProblemCause.REFUSED_SYMBOLS
-            return ProblemCause.SYMBOL_READ_FAILED
+            return failure_cause(error)
         case (
             SymbolReadState.QUEUED
             | SymbolReadState.LOADING

@@ -44,7 +44,7 @@ from deephaven_massive._tables.columns import (
 from deephaven_massive._tables.execution_context import entered, refuse_update_graph_thread
 from deephaven_massive._tables.follow_coordinator import FirstRead
 from deephaven_massive._tables.refused_values import refused_values_of
-from deephaven_massive._tables.symbol_retry import is_symbol_refusal
+from deephaven_massive._tables.symbol_retry import is_massive_answer
 from deephaven_massive._tables.transports import (
     SymbolFailure,
 )
@@ -547,9 +547,12 @@ class Query:
 
         Raises:
             MassiveError: The first symbol's error, retryable only when every symbol's is,
-                when every symbol failed. Else the first symbol's failure, in call order, whose
-                cause the call set to `RAISE` (`call_failure.call_failure`), such as a refused
-                symbol under `refused_symbols=RAISE`. A failure of every symbol alike (a
+                when every symbol failed. Else the first symbol's failure, in call order, that
+                may not pass and whose cause the call set to `RAISE`
+                (`call_failure.call_failure`), such as a refused symbol under
+                `refused_symbols=RAISE`. A failure that may pass, such as Massive's answer with
+                an error its documentation does not show, is read again, and fails the table
+                only once it is final (`follow_coordinator`). A failure of every symbol alike (a
                 rejected key, a refusal of the feed, a closed session) propagates from the read.
         """
         began_at = int(follow_coordinator.CLOCK.time() * 1e9)
@@ -564,21 +567,27 @@ class Query:
             first = every_symbol_failed([failed[name].error for name in call_time])
             raise first from failed[call_time[0]].error
         for name in call_time:
-            fatal = call_failure(name, failed[name].error, plan.policy) if name in failed else None
+            error = failed[name].error if name in failed else None
+            # A failure that may pass is read again, and judged once it is final.
+            if error is None or error.is_retryable:
+                continue
+            fatal = call_failure(name, error, plan.policy)
             if fatal is not None:
                 logger.debug("%s %s: %s fails the call: %s", self._spec.name, verb, name, fatal)
                 raise fatal
-        # A refused symbol's alarm is its refused_symbols span, which the session's problem
-        # reporter logs once per table under LOG, and only at DEBUG under IGNORE.
-        refused = [name for name, o in failed.items() if is_symbol_refusal(o.error)]
-        if refused:
+        # Massive's own answer about a symbol (a refusal, or an error its documentation does
+        # not show) has its span as its alarm, which the session's problem reporter logs once
+        # per table under LOG, and only at DEBUG under IGNORE.
+        answered = [name for name, o in failed.items() if is_massive_answer(o.error)]
+        if answered:
             logger.debug(
-                "%s %s: Massive refused %s; each is a refused_symbols problem",
+                "%s %s: Massive answered %s with a refusal or an undocumented error; each is a "
+                "refused_symbols or undocumented_errors problem",
                 self._spec.name,
                 verb,
-                refused,
+                answered,
             )
-        failed = {name: o for name, o in failed.items() if name not in refused}
+        failed = {name: o for name, o in failed.items() if name not in answered}
         if failed:
             logger.warning(
                 "%s %s: %d of the %d symbols failed and are left out of the result for now. %s "

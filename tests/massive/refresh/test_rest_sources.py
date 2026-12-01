@@ -1623,6 +1623,56 @@ def test_the_envelope_types_cover_exactly_the_envelope_keys() -> None:
     assert set(rest_sources._ENVELOPE_TYPES) == ENVELOPE_KEYS
 
 
+_ANSWER_ROW = _row(
+    ticker={"type": "string"},
+    price={"type": "number"},
+    error={"type": "string"},
+    message={"type": "string"},
+)
+"""A row that can answer for its ticker with an `error` in place of its data."""
+
+
+def _answered(*values: str) -> object:
+    return {
+        "status": "OK",
+        "results": [
+            {"ticker": "A", "price": 1.5},
+            *({"ticker": "B", "error": value, "message": "m"} for value in values),
+        ],
+    }
+
+
+def _answer_hand() -> HandInput:
+    return _hand(
+        answer_fields=tuple(
+            exclusions_module.AnswerField(path=_PATH, wire_key=key, reason="test")
+            for key in ("error", "message")
+        )
+    )
+
+
+def test_an_answer_path_s_example_values_are_read_and_checked_against_the_known_ones() -> None:
+    item = _item(_ANSWER_ROW, example=_answered("NOT_FOUND", "NOT_ENTITLED"))
+    _, coverage = generate_rest(_snapshot({_PATH: item}), _answer_hand())
+    assert coverage.uses[_PATH].answer_values == frozenset({"NOT_FOUND", "NOT_ENTITLED"})
+    # A value the example shows that the library does not know stops the refresh, and so does
+    # a known value the examples no longer show.
+    item = _item(_ANSWER_ROW, example=_answered("NOT_FOUND", "DELISTED"))
+    assert _problems(_snapshot({_PATH: item}), _answer_hand()) == [
+        ("answer-value", "", "NOT_ENTITLED"),
+        ("answer-value", _PATH, "DELISTED"),
+    ]
+
+
+def test_a_path_with_no_answer_field_or_no_example_has_no_answer_values() -> None:
+    item = _item(_ANSWER_ROW, example=_answered("DELISTED"))
+    _, coverage = generate_rest(_snapshot({_PATH: item}), _hand())
+    assert coverage.uses[_PATH].answer_values == frozenset()
+    # An answer path without an example shows nothing, so the known values are not judged.
+    _, coverage = generate_rest(_snapshot({_PATH: _item(_ANSWER_ROW)}), _answer_hand())
+    assert coverage.uses[_PATH].answer_values is None
+
+
 def test_an_answer_field_is_left_out_and_stale_once_undeclared() -> None:
     row = _row(price={"type": "number"}, error={"type": "string"})
     answer = exclusions_module.AnswerField(path=_PATH, wire_key="error", reason="test")

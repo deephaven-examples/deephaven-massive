@@ -82,12 +82,26 @@ uv run pytest tests/datasets/test_column_reference.py tests/datasets/test_readme
 4. A vendor description that is clearly wrong for its source (another asset class's or event's
    text, or a statement Massive's own documentation of the field contradicts) is corrected the
    same way, by a `DESCRIPTION_FIXES` entry that quotes it.
-5. Run `scripts/render_reference.py`: every page shows the snapshot's fetch date, so any refresh
+5. An `answer-value` stop means a snapshot's response example answers a ticker with an
+   `error` value the library does not know, or no longer shows one it knows. The library
+   reads the values Massive documents by name (`NOT_FOUND` is `unavailable_symbols`,
+   `NOT_ENTITLED` is `refused_symbols`) and reports any other as `undocumented_errors`, so a
+   value Massive starts to document would otherwise be reported as undocumented. Add the new
+   value to `ERROR_ROW_VALUES` (`_massive/spec/types.py`) and, with the problem cause it is,
+   to `DOCUMENTED_CAUSES` (`_ingest/rest_rows.py`), each with its test; a value that means
+   something no existing cause covers gets a new cause and setting, as `AGENTS.md` says.
+   A value the examples no longer show changes the `m.problems()` cause of every row that
+   carries it once removed, so read the snapshot pages' text for it and ask the owner before
+   removing it from both. The gate reads only the OpenAPI examples of the paths
+   `ANSWER_FIELDS` names; a page's prose can document a value the examples lack, so also read
+   each snapshot page's text for the `error` field before the pull request, and a live run
+   checks the values Massive sends (`tests/ingest/test_rest_integration.py`).
+6. Run `scripts/render_reference.py`: every page shows the snapshot's fetch date, so any refresh
    changes the dataset reference. Before it writes the pages, the command prints one line per
    dataset whose columns the refresh changed (`columns: m.forex.quotes: added …; removed …;
    retyped …`): the refresh itself cannot see datasets, so this is where a refresh shows what
    it does to each table. Put those lines in the pull request.
-6. Put the snapshot diff, the `spec/*.json` diff, the hand-input lines, the regenerated
+7. Put the snapshot diff, the `spec/*.json` diff, the hand-input lines, the regenerated
    `docs/datasets/`, and the README's regenerated plans table in one pull request.
 
 Rerun `render_reference.py` too whenever a dataset, a namespace, a dataset summary, or the

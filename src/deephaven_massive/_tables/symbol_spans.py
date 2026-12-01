@@ -2,10 +2,10 @@
 
 A read that judges each symbol on its own (a static `fetch()` or `history()` of symbols, a
 followed one, a `poll()`) lists every symbol that stops getting rows as a span under its cause
-(`symbol_retry.SPAN_CAUSES`): `symbol_read_retrying`, `refused_symbols`, which carries the
-read's setting of that cause, or `symbol_read_failed`, so no symbol goes without rows silently.
-`SymbolSpans` keeps one `SpanTracker` per cause for one table and turns the symbols that hold a
-span now into the snapshots that changed.
+(`symbol_retry.SPAN_CAUSES`): `symbol_read_retrying`, `refused_symbols` or
+`undocumented_errors`, each carrying the read's setting of that cause, or `symbol_read_failed`,
+so no symbol goes without rows silently. `SymbolSpans` keeps one `SpanTracker` per cause for
+one table and turns the symbols that hold a span now into the snapshots that changed.
 """
 
 from __future__ import annotations
@@ -20,6 +20,7 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
 
     from deephaven_massive._enums import OnError
+    from deephaven_massive._error_policy import ResolvedPolicy
     from deephaven_massive._tables.problem_events import ProblemSpans
 
 __all__ = ["SymbolSpans"]
@@ -33,16 +34,14 @@ class SymbolSpans:
     Example:
         ::
 
-            spans = SymbolSpans(
-                dataset="stocks.trades", stream_id=7, where="call 7", refused_symbols=OnError.LOG
-            )
+            spans = SymbolSpans(dataset="stocks.trades", stream_id=7, where="call 7", policy=policy)
             core.problems(spans.update({ProblemCause.REFUSED_SYMBOLS: {"XYZ": "Massive ..."}}))
     """
 
     __slots__ = ("_trackers",)
 
     def __init__(
-        self, *, dataset: str, stream_id: int | None, where: str, refused_symbols: OnError
+        self, *, dataset: str, stream_id: int | None, where: str, policy: ResolvedPolicy
     ) -> None:
         """Start with no span.
 
@@ -51,8 +50,8 @@ class SymbolSpans:
             stream_id: The table's `StreamId`, or the call's id, which the spans carry; None
                 for a read that has neither.
             where: Where the spans were found, such as `"stocks.trades poll() stream 7"`.
-            refused_symbols: The read's `refused_symbols` setting, which decides how loudly a
-                refused symbol's span is logged.
+            policy: The read's resolved policy, whose `refused_symbols` and
+                `undocumented_errors` decide how loudly a span of each cause is logged.
         """
         self._trackers = {
             cause: SpanTracker(
@@ -60,7 +59,7 @@ class SymbolSpans:
                 dataset=dataset,
                 stream_id=stream_id,
                 where=where,
-                policy=refused_symbols if cause is ProblemCause.REFUSED_SYMBOLS else None,
+                policy=_setting(cause, policy),
             )
             for cause in SPAN_CAUSES
         }
@@ -106,3 +105,28 @@ class SymbolSpans:
             for cause, tracker in self._trackers.items()
         )
         return tuple(spans for spans in changed if spans is not None)
+
+
+def _setting(cause: ProblemCause, policy: ResolvedPolicy) -> OnError | None:
+    """Return the read's setting of a span cause, or None for a cause without one.
+
+    Args:
+        cause: A span cause (`SPAN_CAUSES`).
+        policy: The read's resolved policy.
+
+    Returns:
+        `policy.refused_symbols` for `refused_symbols`, `policy.undocumented_errors` for
+        `undocumented_errors`, and None for a cause no setting decides.
+
+    Raises:
+        BrokenGuaranteeError: If `cause` is not a span cause, a defect of the library.
+    """
+    match cause:
+        case ProblemCause.REFUSED_SYMBOLS:
+            return policy.refused_symbols
+        case ProblemCause.UNDOCUMENTED_ERRORS:
+            return policy.undocumented_errors
+        case ProblemCause.SYMBOL_READ_RETRYING | ProblemCause.SYMBOL_READ_FAILED:
+            return None
+        case _:
+            raise BrokenGuaranteeError(f"no span of a symbol's failure has the cause {cause}")

@@ -21,7 +21,7 @@ from deephaven_massive._enums import (
     AssetClass,
     PollMode,
 )
-from deephaven_massive._errors import FeedRefusalError
+from deephaven_massive._errors import FeedRefusalError, UndocumentedAnswerError
 from deephaven_massive._ingest import rest as rest_module
 from deephaven_massive._massive import Patience
 from deephaven_massive._tables.execution_context import entered
@@ -366,6 +366,36 @@ def test_a_followed_fetch_raises_when_every_call_time_symbol_fails_or_a_refusal_
     assert [r.getMessage() for r in caplog.records if r.name.startswith(QUERIES_LOGGER)] == []
     assert not result.j_table.isFailed()
     rest.outcomes = {}  # the raised error's traceback holds the session
+    massive_session.release(result)
+    follows(massive_session)
+
+
+def test_a_followed_fetch_reads_an_undocumented_answer_again_even_under_raise(
+    *,
+    live: Callable[..., InputTable],
+    massive_session: dm.MassiveSession,
+    rest: Recorder,
+    drain: Callable[[], None],
+    dh_to_pylist: Callable[[Table], list[dict[str, Any]]],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    # Massive's unexplained answer may pass, so the call returns and reads AAPL again: RAISE
+    # fails the table only once the answer has lasted max_outage. Its alarm is the problem
+    # reporter's, not the read's.
+    undocumented = (
+        "stocks.last_trade: Massive answered GET /v3/snapshot with error DELISTED for AAPL: "
+        '"Ticker delisted.". Massive does not document the error DELISTED. Ask Massive what it '
+        "means."
+    )
+    rest.outcomes = {"AAPL": SymbolFailure(UndocumentedAnswerError(undocumented))}
+    with caplog.at_level(logging.WARNING, logger=QUERIES_LOGGER):
+        result = massive_session.stocks.last_trade(
+            live("AAPL", "MSFT"), on_error=dm.ErrorPolicy(undocumented_errors=dm.OnError.RAISE)
+        ).fetch(wait=True)
+    assert [r.getMessage() for r in caplog.records if r.name.startswith(QUERIES_LOGGER)] == []
+    assert not result.j_table.isFailed()
+    until(lambda: symbol_reads(massive_session, drain, dh_to_pylist)["AAPL"]["State"] == "RETRYING")
+    rest.outcomes = {}
     massive_session.release(result)
     follows(massive_session)
 

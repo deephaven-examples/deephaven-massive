@@ -53,12 +53,15 @@ and other `_massive` modules only.
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import re
 from dataclasses import dataclass
 from pathlib import PurePosixPath
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Final
+
+from typing_extensions import override
 
 from deephaven_massive._massive.refresh import docs, gates, naming
 from deephaven_massive._massive.refresh.fields import RawField, SourceFields, openapi_field
@@ -182,6 +185,9 @@ class _PathGenerator(SourceFields):
         self.timestamp_bases: set[str] = set()
         # The specification's example of the HTTP 200 response, once `body` has read it.
         self.example: Json = None
+        # The `error` values of the example's rows that answer for a ticker (`ANSWER_FIELDS`),
+        # once `generate` has read them; None until then, and when there is no example.
+        self.answer_values: frozenset[str] | None = None
 
     def generate(self) -> RestPath | None:
         """Build the path's `RestPath`.
@@ -208,6 +214,7 @@ class _PathGenerator(SourceFields):
         self.check_columns(fields)
         params = self.parameters(operation)
         self.check_example(result_key, fields)
+        self.answer_values = self.example_answers(result_key)
         if len(self.problems) > 0:
             return None
         try:
@@ -248,16 +255,64 @@ class _PathGenerator(SourceFields):
             result_key: Where the example's rows sit, as for the response itself.
             fields: The path's generated fields.
         """
-        node = self.example
-        for step in result_key.split(".") if result_key is not None else ():
-            node = node.get(step) if isinstance(node, dict) else None
-        rows = node if isinstance(node, list) else [node]
         self.check_examples(
             fields,
-            rows,
+            self.example_rows(result_key),
             documented=self.example is not None,
             where=f"under result key {result_key!r}",
         )
+
+    def example_answers(self, result_key: str | None) -> frozenset[str] | None:
+        """Return the `error` values of the response example's rows that answer for a ticker.
+
+        Only a path an `ANSWER_FIELDS` entry names for `error` has such rows; the example's
+        rows sit where the result key says, as in a response. The gate that compares them
+        with the values the library knows spans the answer paths (`gates.answer_values`).
+
+        Args:
+            result_key: Where the example's rows sit, as for the response itself.
+
+        Returns:
+            Each string `error` of a row that carries one, empty for any other path; None
+            when the specification gives no example to read.
+        """
+        if self.example is None:
+            return None
+        answered = any(
+            entry.path == self.path and entry.wire_key == "error"
+            for entry in self.hand.answer_fields
+        )
+        if not answered:
+            return frozenset()
+        values: set[str] = set()
+        for row in self.example_rows(result_key):
+            error = row.get("error") if isinstance(row, dict) else None
+            if isinstance(error, str):
+                values.add(error)
+        return frozenset(values)
+
+    def example_rows(self, result_key: str | None) -> list[Json]:
+        """Return the rows of the response example, where the result key says they sit.
+
+        Args:
+            result_key: Where the rows sit, as for the response itself.
+
+        Returns:
+            The rows; `[None]` when the example lacks them, or there is no example.
+        """
+        node: Json = self.example
+        for step in result_key.split(".") if result_key is not None else ():
+            node = node.get(step) if isinstance(node, dict) else None
+        return node if isinstance(node, list) else [node]
+
+    @override
+    def use(self) -> PathUse:
+        """Return what the path consumed so far, with its example's answer values.
+
+        Returns:
+            `SourceFields.use` with `answer_values` (`example_answers`).
+        """
+        return dataclasses.replace(super().use(), answer_values=self.answer_values)
 
     def rows(self, operation: JsonObject) -> tuple[str | None, list[RawField] | None]:
         """Find the rows of the response and flatten them.
@@ -707,6 +762,7 @@ def generate_rest(
                     "undocumented",
                 )
             )
+    problems += gates.answer_values(hand, uses)
     if problems:
         raise RefreshError(problems)
     coverage = Coverage(

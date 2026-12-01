@@ -18,6 +18,7 @@ EXPECTED_INTERFACE = [
     "CapturedReply",
     "DriftReport",
     "DriftSample",
+    "ERROR_ROW_VALUES",
     "Feed",
     "FeedHost",
     "Field",

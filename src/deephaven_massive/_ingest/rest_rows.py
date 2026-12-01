@@ -10,8 +10,9 @@ batches of the dataset's merged schema, one page at a time:
   options row's index underlying included (`wire_symbols.index_underlyings`). A snapshot
   row that carries Massive's per-ticker `error` in place of data (`is_error_row`) is set
   apart undecoded, for the REST transport to report as a problem of its ticker
-  (`read_error_row`: `NOT_FOUND` is `unavailable_symbols`, every other value
-  `refused_symbols`).
+  (`read_error_row`: `NOT_FOUND` is `unavailable_symbols`, `NOT_ENTITLED` is
+  `refused_symbols`, and a value Massive's documentation does not show is
+  `undocumented_errors`, never a refusal).
 - `keep_window` keeps the rows a `history()` window holds; the transports judge a bar's whole
   window (`row_times.whole`) once its time columns are filled.
 
@@ -26,7 +27,8 @@ threads of one read. The REST transport (`rest.py`) reads the pages, and the hos
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass, field
+from dataclasses import dataclass
+from types import MappingProxyType
 from typing import TYPE_CHECKING, Final, Literal, TypeAlias
 
 import pyarrow as pa
@@ -69,6 +71,7 @@ if TYPE_CHECKING:
 
 __all__ = [
     "CFI",
+    "DOCUMENTED_CAUSES",
     "UNDERLYING",
     "ErrorRow",
     "ErrorRowCause",
@@ -80,8 +83,24 @@ __all__ = [
 
 logger = logging.getLogger(__name__)
 
-ErrorRowCause: TypeAlias = Literal[ProblemCause.UNAVAILABLE_SYMBOLS, ProblemCause.REFUSED_SYMBOLS]
+ErrorRowCause: TypeAlias = Literal[
+    ProblemCause.UNAVAILABLE_SYMBOLS,
+    ProblemCause.REFUSED_SYMBOLS,
+    ProblemCause.UNDOCUMENTED_ERRORS,
+]
 """The problems an error row can be (`ErrorRow.cause`)."""
+
+DOCUMENTED_CAUSES: Final[Mapping[str, ErrorRowCause]] = MappingProxyType(
+    {
+        "NOT_FOUND": ProblemCause.UNAVAILABLE_SYMBOLS,
+        "NOT_ENTITLED": ProblemCause.REFUSED_SYMBOLS,
+    }
+)
+"""The problem each documented value of an error row's `error` is (`read_error_row`).
+
+Its keys are exactly `ERROR_ROW_VALUES`, the values Massive's documentation shows, which a
+test checks. `NOT_FOUND` ("Ticker not found.") is the same answer as HTTP 404, and
+`NOT_ENTITLED` ("Not entitled to this ticker.") the same as HTTP 403."""
 
 UNDERLYING: Final = KEY_COLUMNS["fanout"]
 """The column naming the instrument a row is linked to, such as an option's underlying."""
@@ -383,10 +402,10 @@ def keep_window(
 def is_error_row(row: Mapping[str, object]) -> bool:
     """Tell whether a snapshot row is Massive's answer for a ticker in place of its data.
 
-    Massive answers a ticker it has no data for, or that the plan does not include, with a row
-    that carries an `error` (`NOT_FOUND`, `NOT_ENTITLED`) and a `message`, and no data. The
-    host decision counts the row as absent, and the REST transport leaves it out of the table
-    and reports it as a problem of its ticker; both use this one test.
+    Massive answers a ticker it cannot serve (no data for it, or the plan does not include it)
+    with a row that carries an `error` (`NOT_FOUND`, `NOT_ENTITLED`) and a `message`, and no
+    data. The host decision counts the row as absent, and the REST transport leaves it out of
+    the table and reports it as a problem of its ticker; both use this one test.
 
     Args:
         row: One decoded row.
@@ -407,20 +426,24 @@ class ErrorRow:
         error: Massive's `error`, such as `"NOT_ENTITLED"`.
         message: Massive's `message`, such as `"Not entitled to this ticker."`.
         cause: The problem it is: `unavailable_symbols` for `NOT_FOUND`, `refused_symbols`
-            for `NOT_ENTITLED` and for any value Massive does not document.
-        documented: Whether Massive documents the `error` value (`NOT_FOUND`, `NOT_ENTITLED`).
+            for `NOT_ENTITLED` (`DOCUMENTED_CAUSES`), and `undocumented_errors` for any
+            value Massive's documentation does not show.
     """
 
     ticker: str
     error: str
     message: str
     cause: ErrorRowCause
-    documented: bool = field(kw_only=True)
 
     @property
     def answer(self) -> str:
         """Massive's answer, quoted, such as `error NOT_FOUND: "Ticker not found."`."""
         return f'error {self.error}: "{self.message}"'
+
+    @property
+    def documented(self) -> bool:
+        """Whether Massive's documentation shows the `error` value (`DOCUMENTED_CAUSES`)."""
+        return self.cause is not ProblemCause.UNDOCUMENTED_ERRORS
 
 
 def read_error_row(
@@ -428,10 +451,11 @@ def read_error_row(
 ) -> ErrorRow:
     """Read an error row (`is_error_row`) as the answer it gives for its ticker.
 
-    Massive documents two values of a snapshot row's `error`
+    Massive's documentation shows two values of a snapshot row's `error`
     (https://massive.com/docs/rest/indices/snapshots/indices-snapshot, and each asset class's
-    unified snapshot page): `NOT_FOUND` ("Ticker not found."), the same answer as HTTP 404,
-    and `NOT_ENTITLED` ("Not entitled to this ticker."), the same answer as HTTP 403.
+    unified snapshot page), each the problem `DOCUMENTED_CAUSES` gives it. Any other value is
+    still Massive's answer for the ticker, but one the library cannot explain, so it is
+    `undocumented_errors`, never a refusal.
 
     Args:
         row: The row, as Massive sent it.
@@ -445,13 +469,10 @@ def read_error_row(
     ticker = str(symbol if symbol_key is None else row.get(symbol_key))
     error, message = str(row.get("error")), str(row.get("message"))
     cause: ErrorRowCause
-    match error:
-        case "NOT_FOUND":
-            cause, documented = ProblemCause.UNAVAILABLE_SYMBOLS, True
-        case "NOT_ENTITLED":
-            cause, documented = ProblemCause.REFUSED_SYMBOLS, True
-        case _:
-            # A value Massive does not document is still its error for that ticker, so the
-            # ticker is refused, with Massive's text, and the caller records the value as drift.
-            cause, documented = ProblemCause.REFUSED_SYMBOLS, False
-    return ErrorRow(ticker, error, message, cause, documented=documented)
+    if error in DOCUMENTED_CAUSES:
+        cause = DOCUMENTED_CAUSES[error]
+    else:
+        # The planned case for every value the documentation does not show: Massive's own
+        # answer for the ticker, which the library cannot explain, under its own setting.
+        cause = ProblemCause.UNDOCUMENTED_ERRORS
+    return ErrorRow(ticker, error, message, cause)

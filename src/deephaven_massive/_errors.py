@@ -100,6 +100,7 @@ __all__ = [
     "SessionClosedError",
     "SymbolRefusalError",
     "UnavailableSymbolError",
+    "UndocumentedAnswerError",
     "WithheldReadError",
     "WithheldSymbolError",
     "copy_error",
@@ -913,6 +914,29 @@ class UnavailableSymbolError(PermanentError):
     `RAISE` it fails whatever met it: a `fetch()` or `history()` table, which `wait=True`
     raises; one symbol of a followed read, marked `FAILED`; a `poll()` table; or a stream.
     """
+
+
+class UndocumentedAnswerError(MassiveError):
+    """Massive's answer for a symbol is an `error` its documentation does not list.
+
+    Internal: not exported from `dm`; raised as the `MassiveError` it is. A snapshot answers a
+    ticker it cannot serve with a row of `error` and `message` in place of its data. Massive
+    documents `NOT_FOUND` (`unavailable_symbols`) and `NOT_ENTITLED` (`refused_symbols`); a
+    row with any other value is this error, so the library never reads an answer it cannot
+    explain as a refusal. The REST transport builds it (`_ingest/rest.py`), with Massive's
+    code and message quoted, `status` None (the row came in an HTTP 200), and
+    `ErrorSource.MASSIVE`. The tables layer names it to give the symbol its
+    `undocumented_errors` cause (`_tables/symbol_retry.py`), and its setting decides whether
+    the symbol fails alone or the whole call or table does (`_tables/call_failure.py`).
+
+    The library cannot tell whether such an answer lasts, so the error is `is_retryable`, as
+    a server error is: a read that reads a symbol again (a `poll()`, a followed `fetch()` or
+    `history()`) reads it again on its retry schedule, and the symbol fails for good only once
+    the answer has lasted `MassiveConfig.max_outage` (`_tables/symbol_retry.py`). A static
+    call reads each symbol once, so there the answer is final for the call.
+    """
+
+    default_is_retryable = True
 
 
 class SessionClosedError(MassiveError):

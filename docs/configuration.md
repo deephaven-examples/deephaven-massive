@@ -134,6 +134,8 @@ on_error:
   unavailable_symbols: log  # the default
   # A symbol Massive refuses.
   refused_symbols: log  # the default
+  # A symbol Massive answers with an error code its documentation doesn't list.
+  undocumented_errors: log  # the default
   # A row Massive sent for a symbol the call didn't ask for.
   unrequested_symbols: log  # the default
   # A row of Massive's data whose key the library can't read.
@@ -193,6 +195,7 @@ A key inside the `websocket_hosts` or `on_error` mapping is named by its full pa
 | `on_error.unreadable_symbols` | Decides whether a row of Massive's data whose symbol the library can't read as Massive's ticker fails the table; the row is left out either way. | `log`, `ignore`, or `raise` | `log` |
 | `on_error.unavailable_symbols` | Decides what happens to a symbol Massive has no data for. | `log`, `ignore`, or `raise` | `log` |
 | `on_error.refused_symbols` | Decides what happens to a symbol Massive refuses, usually because your plan doesn't serve it. | `log`, `ignore`, or `raise` | `log` |
+| `on_error.undocumented_errors` | Decides what happens to a symbol Massive answers with an `error` code its documentation doesn't list. | `log`, `ignore`, or `raise` | `log` |
 | `on_error.unrequested_symbols` | Decides whether a row Massive returns for a symbol the call didn't ask for fails the table; the row is left out either way. | `log`, `ignore`, or `raise` | `log` |
 | `on_error.unreadable_keys` | Decides whether a row of Massive's data whose key the library can't read fails the table; the row is left out either way. | `log`, `ignore`, or `raise` | `log` |
 | `on_error.unconvertible_values` | Decides whether a row of Massive's data holding a value the library can't read as its column's type fails the table; the row is left out either way. | `log`, `ignore`, or `raise` | `log` |
@@ -272,10 +275,11 @@ lasts `max_outage`:
 - A `poll()` table's outage is the time its polls keep failing, keep getting only
   rows the library can't read, or wait for Massive's answer.
 
-A symbol whose reads keep failing with a temporary error stops being read after
-`max_outage`, in a `poll()` and in a `fetch()` or `history()` of a watchlist. In a
-`poll()`, so does a symbol whose rows the library can't read, cycle after cycle.
-Its row in `m.problems()` says why.
+A symbol whose reads keep failing with a temporary error, or with an `error` code
+Massive's documentation doesn't list, stops being read after `max_outage`, in a
+`poll()` and in a `fetch()` or `history()` of a watchlist. In a `poll()`, so does a
+symbol whose rows the library can't read, cycle after cycle. Its row in
+`m.problems()` says why.
 
 A failed table stays failed, so call the method again for a new one. See
 [Live table messages](troubleshooting.md#live-table-messages).
@@ -390,6 +394,30 @@ Set `raise` when a `fetch()`, `history()`, `poll()`, or stream must not
 run without every symbol you named. Under `log` and `ignore`,
 the symbol gets no rows, the others are read, and `m.problems()` lists it with
 Massive's answer.
+
+<a id="setting-on_error.undocumented_errors"></a>
+
+#### on_error.undocumented_errors
+
+Decides what happens to a symbol Massive answers with an `error` code its documentation doesn't list.
+
+Set `raise` when a call or table must not run without every symbol
+you named. Under `log` and `ignore`, the symbol gets no
+rows, the others are read, and `m.problems()` quotes Massive's code and message.
+
+Such an answer may not last, so a `poll()` and a `fetch()` or `history()` of a
+watchlist read the symbol again, as after a server error. The symbol fails only
+once the answer has lasted `max_outage`, and only then does `raise`
+fail the table. A `fetch()` or `history()` of symbols in code or of `dm.ALL`
+reads each symbol once, so under `raise` it raises at once.
+
+A snapshot answers a ticker it can't serve with an `error` code in place of its
+data. Massive documents two codes, each under its own setting:
+
+- `NOT_FOUND`: `unavailable_symbols`;
+- `NOT_ENTITLED`: `refused_symbols`.
+
+Every other code follows this setting.
 
 <a id="setting-on_error.unrequested_symbols"></a>
 
@@ -686,6 +714,7 @@ A symbol fails when:
 | What happens | In a `fetch()` or `history()` of symbols in code | In a `poll()`, or a read of a watchlist |
 |---|---|---|
 | Massive refuses it | It fails. | It fails. |
+| Massive answers it with an error code its documentation doesn't list. See [`on_error.undocumented_errors`](#setting-on_error.undocumented_errors) | It fails. | It is read again, and fails once that answer has lasted [`max_outage`](#setting-max_outage). |
 | Its request keeps failing with a temporary error, such as HTTP 503 | It fails once its retries run out. | It fails once the failures outlast [`max_outage`](#setting-max_outage). |
 | The library can't read any row Massive sent for it | It gets no rows. The whole table fails only when the library can read none of the rows the table would receive, as [Problems that fail the whole table](#read-failures) says. | In a `poll()`, it fails once Massive's rows for it have stayed unreadable, cycle after cycle, for [`max_outage`](#setting-max_outage). In a `fetch()` or `history()` of a watchlist, it fails, and only the rows the table would receive count. |
 

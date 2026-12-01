@@ -84,7 +84,7 @@ from deephaven_massive._ingest.symbol_reads import (
 )
 from deephaven_massive._log_limits import LoggedKeys
 from deephaven_massive._massive import Cancel, DriftReport, Transport
-from deephaven_massive._tables import diagnostics, poll, problem_reporter
+from deephaven_massive._tables import poll, problem_reporter
 from deephaven_massive._tables.background_read import BackgroundRead
 from deephaven_massive._tables.diagnostics import Diagnostics
 from deephaven_massive._tables.execution_context import entered
@@ -169,6 +169,14 @@ def record_spans(
 
     monkeypatch.setattr(m._core, "problems", recorded)
     return spans
+
+
+def problems_of(
+    m: dm.MassiveSession, to_pylist: ToPylist, cause: ProblemCause
+) -> list[dict[str, Any]]:
+    # The session's m.problems() rows of one cause, once every problem queued so far is shown.
+    assert m._core.diagnostics.wait_until_shown(TIMEOUT)
+    return [row for row in to_pylist(m.problems()) if row["Cause"] == cause.value]
 
 
 def no_data_alarm(dataset: str, read: int, symbol: str, *, why: str) -> str:
@@ -2419,36 +2427,162 @@ def test_an_error_row_of_a_whole_read_is_a_refused_symbol_of_it(
             ]
 
 
-def test_an_undocumented_error_value_is_a_refused_symbol_and_drift_once_per_session(
+_DELISTED_VIX: Final = {"ticker": "I:VIX", "error": "DELISTED", "message": "Ticker delisted."}
+"""An error row whose `error` Massive's documentation does not show."""
+
+_UNDOCUMENTED_VIX: Final = (
+    f"indices.snapshots: Massive answered GET {INDEX_SNAPSHOT_PATH} with error DELISTED for "
+    'I:VIX: "Ticker delisted.". Massive does not document the error DELISTED. Ask Massive what it '
+    "means."
+)
+"""Massive's answer for I:VIX, as the read words it: never a refusal."""
+
+
+@pytest.mark.parametrize("setting", [dm.OnError.LOG, dm.OnError.IGNORE])
+def test_an_undocumented_error_value_is_its_own_problem_of_its_ticker_not_a_refusal(
     *,
-    session: dm.MassiveSession,
+    setting: dm.OnError,
     fake_rest: FakeRestServer,
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
+    dh_to_pylist: ToPylist,
 ) -> None:
-    requested = f"GET {INDEX_SNAPSHOT_PATH}"
-    gone = {"ticker": "I:VIX", "error": "DELISTED", "message": "Ticker delisted."}
-    fake_rest.reply(INDEX_SNAPSHOT_PATH, Reply(envelope([gone, _SPX])))
+    # The others are read, the ticker is an undocumented_errors span with Massive's code and
+    # message, and the setting decides only how loudly the problem reporter says so: under LOG
+    # one WARNING per table and cause, under IGNORE none. Nothing calls it a refusal.
+    fake_rest.reply(INDEX_SNAPSHOT_PATH, Reply(envelope([_DELISTED_VIX, _SPX])))
+    config = dm.MassiveConfig(
+        api_key="test-key",
+        rest_base_url=fake_rest.url,
+        on_error=dm.ErrorPolicy(undocumented_errors=setting, refused_symbols=dm.OnError.RAISE),
+    )
+    with dm.MassiveSession(config) as m:
+        spans = record_spans(m, monkeypatch)
+        with caplog.at_level(logging.DEBUG, logger="deephaven_massive"):
+            out = fetch(m, INDEX_SNAPSHOTS, symbols=["I:SPX", "I:VIX"])
+        assert [r["Symbol"] for r in out] == ["I:SPX"]
+        assert spans == [(ProblemCause.UNDOCUMENTED_ERRORS, "I:VIX", _UNDOCUMENTED_VIX)]
+        rows = problems_of(m, dh_to_pylist, ProblemCause.UNDOCUMENTED_ERRORS)
+        assert [(r["Symbol"], r["Detail"], r["Policy"]) for r in rows] == [
+            ("I:VIX", _UNDOCUMENTED_VIX, setting.value)
+        ]
+    warnings = [r.getMessage() for r in caplog.records if r.levelno >= logging.WARNING]
+    if setting is dm.OnError.LOG:
+        (alarm,) = warnings
+        assert re.fullmatch(
+            r"indices\.snapshots table \d+: undocumented_errors: I:VIX: "
+            + re.escape(_UNDOCUMENTED_VIX.removesuffix("."))
+            + r" \(at indices\.snapshots\)\. m\.problems\(\) lists it and every later "
+            r"undocumented_errors problem of this table, which the log shows at DEBUG only\.",
+            alarm,
+        ), alarm
+    else:
+        assert warnings == []
+
+
+def test_an_undocumented_error_value_fails_the_read_under_raise_as_massive_s_answer(
+    *, fake_rest: FakeRestServer
+) -> None:
+    # Under RAISE the call raises a MassiveError that quotes Massive and names the setting
+    # that reads the others, never an EntitlementError: nothing said the plan refused it.
+    fake_rest.reply(INDEX_SNAPSHOT_PATH, Reply(envelope([_DELISTED_VIX, _SPX])))
+    config = dm.MassiveConfig(
+        api_key="test-key",
+        rest_base_url=fake_rest.url,
+        on_error=dm.ErrorPolicy(undocumented_errors=dm.OnError.RAISE),
+    )
+    with dm.MassiveSession(config) as m, pytest.raises(dm.MassiveError) as raised:
+        fetch(m, INDEX_SNAPSHOTS, symbols=["I:SPX", "I:VIX"])
+    assert not isinstance(raised.value, dm.EntitlementError)
+    assert str(raised.value) == (
+        f"{_UNDOCUMENTED_VIX} Remove I:VIX, or, to read the others, pass "
+        "on_error=dm.ErrorPolicy(undocumented_errors=dm.OnError.LOG) to the call or to "
+        "dm.MassiveConfig."
+    )
+    assert (raised.value.status, raised.value.source) == (None, dm.ErrorSource.MASSIVE)
+    # The advice: with the setting, the others are read.
+    loose = dm.MassiveConfig(
+        api_key="test-key",
+        rest_base_url=fake_rest.url,
+        on_error=dm.ErrorPolicy(undocumented_errors=dm.OnError.LOG),
+    )
+    with dm.MassiveSession(loose) as m:
+        assert [r["Symbol"] for r in fetch(m, INDEX_SNAPSHOTS, symbols=["I:SPX", "I:VIX"])] == [
+            "I:SPX"
+        ]
+
+
+def test_an_undocumented_error_value_of_a_whole_read_fails_it_only_under_raise(
+    *, fake_rest: FakeRestServer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # dm.ALL names no ticker to remove: the setting it names reads the others.
+    fake_rest.reply(INDEX_SNAPSHOT_PATH, Reply(envelope([_DELISTED_VIX, _SPX])))
+    for setting in (dm.OnError.LOG, dm.OnError.RAISE):
+        config = dm.MassiveConfig(
+            api_key="test-key",
+            rest_base_url=fake_rest.url,
+            on_error=dm.ErrorPolicy(undocumented_errors=setting),
+        )
+        with dm.MassiveSession(config) as m:
+            spans = record_spans(m, monkeypatch)
+            if setting is dm.OnError.LOG:
+                assert [r["Symbol"] for r in fetch(m, INDEX_SNAPSHOTS, symbols=dm.ALL)] == ["I:SPX"]
+            else:
+                with pytest.raises(dm.MassiveError) as info:
+                    fetch(m, INDEX_SNAPSHOTS, symbols=dm.ALL)
+                assert str(info.value) == (
+                    f"{_UNDOCUMENTED_VIX} To read the others, pass "
+                    "on_error=dm.ErrorPolicy(undocumented_errors=dm.OnError.LOG) to the call "
+                    "or to dm.MassiveConfig."
+                )
+            assert spans == [(ProblemCause.UNDOCUMENTED_ERRORS, "I:VIX", _UNDOCUMENTED_VIX)]
+
+
+def test_a_read_whose_every_ticker_gets_an_undocumented_error_fails_under_any_setting(
+    *, session: dm.MassiveSession, fake_rest: FakeRestServer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # No ticker got an answer, so the call raises the first ticker's error as it is, listed first.
+    fake_rest.reply(INDEX_SNAPSHOT_PATH, Reply(envelope([_DELISTED_VIX])))
     spans = record_spans(session, monkeypatch)
-    with caplog.at_level(logging.WARNING):
-        for _ in range(2):
-            out = fetch(session, INDEX_SNAPSHOTS, symbols=["I:SPX", "I:VIX"])
-            assert [r["Symbol"] for r in out] == ["I:SPX"]
-    assert spans == 2 * [
+    with pytest.raises(dm.MassiveError) as raised:
+        fetch(session, INDEX_SNAPSHOTS, symbols=["I:VIX"])
+    assert str(raised.value) == _UNDOCUMENTED_VIX
+    assert not isinstance(raised.value, dm.EntitlementError)
+    assert spans == [(ProblemCause.UNDOCUMENTED_ERRORS, "I:VIX", _UNDOCUMENTED_VIX)]
+
+
+def test_each_error_row_value_of_one_page_is_its_own_cause(
+    *, session: dm.MassiveSession, fake_rest: FakeRestServer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake_rest.reply(
+        INDEX_SNAPSHOT_PATH, Reply(envelope([_REFUSED_VIX, _MISSING_RUT, _DELISTED_VIX, _SPX]))
+    )
+    spans = record_spans(session, monkeypatch)
+    events = record_problems(session, monkeypatch)
+    symbols = ["I:SPX", "I:VIX", "I:RUT"]
+    assert [r["Symbol"] for r in fetch(session, INDEX_SNAPSHOTS, symbols=symbols)] == ["I:SPX"]
+    # The first answer for a ticker stands: I:VIX is refused, and its second row changes nothing.
+    assert [(cause, symbol) for cause, symbol, _ in spans] == [
+        (ProblemCause.REFUSED_SYMBOLS, "I:VIX")
+    ]
+    assert [(e.cause, e.symbol) for e in events] == [(ProblemCause.UNAVAILABLE_SYMBOLS, "I:RUT")]
+
+
+def test_an_undocumented_error_row_of_an_unrequested_ticker_says_so(
+    *, session: dm.MassiveSession, fake_rest: FakeRestServer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake_rest.reply(INDEX_SNAPSHOT_PATH, Reply(envelope([_DELISTED_VIX, _SPX])))
+    events = record_problems(session, monkeypatch)
+    assert [r["Symbol"] for r in fetch(session, INDEX_SNAPSHOTS, symbols=["I:SPX"])] == ["I:SPX"]
+    assert [(e.cause, e.symbol, e.detail) for e in events] == [
         (
-            ProblemCause.REFUSED_SYMBOLS,
+            ProblemCause.UNREQUESTED_SYMBOLS,
             "I:VIX",
             (
-                f"indices.snapshots: Massive answered {requested} with error DELISTED for I:VIX: "
-                f'"Ticker delisted.".'
+                'Massive answered the request for I:SPX with error DELISTED: "Ticker delisted." '
+                "for I:VIX, which the read did not ask for and whose error Massive does not "
+                "document, so the row is left out"
             ),
-        )
-    ]
-    assert [r.getMessage() for r in caplog.records if r.name == diagnostics.__name__] == [
-        (
-            f"indices.snapshots: Massive answered GET {INDEX_SNAPSHOT_PATH} with an error row of "
-            "error 'DELISTED', which Massive does not document. Nothing to do: the library lists "
-            "each such ticker in m.problems() under refused_symbols, with Massive's message."
         )
     ]
 
@@ -2511,13 +2645,12 @@ def test_a_not_found_error_row_follows_unavailable_symbols_as_http_404_does(
     )
 
 
-def test_an_error_row_cause_no_case_handles_is_refused(session: dm.MassiveSession) -> None:
+def test_an_error_row_cause_no_case_handles_is_a_defect(session: dm.MassiveSession) -> None:
     unplanned = ErrorRow(
         "I:VIX",
         "NOT_ENTITLED",
         "Not entitled to this ticker.",
-        ProblemCause.SYMBOL_READ_FAILED,  # type: ignore[arg-type]  # the point: a cause no case names is refused
-        documented=True,
+        ProblemCause.SYMBOL_READ_FAILED,  # type: ignore[arg-type]  # the point: a cause no case names fails
     )
     outcome = rest._Outcome(
         (), 1, Withheld(pa.table({})), "GET /v3/snapshot/indices", answers=(unplanned,)

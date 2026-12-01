@@ -13,6 +13,7 @@ from deephaven_massive._datasets.wire_symbols import unreadable_symbol_reason
 from deephaven_massive._ingest import rest_rows
 from deephaven_massive._ingest.rest_rows import is_error_row
 from deephaven_massive._massive import (
+    ERROR_ROW_VALUES,
     DriftReport,
     DriftSample,
     RowFault,
@@ -105,7 +106,8 @@ def test_an_error_row_is_one_whose_error_is_set(row: dict[str, object], flagged:
     [
         ("NOT_FOUND", ProblemCause.UNAVAILABLE_SYMBOLS, True),
         ("NOT_ENTITLED", ProblemCause.REFUSED_SYMBOLS, True),
-        ("DELISTED", ProblemCause.REFUSED_SYMBOLS, False),
+        ("DELISTED", ProblemCause.UNDOCUMENTED_ERRORS, False),
+        ("not_found", ProblemCause.UNDOCUMENTED_ERRORS, False),  # a spelling Massive never sent
     ],
 )
 def test_an_error_row_is_the_problem_its_error_names(
@@ -113,13 +115,19 @@ def test_an_error_row_is_the_problem_its_error_names(
 ) -> None:
     row = {"ticker": "I:VIX", "error": error, "message": "Massive's text."}
     read = rest_rows.read_error_row(row, symbol_key="ticker", symbol=None)
-    assert read == rest_rows.ErrorRow(
-        "I:VIX", error, "Massive's text.", cause, documented=documented
-    )
+    assert read == rest_rows.ErrorRow("I:VIX", error, "Massive's text.", cause)
+    assert read.documented is documented
     assert read.answer == f'error {error}: "Massive\'s text."'
     # A path whose rows do not carry the ticker takes the request's one symbol.
     by_request = rest_rows.read_error_row(row, symbol_key=None, symbol="X:BTCUSD")
     assert by_request.ticker == "X:BTCUSD"
+
+
+def test_the_documented_error_values_are_exactly_those_the_row_reader_names() -> None:
+    # The refresh gate checks ERROR_ROW_VALUES against Massive's examples, and the row reader
+    # gives each member a cause by name: a value added to one and not the other fails here.
+    assert set(rest_rows.DOCUMENTED_CAUSES) == ERROR_ROW_VALUES
+    assert ProblemCause.UNDOCUMENTED_ERRORS not in rest_rows.DOCUMENTED_CAUSES.values()
 
 
 # --- Odd values and rows ---------------------------------------------------------------------

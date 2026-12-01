@@ -114,11 +114,11 @@ from deephaven_massive._ingest.rest_requests import (
 from deephaven_massive._log_limits import bounded_list, counted, log_failure, prose_list
 from deephaven_massive._massive import Transport
 from deephaven_massive._on_error import effect_of
-from deephaven_massive._tables.call_failure import fails_call, refusal_raised
+from deephaven_massive._tables.call_failure import answer_raised, fails_call
 from deephaven_massive._tables.columns import col_defs
 from deephaven_massive._tables.execution_context import entered, holds_update_graph_lock
 from deephaven_massive._tables.problem_events import ProblemAction, ProblemCause, ProblemEvent
-from deephaven_massive._tables.symbol_retry import is_symbol_refusal
+from deephaven_massive._tables.symbol_retry import is_massive_answer
 from deephaven_massive._tables.transports import SymbolFailure, SymbolRows
 from deephaven_massive._tables.withheld import SYMBOL_SENT, Withheld
 
@@ -188,8 +188,9 @@ class RequestRows:
         source: What the rows were read from, as the read's tally names it, such as
             `GET /v3/trades/AAPL`.
         failed: The tickers its answer failed in place of their data, with their errors:
-            Massive's error row refusing a ticker, or, under `unavailable_symbols=RAISE`, one
-            saying it has no data (`RestReader._answer_failures`), as Massive sent them.
+            Massive's error row refusing a ticker, one answering it with an error Massive's
+            documentation does not show, or, under `unavailable_symbols=RAISE`, one saying it
+            has no data (`RestReader._answer_failures`), as Massive sent them.
     """
 
     rows: pa.Table
@@ -426,27 +427,36 @@ def split_failures(
         order: The symbols, in the order the call's failure is chosen by.
         policy: The call's resolved policy.
 
+    Only a `poll()` cycle splits so, and a `poll()` reads a symbol whose failure may pass
+    (`is_retryable`) again: such a failure fails the table only once it is final, which the
+    symbol's run decides (`_tables/poll_symbols.py`), so it is never the call's failure here.
+
     Returns:
         Each failure that is the symbol's own: every one but those that fail the call and
         are listed where they were found, or fail it whatever the symbol (a refusal of the
         feed, HTTP 404 under `RAISE`, a withheld or unrequested row under `RAISE`); a refused
         symbol under `refused_symbols=RAISE` is its own and fails the call too. And the first
-        failure, in `order`, that fails the call (`fails_call`), or None: a refused symbol's,
-        while another symbol did not fail, ends with the setting that reads the others
-        (`refusal_raised`).
+        failure, in `order`, that fails the call (`fails_call`) and may not pass, or None: a
+        refusal of a symbol, while another symbol did not fail, ends with the setting that
+        reads the others (`answer_raised`).
     """
     fatal = next(
-        (name for name in order if name in failed and fails_call(failed[name], policy)), None
+        (
+            name
+            for name in order
+            if name in failed and not failed[name].is_retryable and fails_call(failed[name], policy)
+        ),
+        None,
     )
     own = {
         name: error
         for name, error in failed.items()
-        if is_symbol_refusal(error) or not fails_call(error, policy)
+        if is_massive_answer(error) or error.is_retryable or not fails_call(error, policy)
     }
     if fatal is None:
         return own, None
-    if is_symbol_refusal(failed[fatal]) and not all(name in failed for name in order):
-        return own, refusal_raised(failed[fatal], fatal)
+    if is_massive_answer(failed[fatal]) and not all(name in failed for name in order):
+        return own, answer_raised(failed[fatal], fatal)
     return own, failed[fatal]
 
 

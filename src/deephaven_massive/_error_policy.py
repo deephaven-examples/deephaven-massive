@@ -128,6 +128,26 @@ class ErrorPolicy:
             run without every symbol you named. Under `dm.OnError.LOG` and `dm.OnError.IGNORE`,
             the symbol gets no rows, the others are read, and `m.problems()` lists it with
             Massive's answer.
+        undocumented_errors: Decides what happens to a symbol Massive answers with an `error`
+            code its documentation doesn't list. Defaults to `LOG`.
+
+            Set `dm.OnError.RAISE` when a call or table must not run without every symbol
+            you named. Under `dm.OnError.LOG` and `dm.OnError.IGNORE`, the symbol gets no
+            rows, the others are read, and `m.problems()` quotes Massive's code and message.
+
+            Such an answer may not last, so a `poll()` and a `fetch()` or `history()` of a
+            watchlist read the symbol again, as after a server error. The symbol fails only
+            once the answer has lasted `max_outage`, and only then does `dm.OnError.RAISE`
+            fail the table. A `fetch()` or `history()` of symbols in code or of `dm.ALL`
+            reads each symbol once, so under `dm.OnError.RAISE` it raises at once.
+
+            A snapshot answers a ticker it can't serve with an `error` code in place of its
+            data. Massive documents two codes, each under its own setting:
+
+            - `NOT_FOUND`: `unavailable_symbols`;
+            - `NOT_ENTITLED`: `refused_symbols`.
+
+            Every other code follows this setting.
         unrequested_symbols: Decides whether a row Massive returns for a symbol the call
             didn't ask for fails the table; the row is left out either way. Defaults to
             `LOG`.
@@ -247,6 +267,7 @@ class ErrorPolicy:
     unreadable_symbols: OnError | None
     unavailable_symbols: OnError | None
     refused_symbols: OnError | None
+    undocumented_errors: OnError | None
     unrequested_symbols: OnError | None
     unreadable_keys: OnError | None
     unconvertible_values: OnError | None
@@ -264,6 +285,7 @@ class ErrorPolicy:
         unreadable_symbols: OnError | None = None,
         unavailable_symbols: OnError | None = None,
         refused_symbols: OnError | None = None,
+        undocumented_errors: OnError | None = None,
         unrequested_symbols: OnError | None = None,
         unreadable_keys: OnError | None = None,
         unconvertible_values: OnError | None = None,
@@ -281,6 +303,8 @@ class ErrorPolicy:
             unreadable_symbols: A symbol in Massive's data that the library can't read.
             unavailable_symbols: A symbol Massive has no data for.
             refused_symbols: A symbol Massive refuses.
+            undocumented_errors: A symbol Massive answers with an error code its documentation
+                doesn't list.
             unrequested_symbols: A row Massive returns for a symbol the call didn't ask for.
             unreadable_keys: A row of Massive's data whose key the library can't read.
             unconvertible_values: A row of Massive's data with a value the library can't read.
@@ -299,6 +323,7 @@ class ErrorPolicy:
             "unreadable_symbols": unreadable_symbols,
             "unavailable_symbols": unavailable_symbols,
             "refused_symbols": refused_symbols,
+            "undocumented_errors": undocumented_errors,
             "unrequested_symbols": unrequested_symbols,
             "unreadable_keys": unreadable_keys,
             "unconvertible_values": unconvertible_values,
@@ -346,6 +371,7 @@ class ResolvedPolicy:
     unreadable_symbols: OnError
     unavailable_symbols: OnError
     refused_symbols: OnError
+    undocumented_errors: OnError
     unrequested_symbols: OnError
     unreadable_keys: OnError
     unconvertible_values: OnError
@@ -396,6 +422,9 @@ def resolve_policy(call: ErrorPolicy | None, session: ErrorPolicy) -> ResolvedPo
         ),
         refused_symbols=_first(
             given.refused_symbols, session.refused_symbols, default.refused_symbols
+        ),
+        undocumented_errors=_first(
+            given.undocumented_errors, session.undocumented_errors, default.undocumented_errors
         ),
         unrequested_symbols=_first(
             given.unrequested_symbols, session.unrequested_symbols, default.unrequested_symbols

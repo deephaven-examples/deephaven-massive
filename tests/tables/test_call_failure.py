@@ -12,6 +12,7 @@ from deephaven_massive._errors import (
     FeedRefusalError,
     RowDataError,
     UnavailableSymbolError,
+    UndocumentedAnswerError,
     WithheldSymbolError,
 )
 from deephaven_massive._tables.call_failure import call_failure, fails_call
@@ -21,6 +22,47 @@ _REFUSAL = (
     '"You are not entitled to this data".'
 )
 """Massive's refusal of AAPL, as the REST client words it."""
+
+_UNDOCUMENTED = (
+    'snapshots: Massive answered GET /v3/snapshot with error DELISTED for AAPL: "Ticker '
+    'delisted.". Massive does not document the error DELISTED. Ask Massive what it means.'
+)
+"""Massive's answer for AAPL with an error its documentation does not show, as the REST
+transport words it."""
+
+
+@pytest.mark.parametrize(
+    ("setting", "fails"),
+    [(dm.OnError.RAISE, True), (dm.OnError.LOG, False), (dm.OnError.IGNORE, False)],
+)
+def test_an_undocumented_answer_fails_the_call_only_under_its_own_setting(
+    setting: dm.OnError,
+    fails: bool,
+) -> None:
+    # The refused_symbols setting never decides it: it is not a refusal.
+    policy = dataclasses.replace(
+        DEFAULT_POLICY, undocumented_errors=setting, refused_symbols=dm.OnError.RAISE
+    )
+    assert fails_call(UndocumentedAnswerError(_UNDOCUMENTED), policy) is fails
+
+
+def test_the_call_fails_with_an_undocumented_answer_that_names_its_own_setting() -> None:
+    strict = dataclasses.replace(DEFAULT_POLICY, undocumented_errors=dm.OnError.RAISE)
+    answer = UndocumentedAnswerError(_UNDOCUMENTED)
+    raised = call_failure("AAPL", answer, strict)
+    assert isinstance(raised, UndocumentedAnswerError)
+    assert not isinstance(raised, dm.EntitlementError)
+    assert str(raised) == (
+        f"{_UNDOCUMENTED} Remove AAPL, or, to read the others, pass "
+        "on_error=dm.ErrorPolicy(undocumented_errors=dm.OnError.LOG) to the call or to "
+        "dm.MassiveConfig."
+    )
+    assert (raised.status, raised.source, raised.is_retryable) == (
+        None,
+        dm.ErrorSource.MASSIVE,
+        True,
+    )
+    assert call_failure("AAPL", answer, DEFAULT_POLICY) is None
 
 
 @pytest.mark.parametrize(

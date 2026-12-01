@@ -81,15 +81,16 @@ datasets and the REST side of `history()`. This module turns a dataset's declara
   Arrow batch of the dataset's merged schema. Only one page of decoded rows is held at a time.
   A snapshot row that carries Massive's `error` in place of a ticker's data is left out of the
   table and fails its ticker as a request of that ticker alone would (`_answer_failures`): a
-  refused ticker is a refused symbol of the read, listed and judged as one HTTP 403 refused.
+  refused ticker (`NOT_ENTITLED`) is a refused symbol of the read, listed and judged as one
+  HTTP 403 refused, and a ticker answered with a value Massive's documentation does not show
+  is an `undocumented_errors` problem, listed and judged the same way under its own setting.
   An error row of a ticker the request did not name is an `unrequested_symbols` problem, as a
   data row of one is (`_leave_out_unrequested_answers`).
 - **Problems.** Each page's field Massive's documentation lacks is a `schema_drift` problem,
   each withheld row an event of its cause, each symbol Massive has no data for an
   `unavailable_symbols` problem (an error row of `NOT_FOUND` included), all handed to the
-  session's problem sink with the read's `StreamId` (`RestReader.stream_id`);
-  undocumented envelope statuses and error-row values go to the session's `DriftRegistry`, once
-  per path.
+  session's problem sink with the read's `StreamId` (`RestReader.stream_id`); undocumented
+  envelope statuses go to the session's `DriftRegistry`, once per path.
 - **Errors.** Every `WireError` becomes its public exception through `_errors.from_wire`
   (401 `AuthenticationError`, 403 `EntitlementError`), except a pause longer than the read's
   patience still covers (`rate_limits.read_patience`: 10 minutes of pauses for a read its
@@ -167,6 +168,7 @@ from deephaven_massive._errors import (
     SessionClosedError,
     SymbolRefusalError,
     UnavailableSymbolError,
+    UndocumentedAnswerError,
     failure_text,
     from_wire,
     library_bug,
@@ -1098,9 +1100,10 @@ class RestReader:
             many rows Massive sent.
 
         Raises:
-            MassiveError: The refusal of a ticker an error row refuses, under
-                `refused_symbols=RAISE` (`report_failures`), once the tickers Massive has no
-                data for are listed (`_report_missing_of_failed`).
+            MassiveError: The failure of a ticker an error row refuses or answers with an
+                undocumented error, under `refused_symbols=RAISE` or
+                `undocumented_errors=RAISE` (`report_failures`), once the tickers Massive has
+                no data for are listed (`_report_missing_of_failed`).
 
         Errors: the public error of each `WireError` (`public_error`), the `RowDataError` of a
         withheld row's `RAISE` cause (`_page_rows`), and the `MassiveError` of `_call` for a
@@ -1141,17 +1144,17 @@ class RestReader:
                 outcome.rows + outcome.withheld.total, outcome.withheld, source=outcome.source
             )
         missing = [o.missing for o in outcomes if o.missing is not None]
-        refused: dict[str, MassiveError] = {}
+        failed: dict[str, MassiveError] = {}
         for outcome in outcomes:
-            failed, absent = self._answer_failures(spec, outcome)
+            answered, absent = self._answer_failures(spec, outcome)
             missing.extend(absent)
-            for ticker, error in failed.items():
-                refused.setdefault(ticker, error)
-        # A whole read names no symbol, so a ticker an error row refuses is listed as any
-        # refused symbol of a static read is, and fails the read only under RAISE. The
+            for ticker, error in answered.items():
+                failed.setdefault(ticker, error)
+        # A whole read names no symbol, so a ticker an error row fails is listed as any failed
+        # symbol of a static read is, and fails the read only under its cause's RAISE. The
         # tickers Massive has no data for are listed before that failure, never hidden by it.
         try:
-            report_failures(self, spec, symbols=list(refused), failures=refused, named=False)
+            report_failures(self, spec, symbols=list(failed), failures=failed, named=False)
         except MassiveError:
             self._report_missing_of_failed(spec, missing)
             raise
@@ -1828,8 +1831,8 @@ class RestReader:
         """Convert one page's rows, and fill and stamp them as the dataset's rows are.
 
         The page's drift is reported (`drift_events`), its error rows set apart and logged at
-        DEBUG, with an `error` value Massive does not document also recorded in the session's
-        `DriftRegistry` once per path and those of a ticker the request did not name left out
+        DEBUG, each its ticker's problem under the cause its `error` value gives
+        (`read_error_row`), those of a ticker the request did not name left out
         (`_leave_out_unrequested_answers`), its `Symbol` filled from each row's ticker list
         where the dataset has one (`_listed`), and its bars of a day or longer stamped
         (`_stamped`).
@@ -1877,13 +1880,6 @@ class RestReader:
                 one.answer,
                 one.ticker,
                 one.cause,
-            )
-        if answers:
-            self.drift.report_row_errors(
-                template,
-                frozenset(one.error for one in answers if not one.documented),
-                dataset=spec.name,
-                requested=requested,
             )
         if call.symbols:
             answers = self._leave_out_unrequested_answers(
@@ -2230,7 +2226,9 @@ class RestReader:
                     field=None,
                     rows=1,
                     detail=f"Massive answered the request for {asked_for} with {one.answer} for "
-                    f"{one.ticker}, which the read did not ask for, so the row is left out",
+                    f"{one.ticker}, which the read did not ask for"
+                    f"{'' if one.documented else ' and whose error Massive does not document'}"
+                    ", so the row is left out",
                     at=at,
                     policy=setting,
                 )
@@ -2459,41 +2457,52 @@ class RestReader:
         """Return what a call's error rows answered for their tickers, as the read's other answers.
 
         A `NOT_FOUND` row means Massive has no data for its ticker, as HTTP 404 does, so the
-        read treats it as it treats a 404 (`_Missing`, `unavailable_symbols`). Every other row is
-        Massive's refusal of its ticker, as HTTP 403 for one symbol is: an `EntitlementError`
-        of that ticker alone, which the read lists and judges as it does every refused symbol
-        (`refused_symbols`), so a call or table whose every symbol Massive refused fails by the
-        same rule whichever way Massive refused them.
+        read treats it as it treats a 404 (`_Missing`, `unavailable_symbols`). A `NOT_ENTITLED`
+        row is Massive's refusal of its ticker, as HTTP 403 for one symbol is: an
+        `EntitlementError` of that ticker alone, which the read lists and judges as it does
+        every refused symbol (`refused_symbols`), so a call or table whose every symbol
+        Massive refused fails by the same rule whichever way Massive refused them. A row with
+        any other value is Massive's answer the library cannot explain, never a refusal: an
+        `UndocumentedAnswerError` of that ticker alone, quoting Massive's code and message,
+        which the read lists and judges under `undocumented_errors` the same way.
 
         Args:
             spec: The dataset.
             outcome: The call's outcome, with its error rows and the request as sent.
 
         Returns:
-            Each refused ticker's error, such as `EntitlementError("indices.snapshots: Massive
+            Each failed ticker's error, such as `EntitlementError("indices.snapshots: Massive
             answered GET /v3/snapshot/indices with error NOT_ENTITLED for I:VIX: "Not entitled
             to this ticker.".")`, and each ticker Massive has no data for, in the order Massive
             sent them.
 
         """
-        refused: dict[str, MassiveError] = {}
+        failed: dict[str, MassiveError] = {}
         missing: list[_Missing] = []
         for one in outcome.answers:
+            answered = (
+                f"{spec.name}: Massive answered {outcome.source} with error {one.error} for "
+                f'{one.ticker}: "{one.message}".'
+            )
             match one.cause:
                 case ProblemCause.UNAVAILABLE_SYMBOLS:
                     missing.append(_Missing(one.ticker, f"({one.answer} from {outcome.source})"))
                 case ProblemCause.REFUSED_SYMBOLS:
-                    refused.setdefault(
+                    failed.setdefault(
+                        one.ticker, EntitlementError(answered, source=ErrorSource.MASSIVE)
+                    )
+                case ProblemCause.UNDOCUMENTED_ERRORS:
+                    failed.setdefault(
                         one.ticker,
-                        EntitlementError(
-                            f"{spec.name}: Massive answered {outcome.source} with error "
-                            f'{one.error} for {one.ticker}: "{one.message}".',
+                        UndocumentedAnswerError(
+                            f"{answered} Massive does not document the error {one.error}. Ask "
+                            "Massive what it means.",
                             source=ErrorSource.MASSIVE,
                         ),
                     )
                 case _:
                     assert_never(one.cause)
-        return refused, missing
+        return failed, missing
 
     def public_error(self, error: WireError) -> MassiveError:
         """Return the public error of a wire error.

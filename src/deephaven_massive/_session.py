@@ -446,7 +446,8 @@ class MassiveSession:  # noqa: PLR0904 - the API's top level: ten dataset namesp
         interest. A column of another asset class is null. A ticker Massive doesn't know gets no
         row, and `m.problems()` lists it as `unavailable_symbols`. One your plan doesn't cover
         gets no row either, and `m.problems()` lists it as `refused_symbols` with Massive's
-        answer.
+        answer. One Massive answers with an error its documentation doesn't list gets no row
+        either, listed as `undocumented_errors` with Massive's answer.
 
         Args:
             symbols: Tickers of any asset class, such as `["AAPL", "X:BTCUSD", "I:SPX"]`. `dm.ALL`

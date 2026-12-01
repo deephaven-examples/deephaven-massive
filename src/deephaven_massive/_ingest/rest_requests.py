@@ -143,6 +143,9 @@ class Call:
             is then never sent. A pair Massive has no data for is reported as Massive's HTTP
             404 would be; one whose currencies cannot be read is only left out, as the lookup
             reported it. None for a call to send.
+        split_from: The symbols of the planned request this call is a part of, when a read by
+            symbol sends a refused request again in parts (`listed_part`). None for a planned
+            request.
     """
 
     path_params: Mapping[str, object]
@@ -150,6 +153,7 @@ class Call:
     symbol: str | None = None
     unsplit: Unsplit | None = None
     symbols: tuple[str, ...] = field(kw_only=True)
+    split_from: tuple[str, ...] | None = field(default=None, kw_only=True)
 
 
 def _date_bound(name: str, value: date, *, upper: bool) -> date:
@@ -790,10 +794,14 @@ def listed_part(spec: DatasetSpec, call: Call, part: Sequence[str]) -> Call:
         part: Some of its symbols, every symbol of a wire group (`wire_group`) or none.
 
     Returns:
-        The request naming only `part`.
+        The request naming only `part`, which keeps the symbols of the planned request it is a
+        part of (`Call.split_from`).
     """
     listed = required(spec.symbol_param, f"{spec.name}'s symbol parameter")
-    return replace(call, symbols=tuple(part), query={**call.query, listed: tuple(part)})
+    whole = call.symbols if call.split_from is None else call.split_from
+    return replace(
+        call, symbols=tuple(part), query={**call.query, listed: tuple(part)}, split_from=whole
+    )
 
 
 def fetch_paths(

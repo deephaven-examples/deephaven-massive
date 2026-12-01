@@ -184,12 +184,15 @@ minor choices yourself instead of running multi-agent debates, and don't re-run 
 whose last pass found little. The project settings also make agents compact at about 300,000
 tokens.
 
-Match the model to the hardest judgment the task needs. Fable designs, attacks a design or a
-finished diff as its critic, and judges concurrency or data-integrity risk. Opus builds from a
-settled design and writes most code and tests. Sonnet does lookups and inventories, applies a
-given list of edits, makes mechanical refactors, watches CI, and answers review threads. When a
-task mixes them, the cheaper model gathers and Fable judges only the hard part. Name the model
-in every Agent call; an unnamed one inherits the coordinator's.
+Choose the model for each step of a task, never for the task as a whole: a task whose hardest
+part needs Fable still gets Fable for that part only. Fable only drafts a design or attacks one
+(a design, a finished diff, or a concurrency or data-integrity risk); it never builds, reads code
+to report what it does, or makes an inventory. Opus builds from a settled design, races
+included, with the design in its brief, and analyzes what existing code does. Sonnet does
+lookups and inventories, applies a given list of edits, makes mechanical refactors, watches CI,
+and answers review threads. So work that needs a design is two agents: a Fable designer (and a
+Fable critic), then an Opus builder. Name the model in every Agent call; an unnamed one inherits
+the coordinator's.
 
 ## 8. After a merge
 

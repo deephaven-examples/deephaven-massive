@@ -88,12 +88,16 @@ once it succeeds. The span runs from the first failed cycle's start (that cycle 
 nothing, whatever pages it received) to the good cycle, the time over which rows may be
 missing. A run of failing cycles fails the
 table, in every mode and naming the last good cycle, once one of its failures comes
-`MassiveConfig.max_outage` seconds or more after its first failed cycle last made progress:
-the rows since then may be missing, and a table that kept running would show stale data as if
-it were current. The run starts at its first failed cycle's start, or at that cycle's latest
-page when it received one, so one failure of an hourly poll, or of a slow cycle that kept
-receiving pages, never fails it. A cycle that succeeds with no new row is a good cycle, so a
-quiet dataset never fails. The first failing
+`MassiveConfig.max_outage` seconds or more after its outage began: the rows since then may be
+missing, and a table that kept running would show stale data as if it were current. The outage
+begins at its first failed cycle's start, or at that cycle's latest page when it received one,
+so one failure of an hourly poll, or of a slow cycle that kept receiving pages, never fails it.
+An outage whose cycles failed on symbols' failures that may pass is those symbols': once the
+table reads none of them (each left the table, or failed for good), it ends, and the run's
+next failed cycle begins a new one, so a symbol that replaces a failing one gets the whole
+`max_outage`. A symbol deleted and added back is still read, and keeps the outage. A cycle
+that succeeds with no new row is a good cycle, so a quiet dataset never fails. The first
+failing
 cycle of a run of failures logs one WARNING, or for a bug one ERROR with its
 trace; later ones log at DEBUG, and the first cycle that succeeds again logs the recovery at
 INFO.
@@ -106,8 +110,8 @@ poller's thread, so the session's poll watch thread (`Pollers`) checks the runni
 says "A cycle has run since <start>. The last good cycle ran at <time>." until a cycle ends
 in time. A
 late cycle that has received
-no page for more than `max_outage` seconds (from its start, or from the start of the run of
-failing cycles it continues, and never less than `WATCH_INTERVAL`) fails the table the same
+no page for more than `max_outage` seconds (from its start, or from the start of the outage
+it continues, and never less than `WATCH_INTERVAL`) fails the table the same
 way; one that keeps receiving pages, however slowly, never does, and with a `max_outage` of
 zero only a cycle that ends in a failure fails the table. A cycle's reads wait out at most
 `max_outage` of rate-limit pauses (`rate_limits.read_patience`), so with zero a cycle fails at
@@ -550,6 +554,28 @@ class Pollers:
             self.check_running()
 
 
+@dataclass(frozen=True, slots=True)
+class _Outage:
+    """The outage of a `poll()` table's run of failing cycles, which `max_outage` limits.
+
+    It begins with the run's first failed cycle, and ends with a good cycle or once the table
+    reads none of the symbols whose failures make it up; in the second case the run goes on,
+    and its next failed cycle begins a new outage.
+
+    Attributes:
+        since: When the outage began, monotonic seconds: its first failed cycle's last
+            progress (its start, or its latest page).
+        at: The same time, wall-clock seconds, for the failure's text.
+        owners: The symbols whose failures that may pass failed the outage's cycles; once
+            the table reads none of them, the outage ends (`Poller._end_unowned_outage`).
+            None when no symbols own it, since a cycle of it failed whole.
+    """
+
+    since: float
+    at: float
+    owners: frozenset[str] | None
+
+
 class _RecencySeen:
     """What one `poll()` cycle's pages showed about their recency, from any of its threads.
 
@@ -610,8 +636,6 @@ class Poller:
         "_exec_ctx",
         "_failed",
         "_failing",
-        "_failing_at",
-        "_failing_since",
         "_failures",
         "_gap_from",
         "_good_at",
@@ -625,6 +649,7 @@ class Poller:
         "_max_outage",
         "_mode",
         "_names",
+        "_outage",
         "_pollers",
         "_progress_at",
         "_publish_lock",
@@ -744,12 +769,11 @@ class Poller:
         self._failing: tuple[bool, ErrorSource | None] | None = None
         self._late = False
         # The last good cycle's start (wall-clock, for the text), or the poll's start before
-        # one; and when the current run of failing cycles began (monotonic, and wall-clock),
-        # or None outside one. Only the poller thread touches them.
+        # one; and the outage of the current run of failing cycles, or None outside one (or
+        # once the symbols it was of are gone). Only the poller thread touches them.
         self._good_at = clock.time()
         self._succeeded = False
-        self._failing_since: float | None = None
-        self._failing_at = 0.0
+        self._outage: _Outage | None = None
         # When the current run's rows may have started to go missing: its first failed
         # cycle's start (wall-clock), since that cycle published nothing, whatever pages it
         # received. Only the poller thread touches it.
@@ -761,8 +785,7 @@ class Poller:
         # The watch's view of the running cycle, guarded by the watch lock, a leaf lock but for
         # `registry_lock`, which `check_running` takes under it: whether a cycle runs; the
         # monotonic time since which it has made no progress (its start, or the start of the
-        # run of failing cycles it continues, or its latest page); and whether it shows that
-        # it runs late.
+        # outage it continues, or its latest page); and whether it shows that it runs late.
         self._watch_lock = threading.Lock()
         self._running = False
         self._progress_at = 0.0
@@ -959,10 +982,11 @@ class Poller:
         """Show the watch thread that a cycle starts, with what its late mark names.
 
         Until a page arrives, the cycle has made no progress since its start, or, when it
-        continues a run of failing cycles, since that run's first cycle started.
+        continues the outage of a run of failing cycles, since that outage began; a cycle that
+        finds the outage's symbols gone counts from its own start (`_end_unowned_outage`).
         """
         good = self._good_text()
-        since = self._began if self._failing_since is None else self._failing_since
+        since = self._began if self._outage is None else self._outage.since
         with self._watch_lock:
             self._running, self._marked_late = True, False
             self._watched = (self._began, self._began_at, good)
@@ -1004,8 +1028,8 @@ class Poller:
         table's `poll_cycle_late` span: "A cycle has run since <start>. The last good cycle
         ran at <time>.", until a cycle ends in time. A cycle that has passed its interval and
         received no page for more than `MassiveConfig.max_outage` seconds, and more than
-        `WATCH_INTERVAL` (counted from its start, or from the start of the run of failing
-        cycles it continues, until its first page), fails the table; with a `max_outage` of
+        `WATCH_INTERVAL` (counted from its start, or from the start of the outage of a run of
+        failing cycles it continues, until its first page), fails the table; with a `max_outage` of
         zero, no running cycle fails here, only one that ends in a failure. Such a failure
         fails the table with a `MassiveError` (`ErrorSource.NETWORK`) and stops the poller:
         its rows may be missing while the table looks current. A cycle that keeps receiving
@@ -1144,7 +1168,7 @@ class Poller:
                 self._fail_fatal(core, error)
             return False
         except MassiveError as error:  # any other library error: the next cycle runs
-            return self._carry_on(core, error)
+            return self._carry_on(core, error, symbols=None)
         except Exception as error:  # a defect: logged with its trace, and the next cycle runs
             if not self._stop.is_set() and self._failing != _LIBRARY_BUGS:
                 logger.exception(
@@ -1154,7 +1178,7 @@ class Poller:
                     self._stream_id,
                     LIBRARY_BUG,
                 )
-            return self._carry_on(core, error)
+            return self._carry_on(core, error, symbols=None)
         finally:
             self._watch_end()
 
@@ -1176,6 +1200,8 @@ class Poller:
         self._skipped.update(skipped_symbols, values=skipped_values)
         names = values if values is not None else symbols if isinstance(symbols, tuple) else None
         due = None if names is None else self._names.due(names, now=self._began)
+        if due is not None:
+            self._end_unowned_outage()
         seen = _RecencySeen()
         read = self._read(
             stream_id=self._stream_id,
@@ -1231,7 +1257,7 @@ class Poller:
         core.update_streams({self._stream_id: update})
         if settled is not None and settled.failure is not None:
             # Every symbol the cycle read failed, one at least of a failure that may pass.
-            return self._carry_on(core, settled.failure)
+            return self._carry_on(core, settled.failure, symbols=settled.may_pass)
         if settled is None or settled.answered:
             self._cycle_succeeded(core)
         return True
@@ -1245,7 +1271,7 @@ class Poller:
         ended = self._failures.update({}, at=int(self._began_at * 1e9))  # where rows flow again
         if ended is not None:
             core.problems([ended])
-        self._good_at, self._succeeded, self._failing_since = self._began_at, True, None
+        self._good_at, self._succeeded, self._outage = self._began_at, True, None
         if self._failing is not None:
             self._failing = None
             logger.info(
@@ -1256,6 +1282,39 @@ class Poller:
                 utc_text(self._gap_from),
                 utc_text(self._began_at),
             )
+
+    def _end_unowned_outage(self) -> None:
+        """End the outage of the run of failing cycles once the table reads none of its symbols.
+
+        A run whose cycles failed on symbols' failures that may pass is those symbols' outage.
+        Once the table reads none of them (each left the table, or has failed for good), the
+        symbols it reads now have not failed that long, so the outage ends: the watch counts
+        this cycle from its start, and the next failed cycle begins a new outage, which fails
+        the table only once it lasts `MassiveConfig.max_outage`. The run itself goes on, with
+        its span of `m.problems()` open from its first failed cycle, since no cycle has
+        succeeded. A symbol deleted and added back is still read, so it keeps the outage, and
+        so does a run with a cycle that failed whole, which no symbols own.
+
+        Called on the poller's thread once the cycle has taken its symbols (`PollSymbols.due`)
+        and before it reads them, so no page of this cycle has arrived.
+        """
+        outage = self._outage
+        if outage is None or outage.owners is None:
+            return
+        if any(self._names.reads(name) for name in outage.owners):
+            return
+        logger.debug(
+            "%s poll() stream %d: the table no longer reads the symbols whose failures began "
+            "the outage at %s (%s), so the outage ends and the next failed cycle begins a new "
+            "one",
+            self._spec.name,
+            self._stream_id,
+            utc_text(outage.at),
+            bounded_list(sorted(outage.owners)),
+        )
+        self._outage = None
+        with self._watch_lock:
+            self._progress_at = self._began
 
     def _fail_fatal(self, core: SessionCore, error: MassiveError) -> None:
         """Fail the table with a cycle's fatal error; a failure that raises is logged at ERROR.
@@ -1281,16 +1340,19 @@ class Poller:
                 LIBRARY_BUG,
             )
 
-    def _carry_on(self, core: SessionCore, error: Exception) -> bool:
+    def _carry_on(
+        self, core: SessionCore, error: Exception, *, symbols: frozenset[str] | None
+    ) -> bool:
         """Report a cycle's error as the table's problem, or fail the table once it is too late.
 
         The table keeps its rows, and its `poll_cycle_failed` span names the cycle's error and
         the last good cycle's time. A failure that comes `MassiveConfig.max_outage` seconds or
-        more after the
-        run's start fails the table instead (`_outage_failure`), in every mode, and the poller
-        ends. The run starts at its first failed cycle's last progress: the cycle's start, or
-        its latest page. Counting from there, not from the last good cycle, keeps one transient
-        failure from failing an hourly poll, or a slow cycle that kept receiving pages.
+        more after the run's outage began fails the table instead (`_outage_failure`), in every
+        mode, and the poller ends. The outage begins at its first failed cycle's last progress:
+        the cycle's start, or its latest page. Counting from there, not from the last good
+        cycle, keeps one transient failure from failing an hourly poll, or a slow cycle that
+        kept receiving pages. An outage ends early once the table reads none of its symbols
+        (`_end_unowned_outage`), and the run's next failed cycle begins a new one.
 
         The first failure of a run is logged once, by its text, which names the HTTP status,
         the path, and the request id: a `MassiveError` that is no bug at WARNING, and a
@@ -1302,6 +1364,9 @@ class Poller:
         Args:
             core: The session's core.
             error: The cycle's error.
+            symbols: The symbols whose failures that may pass failed the cycle, which the
+                outage is then of (`_end_unowned_outage`); None for a cycle that failed whole,
+                as one that raised, whose outage then lasts until a good cycle.
 
         Returns:
             Whether the poller carries on: False once it has been stopped, or once the table
@@ -1310,14 +1375,19 @@ class Poller:
         progress = self._watch_end()  # before the row's update, so no late mark follows it
         if self._stop.is_set():
             return False
-        if self._failing_since is None:  # a run of failing cycles begins with this cycle
-            # From its last progress: its start, or its latest page.
-            self._failing_since = progress
-            self._failing_at = self._began_at + (progress - self._began)
-            self._gap_from = self._began_at  # it published nothing from its start
-        down = self._clock.monotonic() - self._failing_since
+        outage = self._outage
+        if outage is None:  # an outage begins with this cycle, from its last progress
+            at = self._began_at + (progress - self._began)
+            outage = _Outage(since=progress, at=at, owners=symbols)
+        elif outage.owners is not None:  # the outage goes on, now also of this cycle's symbols
+            owners = None if symbols is None else outage.owners | symbols
+            outage = _Outage(since=outage.since, at=outage.at, owners=owners)
+        self._outage = outage
+        if self._failing is None:  # a run begins with this cycle: it published nothing since
+            self._gap_from = self._began_at
+        down = self._clock.monotonic() - outage.since
         if down >= self._max_outage:
-            self._fail_fatal(core, self._outage_failure(error, down))
+            self._fail_fatal(core, self._outage_failure(error, down, since=outage.at))
             return False
         run = _run_of(error)
         if self._failing == run:
@@ -1366,13 +1436,14 @@ class Poller:
             return f"The last good cycle ran at {at}."
         return f"No cycle has succeeded since the poll started at {at}."
 
-    def _outage_failure(self, error: Exception, down: float) -> MassiveError:
+    def _outage_failure(self, error: Exception, down: float, *, since: float) -> MassiveError:
         """Return the error the table fails with: its cycles have failed for `max_outage`.
 
         Args:
             error: The latest cycle's error, quoted in the message; its source, `is_retryable`, and
                 `is_bug` are the failure's.
-            down: Seconds since the run of failing cycles began.
+            down: Seconds since the run's outage began.
+            since: When it began, wall-clock seconds.
 
         Returns:
             The error, naming the last good cycle, the limit, and what to do, and chained to
@@ -1386,7 +1457,7 @@ class Poller:
             self._max_outage,
         )
         failure = MassiveError(
-            f"{self._spec.name} poll(): every cycle since {utc_text(self._failing_at)} has "
+            f"{self._spec.name} poll(): every cycle since {utc_text(since)} has "
             f"failed for {down:.0f} s, reaching max_outage={self._max_outage:g} s, so this table "
             f"stopped and the rows since then may be missing. The latest error: "
             f"{str(error).removesuffix('.')}. {new_live_table(self._spec.name)}",

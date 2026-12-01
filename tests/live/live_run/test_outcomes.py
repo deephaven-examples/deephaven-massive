@@ -328,7 +328,7 @@ def test_a_real_pytest_child_records_its_collection_and_phases(tmp_path: Path) -
     assert by_test["test_tiny.py::test_passes"][0]["items"] == ["7"]
     assert {line["issue"] for line in by_test["test_tiny.py::test_problem_shows"]} == {797}
     assert "[XPASS(strict)]" in done.stdout
-    assert "close issue #803" in done.stdout
+    assert "close issue #803 once its checks show the whole problem fixed" in done.stdout
 
 
 def test_the_plugin_adds_the_token_and_file_options() -> None:

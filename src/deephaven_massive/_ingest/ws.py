@@ -510,6 +510,7 @@ class WsConnections:
                 # A symbol list's symbols, its crypto pairs included; a table's come with its
                 # watch's replay below, and `dm.ALL` has none.
                 call_time=(pairs | (wanted or frozenset())) or None if static else None,
+                awaits_call_time=opened.watch is not None,
             )
             if asset_class is AssetClass.CRYPTO:  # its pairs are split by the stream's policy
                 with self._lock:

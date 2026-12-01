@@ -253,10 +253,13 @@ class Recorder:
         call: int,
         tally: ReadTally,
         stop: threading.Event | None = None,
+        days: Sequence[date] | None = None,
     ) -> Table:
         del tally
         self.call_ids.append(call)
-        extra = {} if stop is None else {"stop": stop}
+        extra: dict[str, object] = {} if stop is None else {"stop": stop}
+        if days is not None:  # a REST read of bars of a day or longer, limited to those days
+            extra["days"] = days
         return self._record("history", spec, request, window=window, dates=dates, **extra)
 
     def history_by_symbol(

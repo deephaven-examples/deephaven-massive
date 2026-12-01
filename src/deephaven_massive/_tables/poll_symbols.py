@@ -8,14 +8,15 @@ its end what their outcomes mean (`PollSymbols.settle`):
 
 - A symbol that answered is read again next cycle; HTTP 404 (no data) is an answer.
 - A failure that may pass (a 5xx after the client's retries, a timeout, Massive's answer with
-  an error its documentation does not show) makes the symbol `RETRYING`: it is read again 2,
-  8, and 30 seconds later, then every minute, at the first cycle that starts once its retry
-  is due, and its keys stay in a `REPLACE` table. Once it has failed for
-  `MassiveConfig.max_outage` it is `FAILED`, and only then does a cause set to `RAISE`
-  (`undocumented_errors`) fail the table (`call_failure.call_failure`).
-- Any other failure (Massive's refusal of the symbol, rows the library withheld every one of)
-  makes it `FAILED` at once. A `FAILED` symbol is not read again, and its keys leave a
-  `REPLACE` table, until it leaves the symbol list and comes back.
+  an error its documentation does not show, or a cycle whose every row for the symbol the
+  library withheld, which the poller marks as one that may pass before it settles it) makes
+  the symbol `RETRYING`: it is read again 2, 8, and 30 seconds later, then every minute, at the
+  first cycle that starts once its retry is due, and its keys stay in a `REPLACE` table. Once
+  it has failed for `MassiveConfig.max_outage` it is `FAILED`, and only then does a cause set
+  to `RAISE` (`undocumented_errors`) fail the table (`call_failure.call_failure`).
+- Any other failure (Massive's refusal of the symbol) makes it `FAILED` at once. A `FAILED`
+  symbol is not read again, and its keys leave a `REPLACE` table, until it leaves the symbol
+  list and comes back.
 
 A symbol leaves the list when a cycle finds it gone, or, for a refreshing table of symbols or
 values, when the table's `SymbolWatch` reports its last row deleted (`DroppedNames`), even if a

@@ -223,8 +223,9 @@ These protect the owner's repository, money, and secrets.
   - **Only a problem that affects every row a table would receive fails it, whatever the
     setting:**
     authentication, a closed session, a plan without the dataset, a refusal of the feed, or of
-    every symbol the call named, a read or stream whose rows it would receive are all withheld, and a library
-    defect.
+    every symbol the call named, a read or stream whose rows it would receive are all withheld
+    (for a `poll()`, once its cycles' rows have all been withheld for `max_outage`; decision
+    142), and a library defect.
     `docs/configuration.md` says how each read and stream judges that.
 - **Dates are ISO strings**: every calendar-date column, vendor dates included, stores
   `yyyy-MM-dd` text, never a `LocalDate` or a value computed on read; instants stay

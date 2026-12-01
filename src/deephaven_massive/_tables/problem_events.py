@@ -360,8 +360,8 @@ CAUSES: Final[Mapping[ProblemCause, CauseTraits]] = MappingProxyType(
             source=_LIBRARY,
             action=ProblemAction.GAP,
             span=True,
-            summary="`poll()` cycles failed, so rows may be missing. It ends with the next good "
-            "cycle.",
+            summary="`poll()` cycles failed, or the library could read none of their rows, so "
+            "rows may be missing. It ends with the next good cycle.",
             fix="Fix what `Detail` names. The poll keeps trying, and the table fails once its "
             "cycles have failed for [`max_outage`](configuration.md#setting-max_outage).",
         ),
@@ -378,7 +378,8 @@ CAUSES: Final[Mapping[ProblemCause, CauseTraits]] = MappingProxyType(
             source=_LIBRARY,
             action=ProblemAction.DELAYED,
             span=True,
-            summary="A symbol's read failed with a temporary error, so the library tries it again.",
+            summary="A symbol's read failed with a temporary error, so the library tries it "
+            "again. A `poll()` also tries again a symbol whose rows it could read none of.",
             fix="Nothing, unless it lasts. Then fix what `Detail` names.",
         ),
         _C.SYMBOL_READ_FAILED: CauseTraits(

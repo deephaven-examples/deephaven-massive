@@ -28,9 +28,12 @@ The docstrings link instead of repeating. A docstring cites a page, or a section
 by its full GitHub URL, `DOCS_URL` followed by the page's path from the repository root and,
 for a section, `#<anchor>`, so the link opens from an IDE or the console: a dataset's generated
 page as `docs/datasets/<dataset>.md`, a README section as `README.md#<anchor>`. Every anchor is
-an explicit `<a id>`, unique across the user pages. The tests check that every citation is a
-URL, that every cited page and anchor exists, and that every relative link of a user page (and
-of the tester guide) resolves.
+an explicit `<a id>`, unique across the user pages. A README anchor carries a twin on its line,
+`<a id="install"></a><a id="user-content-install"></a>`, because PyPI prefixes every in-page
+link with `user-content-` but keeps a marker's id as written; links and citations name the
+plain anchor. The tests check that every citation is a URL, that every cited page and anchor
+exists, that every relative link of a user page (and of the tester guide) resolves, and that
+every in-page link of the README jumps on PyPI, rendered as PyPI renders it.
 """
 
 import ast
@@ -49,6 +52,7 @@ from zoneinfo import ZoneInfo
 
 import deephaven
 import pytest
+import readme_renderer.markdown
 from deephaven import table_listener, update_graph
 from deephaven.execution_context import ExecutionContext
 from deephaven.table import Table, TableDefinitionLike
@@ -66,6 +70,7 @@ from deephaven_massive._tables.transports import HostDecision
 from tests._fakes.rest import FakeRestServer, Reply, envelope
 from tests._fakes.ws import FakeMassiveServer
 from tests._live.doc_examples import (
+    ANCHOR,
     Block,
     Console,
     Example,
@@ -96,7 +101,6 @@ own Deephaven server, or one that reads flat files, which needs S3 keys the fake
 """
 
 _YAML = re.compile(r"^```yaml\n(.*?)^```", re.DOTALL | re.MULTILINE)
-_ANCHOR = re.compile(r'<a id="([a-z0-9_.-]+)"></a>')
 DOCS_URL = "https://github.com/deephaven-examples/deephaven-massive/blob/main/"
 """The prefix of every section citation in a docstring: the user pages on GitHub's main branch."""
 
@@ -392,7 +396,7 @@ def test_only_allowed_blocks_skip_the_test() -> None:
 
 def _anchors(page: Path) -> list[str]:
     """Return the ids of a page's explicit anchors, in order, repeats included."""
-    return _ANCHOR.findall(page.read_text(encoding="utf-8"))
+    return ANCHOR.findall(page.read_text(encoding="utf-8"))
 
 
 def _heading_slugs(page: Path) -> set[str]:
@@ -536,6 +540,32 @@ def test_every_readme_link_opens_from_pypi() -> None:
             if relative or target.startswith(_REPOSITORY_FILE_PREFIXES):
                 broken.append(target)
     assert broken == []
+
+
+def test_every_readme_link_jumps_on_pypi() -> None:
+    # PyPI renders the README with readme_renderer, which prefixes every in-page link with
+    # `user-content-` but keeps an explicit marker's id as written, so each link needs a target
+    # of the prefixed id.
+    text = README.read_text(encoding="utf-8")
+    html = readme_renderer.markdown.render(text)
+    assert html is not None
+    ids = set(re.findall(r'\sid="([^"]+)"', html))
+    hrefs = set(re.findall(r'\shref="#([^"]+)"', html))
+    assert sorted(hrefs - ids) == []
+    # Guards on the patterns above, and on PyPI's prefixing: each of the README's in-page links
+    # is in the render, prefixed.
+    in_page = set(re.findall(r"\]\(#([^)\s]+)\)", text))
+    assert in_page
+    assert {f"user-content-{anchor}" for anchor in in_page} <= hrefs
+
+
+def test_every_readme_anchor_has_its_pypi_twin() -> None:
+    # The twin is the target of PyPI's prefixed link (see the test above); a single marker, or a
+    # twin with a typo, would leave the section's links dead on PyPI.
+    lines = [line for line in README.read_text(encoding="utf-8").splitlines() if "<a id=" in line]
+    assert lines
+    pair = re.compile(r'<a id="([a-z0-9_.-]+)"></a><a id="user-content-\1"></a>')
+    assert [line for line in lines if not pair.fullmatch(line)] == []
 
 
 # --- Five sections, against scripted data ------------------------------------------------------

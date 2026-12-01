@@ -9,7 +9,7 @@ import pytest
 from deephaven import arrow as dh_arrow
 
 import deephaven_massive as dm
-from deephaven_massive._errors import ErrorSource, RowDataError
+from deephaven_massive._errors import ErrorSource, RowDataError, WithheldReadError
 from deephaven_massive._massive import RowFault
 from deephaven_massive._tables.read_tally import ReadTally
 from deephaven_massive._tables.transports import SymbolFailure, SymbolOutcome, SymbolRows
@@ -47,7 +47,7 @@ def test_a_read_whose_rows_are_all_withheld_fails_with_its_first_reason() -> Non
     tally.add(2, withheld(2, "first"), source="the flat files of us_stocks_sip/trades_v1")
     tally.add(1, withheld(1, "second"), source="GET /v3/trades/AAPL")
     tally.add(1, withheld(1, "third"), source="the flat files of us_stocks_sip/trades_v1")
-    with pytest.raises(RowDataError) as info:
+    with pytest.raises(WithheldReadError) as info:
         tally.check("stocks.trades")
     assert str(info.value) == (
         "stocks.trades: Massive sent 4 rows the table would hold from the flat files "
@@ -55,7 +55,11 @@ def test_a_read_whose_rows_are_all_withheld_fails_with_its_first_reason() -> Non
         "whole, so it withheld them all. First. m.problems() counts the withheld rows by cause and "
         "symbol."
     )
-    assert (info.value.source, info.value.is_bug) == (ErrorSource.MASSIVE, False)
+    assert (info.value.source, info.value.is_bug, info.value.is_retryable) == (
+        ErrorSource.MASSIVE,
+        False,
+        False,
+    )
 
 
 def test_threads_adding_at_once_lose_no_count() -> None:

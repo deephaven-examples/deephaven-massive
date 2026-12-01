@@ -161,11 +161,20 @@ _GUIDE: Final = (
 )
 """The paragraph above the table."""
 
-_TUTORIAL: Final = re.compile(r'<a id="tutorial"></a>\n\n## [^\n]*\n.*?(?=\n## |\Z)', re.DOTALL)
+_TUTORIAL_ANCHOR: Final = '<a id="tutorial"></a><a id="user-content-tutorial"></a>'
+"""The line that starts the README's tutorial: its anchor, and the twin PyPI's links jump to."""
+
+_TUTORIAL: Final = re.compile(
+    re.escape(_TUTORIAL_ANCHOR) + r"\n\n## [^\n]*\n.*?(?=\n## |\Z)", re.DOTALL
+)
 """The README's tutorial section, up to the next second-level heading."""
 
-_EXAMPLE: Final = re.compile(r'<a id="([^"]+)"></a>\n\n### [^\n]+\n\n(?:\*\*Plan:\*\* ([^\n]+)\n)?')
-"""An example's anchor and heading, and its Plan line when one follows the heading."""
+_EXAMPLE: Final = re.compile(
+    r'<a id="([^"]+)"></a><a id="user-content-\1"></a>\n\n### [^\n]+\n\n'
+    r"(?:\*\*Plan:\*\* ([^\n]+)\n)?"
+)
+"""An example's anchor (with the twin PyPI's links jump to) and heading, and its Plan line when
+one follows the heading."""
 
 
 def _row_pages(
@@ -327,7 +336,10 @@ def plan_line_problems(page: str, catalog: Catalog, provenance: Provenance) -> l
     """
     tutorial = _TUTORIAL.search(page)
     if tutorial is None:
-        raise ValueError('the README needs a section that starts <a id="tutorial"></a>')
+        raise ValueError(
+            f"The README has no tutorial section. Start it with the line {_TUTORIAL_ANCHOR},"
+            " then a blank line and its ## heading."
+        )
     lines: dict[str, str] = dict(_EXAMPLE.findall(tutorial.group()))
     named = {anchor for row in ROWS for anchor in row.examples}
     problems = [f"{anchor}: no row of ROWS names this example" for anchor in lines.keys() - named]

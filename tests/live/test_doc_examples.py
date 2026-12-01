@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import re
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -87,6 +86,47 @@ def test_a_section_runs_from_its_anchor_to_the_next(page: Path) -> None:
         "y = x + 1\n",
     ]
     assert doc_examples.section(page, "second").endswith("z = 3\n```\n")
+
+
+_PAIRED_PAGE = """\
+<a id="first"></a><a id="user-content-first"></a>
+
+```python
+x = 1
+```
+
+<a id="second"></a><a id="user-content-second"></a>
+
+```python
+z = 3
+```
+"""
+
+
+def test_a_readme_anchor_and_its_twin_are_one_section(tmp_path: Path) -> None:
+    path = tmp_path / "paired.md"
+    path.write_text(_PAIRED_PAGE, encoding="utf-8")
+    assert [b.code for b in doc_examples.section_blocks(path, "first")] == ["x = 1\n"]
+    assert doc_examples.section(path, "second").endswith("z = 3\n```\n")
+    assert doc_examples.examples(path) == [
+        doc_examples.Example("first", [doc_examples.Block("x = 1\n", continues=False)]),
+        doc_examples.Example("second", [doc_examples.Block("z = 3\n", continues=False)]),
+    ]
+    with pytest.raises(ValueError, match="no anchor named 'user-content-first'"):
+        doc_examples.section(path, "user-content-first")
+
+
+@pytest.mark.parametrize(
+    ("text", "names"),
+    [
+        ('<a id="install"></a><a id="user-content-install"></a>', ["install"]),
+        ('<a id="the-log"></a>', ["the-log"]),
+        ('<a id="a"></a><a id="user-content-b"></a>', ["a", "user-content-b"]),
+    ],
+    ids=["pair", "single", "mismatched-twin"],
+)
+def test_an_anchor_is_named_as_links_write_it(text: str, names: list[str]) -> None:
+    assert doc_examples.ANCHOR.findall(text) == names
 
 
 def test_the_intro_is_the_text_before_the_first_anchor(page: Path, tmp_path: Path) -> None:
@@ -259,7 +299,7 @@ def test_the_live_run_covers_every_readme_example() -> None:
     text = _README.read_text(encoding="utf-8")
     with_code = {
         anchor
-        for anchor in re.findall(r'<a id="([a-z0-9-]+)"></a>', text)
+        for anchor in doc_examples.ANCHOR.findall(text)
         if doc_examples.section_blocks(_README, anchor)
     }
     assert doc_examples.intro_blocks(_README)  # the hook, which the history examples' test runs

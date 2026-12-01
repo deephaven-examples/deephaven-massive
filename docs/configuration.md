@@ -272,12 +272,13 @@ table must fail at the first one. A stream or `poll()` table fails once its outa
 lasts `max_outage`:
 
 - A stream's outage is the time its connection is down.
-- A `poll()` table's outage is the time its polls keep failing or waiting for
-  Massive's answer.
+- A `poll()` table's outage is the time its polls keep failing, keep getting only
+  rows the library can't read, or wait for Massive's answer.
 
 A symbol whose reads keep failing with a temporary error, or with an `error` code
 Massive's documentation doesn't list, stops being read after `max_outage`, in a
-`poll()` and in a `fetch()` or `history()` of a watchlist. Its row in
+`poll()` and in a `fetch()` or `history()` of a watchlist. In a `poll()`, so does a
+symbol whose rows the library can't read, cycle after cycle. Its row in
 `m.problems()` says why.
 
 A failed table stays failed, so call the method again for a new one. See
@@ -715,7 +716,7 @@ A symbol fails when:
 | Massive refuses it | It fails. | It fails. |
 | Massive answers it with an error code its documentation doesn't list. See [`on_error.undocumented_errors`](#setting-on_error.undocumented_errors) | It fails. | It is read again, and fails once that answer has lasted [`max_outage`](#setting-max_outage). |
 | Its request keeps failing with a temporary error, such as HTTP 503 | It fails once its retries run out. | It fails once the failures outlast [`max_outage`](#setting-max_outage). |
-| The library can't read any row Massive sent for it | It gets no rows. The whole table fails only when the library can read none of the rows the table would receive, as [Problems that fail the whole table](#read-failures) says. | It fails. In a `fetch()` or `history()` of a watchlist, only the rows the table would receive count. |
+| The library can't read any row Massive sent for it | It gets no rows. The whole table fails only when the library can read none of the rows the table would receive, as [Problems that fail the whole table](#read-failures) says. | In a `poll()`, it fails once Massive's rows for it have stayed unreadable, cycle after cycle, for [`max_outage`](#setting-max_outage). In a `fetch()` or `history()` of a watchlist, it fails, and only the rows the table would receive count. |
 
 In a stream, a symbol fails when Massive refuses it.
 
@@ -759,11 +760,11 @@ Whatever the setting, each of these problems fails the whole table of a `fetch()
 - The library can read none of the rows the table would receive, in a `fetch()` or
   `history()` of `dm.ALL` or of symbols in code. A failed symbol's rows don't count, and
   neither do REST rows of a day the flat files serve.
-- The library can read none of the rows Massive sends, in a `poll()` of `dm.ALL`.
 - The library can't read 100 rows in a row that Massive streams for one dataset on one
   channel, and publishes none of its rows between them. The dataset's streams of `dm.ALL` on
   that channel fail, and so do its streams whose rows name no symbol. When the library can't
   read those rows' symbols, its streams of named symbols fail too. When only one symbol's rows
   are withheld 100 in a row, its streams keep running, and `m.problems()` lists the symbol
   under `stale_symbol_data`.
-- A stream's or `poll()` table's outage outlasts [`max_outage`](#setting-max_outage).
+- A stream's or `poll()` table's outage outlasts [`max_outage`](#setting-max_outage). A `poll()`
+  cycle in which the library can read none of Massive's rows counts toward the outage.

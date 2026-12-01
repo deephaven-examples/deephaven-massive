@@ -29,6 +29,8 @@ from deephaven_massive._errors import (
     PermanentError,
     RowDataError,
     SessionClosedError,
+    WithheldReadError,
+    WithheldSymbolError,
     copy_error,
     every_symbol_failed,
     failure_text,
@@ -737,8 +739,24 @@ def test_a_public_function_names_the_public_base_of_a_private_helper_error() -> 
 
 
 def test_the_row_error_is_permanent() -> None:
-    # A poll() table fails on it rather than retrying every cycle.
+    # A poll() table fails on it rather than retrying every cycle, unless it is a form of every
+    # row withheld, which the poller wraps in a retryable error of its own.
     assert issubclass(RowDataError, PermanentError)
+
+
+@pytest.mark.parametrize("error", [WithheldSymbolError, WithheldReadError])
+def test_every_row_withheld_is_massives_data_and_final_for_the_read(
+    error: type[RowDataError],
+) -> None:
+    # Both forms are the RowDataError a fetch() fails with: Massive's data, no bug, and final
+    # for the read that made them; only a poll judges them anew.
+    raised = error("stocks.dividends: Massive sent 2 rows ...")
+    assert isinstance(raised, RowDataError)
+    assert (raised.source, raised.is_bug, raised.is_retryable) == (
+        ErrorSource.MASSIVE,
+        False,
+        False,
+    )
 
 
 # --- The layout of a message ----------------------------------------------------------------------

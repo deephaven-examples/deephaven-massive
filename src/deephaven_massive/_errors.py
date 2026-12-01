@@ -101,6 +101,7 @@ __all__ = [
     "SymbolRefusalError",
     "UnavailableSymbolError",
     "UndocumentedAnswerError",
+    "WithheldReadError",
     "WithheldSymbolError",
     "copy_error",
     "every_symbol_failed",
@@ -311,7 +312,9 @@ class MassiveError(Exception):
         - HTTP 404 on a later page of one symbol's REST read;
         - S3's `RequestTimeout` on a flat file;
         - a flat file Massive hasn't published yet;
-        - a page Massive answered with another `adjusted` than the call asked for.
+        - a page Massive answered with another `adjusted` than the call asked for;
+        - a `poll()` cycle in which the library couldn't read any row Massive sent for a
+          symbol, or for `dm.ALL`, since the next cycle may read them whole.
 
         A `fetch()` or `history()` of a watchlist whose every symbol failed is retryable only
         when every symbol's error is. False for any other HTTP status, an `AuthenticationError`,
@@ -477,7 +480,9 @@ class PermanentError(MassiveError):
     read goes on with the others. `RowDataError` and `UnavailableSymbolError` are defined here,
     since both transports raise them; `SymbolRowError` is the poll module's
     (`_tables/poll.py`). The fatal set of `poll()` names only this base, so every subclass
-    fails the table.
+    fails the table, except the two forms of every row withheld (`WithheldSymbolError`,
+    `WithheldReadError`): the poller wraps those in a retryable `MassiveError` before the fatal
+    set sees them, since its next cycle reads Massive's next answer, not the same one.
 
     Example:
         ::
@@ -867,7 +872,9 @@ class RowDataError(PermanentError):
     `malformed_rows=RAISE`, or, in a `poll()` cycle, a null or NaN value in one of the
     dataset's poll keys. A `fetch()` or `history()` table fails with it like any `MassiveError`,
     and a call with `wait=True` raises it; a `poll()` table fails with it, since the next cycle
-    would fail alike. A row Massive sent that the library cannot read is Massive's data, not a
+    would fail alike, except for its two forms of every row withheld (`WithheldSymbolError`,
+    `WithheldReadError`), which a poll retries until `max_outage`, since its next cycle reads
+    Massive's next answer. A row Massive sent that the library cannot read is Massive's data, not a
     defect of the library: its source is `ErrorSource.MASSIVE`, it is no bug, and it is logged
     at WARNING. Its message names the setting that skips such rows, where one does.
     """
@@ -879,7 +886,23 @@ class WithheldSymbolError(RowDataError):
     Internal: not exported from `dm`; raised as the `RowDataError` it is. Unlike a
     `RowDataError` of withheld rows, which a read raises when a row's cause is `RAISE`, it is
     made only when every withheld row's cause was `LOG` or `IGNORE` (`_tables/read_tally.py`),
-    so it fails the symbol alone, never the whole call (`_tables/call_failure.py`).
+    so it fails the symbol alone, never the whole call (`_tables/call_failure.py`). A `poll()`
+    reads such a symbol again, as it does one whose request failed with HTTP 503, until it has
+    failed for `max_outage` (`_tables/poll.py`); a `fetch()` or `history()` that follows a
+    watchlist fails the symbol at once.
+    """
+
+
+class WithheldReadError(RowDataError):
+    """A read of one table whose every row was withheld: the table-level `WithheldSymbolError`.
+
+    Internal: not exported from `dm`; raised as the `RowDataError` it is. A read of one table
+    names no symbol (`dm.ALL`, a path without symbols), or is a static read of a list whose rows
+    all go to one table. Like `WithheldSymbolError`, it is made only when every withheld row's
+    cause was `LOG` or `IGNORE` (`_tables/read_tally.py`, and the null-key check of
+    `_tables/poll.py`): a row whose cause is `RAISE` raises a plain `RowDataError` at the row.
+    A `fetch()` or `history()` fails with it; a `poll()` counts the cycle as failed and keeps
+    polling until its cycles have failed for `max_outage`.
     """
 
 

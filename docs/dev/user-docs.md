@@ -576,6 +576,13 @@ block, then what to notice and the one idea, and a bridge to the next. See
 
 - Give every cited section an explicit anchor, `<a id="install"></a>`, on the line before its
   heading. Keep the id when you reword the heading.
+- In the README, write each anchor as a pair on one line,
+  `<a id="install"></a><a id="user-content-install"></a>`. PyPI prefixes every in-page link
+  with `user-content-` but keeps a marker's id as written; GitHub prefixes the first marker to
+  the same id; the docs site and other pages use the first. Link and cite the plain name,
+  `#install`, never the prefixed one. The other user pages keep one marker: only the README
+  reaches PyPI. `tests/test_docs.py` renders the README as PyPI does and fails on a link with
+  no target or an anchor without its twin.
 - A docstring cites a page by its full URL,
   `https://github.com/deephaven-examples/deephaven-massive/blob/main/<page>#<anchor>`. PyPI shows the
   README but can't resolve a relative path, so the README links every other file, its images

@@ -34,14 +34,14 @@ file.
 [Install the library](#install), then start the [tutorial](#tutorial) with a week of Apple's
 prices.
 
-<a id="install"></a>
+<a id="install"></a><a id="user-content-install"></a>
 
 ## Install
 
 You install the library and Deephaven's server into one Python environment and start the
 server from it, or install the library alone into a Deephaven server you already run.
 
-<a id="prerequisites"></a>
+<a id="prerequisites"></a><a id="user-content-prerequisites"></a>
 
 ### Prerequisites
 
@@ -53,7 +53,7 @@ You need:
 | Java 17 or later, with `JAVA_HOME` set | `java -version` and `echo $JAVA_HOME` | Deephaven's [pip install guide](https://deephaven.io/core/docs/getting-started/pip-install/) |
 | A Massive account | Sign in at [massive.com](https://massive.com) | [Massive's plans](https://massive.com/pricing) |
 
-<a id="install-the-library"></a>
+<a id="install-the-library"></a><a id="user-content-install-the-library"></a>
 
 ### Install the library
 
@@ -91,7 +91,7 @@ pip install deephaven-massive
 Both installs include the deephaven.ui and Deephaven Express plugins that the tutorial's
 dashboards and charts use.
 
-<a id="set-your-api-keys"></a>
+<a id="set-your-api-keys"></a><a id="user-content-set-your-api-keys"></a>
 
 ### Set your API keys
 
@@ -112,7 +112,7 @@ export MASSIVE_S3_SECRET_ACCESS_KEY="your-s3-secret-access-key"
 
 Every terminal you open from now on has the keys.
 
-<a id="start-the-server"></a>
+<a id="start-the-server"></a><a id="user-content-start-the-server"></a>
 
 ### Start the server
 
@@ -136,7 +136,7 @@ Next, run the tutorial's [first example](#read-daily-bars). If a step fails,
 [Troubleshooting](https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/troubleshooting.md#setup-messages) lists common setup problems and their
 fixes.
 
-<a id="tutorial"></a>
+<a id="tutorial"></a><a id="user-content-tutorial"></a>
 
 ## Tutorial
 
@@ -165,7 +165,7 @@ each plan's data is.
 | 15 | [Problems: see what went wrong in your tables](#see-problems) |
 | 16 | [Stopping live tables: release one table or close the session](#stop-live-tables) |
 
-<a id="read-daily-bars"></a>
+<a id="read-daily-bars"></a><a id="user-content-read-daily-bars"></a>
 
 ### Queries: read a week of Apple's daily bars
 
@@ -196,7 +196,7 @@ stays free. To wait for the rows instead, pass
 
 Next, one query for every listed stock at once.
 
-<a id="whole-market-day"></a>
+<a id="whole-market-day"></a><a id="user-content-whole-market-day"></a>
 
 ### Symbol lists: rank every listed US stock by one day's dollar volume
 
@@ -230,7 +230,7 @@ Spell each symbol as Massive does. Each dataset's page says whether it takes `dm
 
 Next, a list of three stocks over a longer range.
 
-<a id="compare-stocks"></a>
+<a id="compare-stocks"></a><a id="user-content-compare-stocks"></a>
 
 ### Date ranges: compare three stocks' price returns over a year
 
@@ -260,7 +260,7 @@ includes both of its dates. For stocks, a date is the trading day in New York.
 
 Next, the same kind of table as a chart.
 
-<a id="chart-closes"></a>
+<a id="chart-closes"></a><a id="user-content-chart-closes"></a>
 
 ### Charts: plot a stock's daily closes for a year
 
@@ -284,7 +284,7 @@ table updates with it.
 
 Next, a table that keeps changing.
 
-<a id="follow-the-news"></a>
+<a id="follow-the-news"></a><a id="user-content-follow-the-news"></a>
 
 ### Live tables: poll for the latest news headlines
 
@@ -311,7 +311,7 @@ how.
 
 Next, a live table whose stocks you change while it runs.
 
-<a id="drive-with-a-watchlist"></a>
+<a id="drive-with-a-watchlist"></a><a id="user-content-drive-with-a-watchlist"></a>
 
 ### Loading data for new symbols without restarting: add and remove stocks from a live table of previous closes
 
@@ -349,7 +349,7 @@ table as its rows change.
 
 Next, a list from another source.
 
-<a id="convert-symbols"></a>
+<a id="convert-symbols"></a><a id="user-content-convert-symbols"></a>
 
 ### Symbols from another source: convert Yahoo tickers to Massive's
 
@@ -382,7 +382,7 @@ A dataset reads only Massive's own tickers, so convert any list that comes from 
 
 Next, a settings file and a delayed snapshot.
 
-<a id="what-your-plan-allows"></a>
+<a id="what-your-plan-allows"></a><a id="user-content-what-your-plan-allows"></a>
 
 ### Plans and settings: load your settings from a file and read a delayed market snapshot
 
@@ -426,7 +426,7 @@ covers the settings a new user needs.
 
 Next, a live table that streams instead of polling.
 
-<a id="stream-minute-bars"></a>
+<a id="stream-minute-bars"></a><a id="user-content-stream-minute-bars"></a>
 
 ### Streaming: stream minute bars for the stocks on your list
 
@@ -456,7 +456,7 @@ trades stays empty until trading resumes. Crypto trades around the clock, so
 
 Next, a calculation on the live bars.
 
-<a id="change-since-close"></a>
+<a id="change-since-close"></a><a id="user-content-change-since-close"></a>
 
 ### Live calculations: track each stock's change since the previous close
 
@@ -487,7 +487,7 @@ stays live, and the code is the same as for static tables.
 
 Next, other ways to keep a stream's rows.
 
-<a id="table-shapes"></a>
+<a id="table-shapes"></a><a id="user-content-table-shapes"></a>
 
 ### Table types: keep the latest bar, the last 30 minutes, or the whole stream since you started
 
@@ -515,7 +515,7 @@ All three share one stream from Massive, so pick the method by the rows you need
 
 `since_start` begins when you run the code. Next, fill in the bars before that.
 
-<a id="backfill-then-live"></a>
+<a id="backfill-then-live"></a><a id="user-content-backfill-then-live"></a>
 
 ### Backfill: start with today's minute bars, then continue live
 
@@ -544,7 +544,7 @@ reads through now.
 
 Next, a live chart and a live table on one screen.
 
-<a id="dashboard"></a>
+<a id="dashboard"></a><a id="user-content-dashboard"></a>
 
 ### Dashboards: show a live chart and table together with deephaven.ui
 
@@ -582,7 +582,7 @@ shows more layouts.
 
 Next, options on the stocks you follow.
 
-<a id="options-chain"></a>
+<a id="options-chain"></a><a id="user-content-options-chain"></a>
 
 ### Options: read one expiry of a stock's calls
 
@@ -618,7 +618,7 @@ A chain is a snapshot of every contract of one underlying. Its arguments, such a
 
 Next, where to see what went wrong in your tables.
 
-<a id="see-problems"></a>
+<a id="see-problems"></a><a id="user-content-see-problems"></a>
 
 ### Problems: see what went wrong in your tables
 
@@ -665,7 +665,7 @@ each table. For a table's columns, run `help()` on its method, such as
 
 Next, how to stop live tables when you're done with them.
 
-<a id="stop-live-tables"></a>
+<a id="stop-live-tables"></a><a id="user-content-stop-live-tables"></a>
 
 ### Stopping live tables: release one table or close the session
 
@@ -703,14 +703,14 @@ saying the session was closed. `kept` is a static copy that you can filter and j
 table. A closed session reads nothing more. To read more, open a new session with
 `m = dm.MassiveSession()`. Every example opens its own.
 
-<a id="configuration"></a>
+<a id="configuration"></a><a id="user-content-configuration"></a>
 
 ## Configuration
 
 The library reads your keys and a few options from environment variables, and every other
 setting from `dm.MassiveConfig`.
 
-<a id="environment-variables"></a>
+<a id="environment-variables"></a><a id="user-content-environment-variables"></a>
 
 ### Environment variables
 
@@ -731,7 +731,7 @@ see a change. Restart it from a new terminal ([Start the server](#start-the-serv
 record what the library does, and [Report a bug](https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/troubleshooting.md#report-a-bug) says how
 to attach the log to an issue.
 
-<a id="plans"></a>
+<a id="plans"></a><a id="user-content-plans"></a>
 
 ### Plans
 
@@ -757,7 +757,7 @@ Each cell gives how recent a plan's data is and how far back its history goes, a
 
 <!-- End of the generated plans table. -->
 
-<a id="massive-config"></a>
+<a id="massive-config"></a><a id="user-content-massive-config"></a>
 
 ### MassiveConfig
 
@@ -796,7 +796,7 @@ rate-limit error, after a pause. `m.rate_limits()` then shows the learned limit 
 ([Example 8](#what-your-plan-allows)). The [settings page](https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/configuration.md) lists every
 setting, its values, and its default, with an example settings file.
 
-<a id="next-steps"></a>
+<a id="next-steps"></a><a id="user-content-next-steps"></a>
 
 ## Next steps
 
@@ -809,7 +809,7 @@ setting, its values, and its default, with an example settings file.
 - [Troubleshooting](https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/troubleshooting.md) covers the problems whose message doesn't say how
   to fix them, and how to report a bug.
 
-<a id="contributing"></a>
+<a id="contributing"></a><a id="user-content-contributing"></a>
 
 ## Contributing
 

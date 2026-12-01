@@ -50,7 +50,14 @@ if TYPE_CHECKING:
 
 _FENCE: Final = re.compile(r"^```python([^\n]*)\n(.*?)^```", re.DOTALL | re.MULTILINE)
 _BASH: Final = re.compile(r"^```bash\n(.*?)^```", re.DOTALL | re.MULTILINE)
-_ANCHOR: Final = re.compile(r'<a id="([a-z0-9_.-]+)"></a>')
+ANCHOR: Final = re.compile(r'<a id="([a-z0-9_.-]+)"></a>(?:<a id="user-content-\1"></a>)?')
+"""A section's anchor marker, whose group is its name as links and citations write it.
+
+A README marker carries a twin, `<a id="install"></a><a id="user-content-install"></a>`: PyPI
+prefixes every in-page link with `user-content-` but keeps a marker's id as written, so the twin
+is the link's target there. The pattern reads the pair as one anchor, so the twin never becomes a
+section of its own.
+"""
 
 SETTINGS_ANCHOR: Final = "what-your-plan-allows"
 """The README section whose shell commands save the settings file the live examples load."""
@@ -138,15 +145,21 @@ def section(page: Path, anchor: str) -> str:
 
     Args:
         page: The user page.
-        anchor: The section's `<a id>`, such as `"whole-market-day"`.
+        anchor: The section's anchor name (`ANCHOR`), such as `"whole-market-day"`.
 
     Returns:
         The section's Markdown.
+
+    Raises:
+        ValueError: If the page has no anchor of that name.
     """
     text = page.read_text(encoding="utf-8")
-    start = text.index(f'<a id="{anchor}"></a>')
-    end = text.find("<a id=", start + 1)
-    return text[start : end if end >= 0 else len(text)]
+    markers = list(ANCHOR.finditer(text))
+    for number, marker in enumerate(markers):
+        if marker.group(1) == anchor:
+            following = markers[number + 1 : number + 2]
+            return text[marker.start() : following[0].start() if following else len(text)]
+    raise ValueError(f"{page} has no anchor named {anchor!r}")
 
 
 def section_blocks(page: Path, anchor: str) -> list[Block]:
@@ -154,7 +167,7 @@ def section_blocks(page: Path, anchor: str) -> list[Block]:
 
     Args:
         page: The user page.
-        anchor: The section's `<a id>`.
+        anchor: The section's anchor name (`ANCHOR`).
 
     Returns:
         The blocks that run.
@@ -180,7 +193,8 @@ class Example(NamedTuple):
     """One example of a user page: a block, and the blocks that continue it, in order."""
 
     anchor: str
-    """The `<a id>` of the section the example starts in; `""` before the page's first anchor."""
+    """The anchor name of the section the example starts in (`ANCHOR`); `""` before the page's
+    first anchor."""
     blocks: list[Block]
     """The example's blocks: the first starts afresh, and each later one continues it."""
 
@@ -198,7 +212,7 @@ def examples(page: Path) -> list[Example]:
     Returns:
         The examples.
     """
-    parts = _ANCHOR.split(page.read_text(encoding="utf-8"))
+    parts = ANCHOR.split(page.read_text(encoding="utf-8"))
     sections = zip(["", *parts[1::2]], parts[::2], strict=True)
     found: list[Example] = []
     for anchor, text in sections:

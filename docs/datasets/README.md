@@ -349,6 +349,4 @@ These columns have different types in different asset classes of the same datase
 | `snapshots` | `LastQuoteBidSize` | long for stocks and futures, double for options |
 | `snapshots` | `LastQuoteAskSize` | long for stocks and futures, double for options |
 | `snapshots` | `LastTradeSize` | long for stocks, options and futures, double for crypto |
-| `snapshots` | `LastMinuteVolume` | double for stocks, options, forex and crypto, long for futures |
-| `snapshots` | `SessionVolume` | double for options, long for futures |
 | `movers` | `LastTradeSize` | long for stocks, double for crypto |

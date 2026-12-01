@@ -45,13 +45,27 @@ def test_a_refused_root_splits_into_two_halves() -> None:
     assert search.requests == 0
 
 
-def test_a_root_of_one_group_is_refused_without_a_request() -> None:
-    search: RefusalSearch[str] = RefusalSearch(
-        ["I:DJT", "DJT"], group=lambda s: s.removeprefix("I:"), class_of=str
-    )
+def one_group() -> RefusalSearch[str]:
+    return RefusalSearch(["I:DJT", "DJT"], group=lambda s: s.removeprefix("I:"), class_of=str)
+
+
+def test_a_root_of_one_group_is_sent_again_alone_once() -> None:
+    # The caller may not know the refusal was the group's own: one refused alone surely is.
+    search = one_group()
+    assert search.pending() == [("I:DJT", "DJT")]
+    assert search.requests == 0
+    search.refused(("I:DJT", "DJT"))
     assert search.done
     assert search.refused_items == ("I:DJT", "DJT")
-    assert search.requests == 0
+    assert search.requests == 1
+
+
+def test_a_root_of_one_group_answered_alone_refuses_nothing() -> None:
+    search = one_group()
+    search.answered(("I:DJT", "DJT"))
+    assert search.done
+    assert search.refused_items == ()
+    assert search.requests == 1
 
 
 def test_items_spelled_alike_on_the_wire_are_never_split_apart() -> None:
@@ -355,7 +369,7 @@ def test_one_refused_group_among_250_costs_sixteen_requests() -> None:
 def test_the_search_never_costs_two_times_the_groups(one_at_a_time: bool) -> None:
     for items, refused in _cases():
         search, _ = _searched(items, refused, one_at_a_time=one_at_a_time, name_every=0)
-        assert search.requests <= 2 * len(items) - 2, (items, refused)
+        assert search.requests <= max(1, 2 * len(items) - 2), (items, refused)
 
 
 def test_the_order_of_items_never_changes_which_are_refused() -> None:

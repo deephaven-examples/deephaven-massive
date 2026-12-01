@@ -685,7 +685,7 @@ A symbol fails when:
 |---|---|---|
 | Massive refuses it | It fails. | It fails. |
 | Its request keeps failing with a temporary error, such as HTTP 503 | It fails once its retries run out. | It fails once the failures outlast [`max_outage`](#setting-max_outage). |
-| The library can't read any row Massive sent for it | It gets no rows. The whole table fails only when the library can read none of the call's rows, as [Problems that fail the whole table](#read-failures) says. | It fails. |
+| The library can't read any row Massive sent for it | It gets no rows. The whole table fails only when the library can read none of the rows the table would receive, as [Problems that fail the whole table](#read-failures) says. | It fails. In a `fetch()` or `history()` of a watchlist, only the rows the table would receive count. |
 
 In a stream, a symbol fails when Massive refuses it.
 
@@ -722,8 +722,18 @@ Whatever the setting, each of these problems fails the whole table of a `fetch()
   [`delayed_subscriptions`](#setting-delayed_subscriptions) doesn't list. A stream from a host you set in
   `websocket_hosts` opens anyway.
 - Massive refuses a call for `dm.ALL`.
-- Every symbol the table started with fails. A table whose watchlist was empty when you called
-  the method never fails this way.
-- The library can read none of the rows Massive sends. This applies to a `fetch()` or
-  `history()` of `dm.ALL` or of symbols in code, and to a `poll()` of `dm.ALL`.
+- Every symbol the table started with fails. In a `poll()` or a read of a watchlist, this
+  holds only while none of those symbols has been read without failing or has left the
+  watchlist before failing. After that, each symbol's failure is its own. A table whose
+  watchlist was empty when you called the method never fails this way.
+- The library can read none of the rows the table would receive, in a `fetch()` or
+  `history()` of `dm.ALL` or of symbols in code. A failed symbol's rows don't count, and
+  neither do REST rows of a day the flat files serve.
+- The library can read none of the rows Massive sends, in a `poll()` of `dm.ALL`.
+- The library can't read 100 rows in a row that Massive streams for one dataset on one
+  channel, and publishes none of its rows between them. The dataset's streams of `dm.ALL` on
+  that channel fail, and so do its streams whose rows name no symbol. When the library can't
+  read those rows' symbols, its streams of named symbols fail too. When only one symbol's rows
+  are withheld 100 in a row, its streams keep running, and `m.problems()` lists the symbol
+  under `stale_symbol_data`.
 - A stream's or `poll()` table's outage outlasts [`max_outage`](#setting-max_outage).

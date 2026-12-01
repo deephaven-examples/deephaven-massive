@@ -604,7 +604,7 @@ import deephaven_massive as dm
 from deephaven import agg
 
 m = dm.MassiveSession(dm.MassiveConfig.from_file("~/massive/settings.yaml"))
-calls = m.options.chain("AAPL", contract_type=dm.ContractType.CALL).fetch(wait=True)
+calls = m.options.chain("AAPL", contract_type=dm.ContractType.CALL).fetch()
 nearest = calls.where_in(calls.agg_by(agg.min_("ExpirationDate")), "ExpirationDate")
 nearest_calls = nearest.view(
     ["StrikePrice", "DayClose", "ImpliedVolatility", "OpenInterest", "Delta"]
@@ -612,7 +612,6 @@ nearest_calls = nearest.view(
 ```
 
 `nearest_calls` has a row for each call of the nearest expiry. `calls` holds every expiry.
-`wait=True` reads the chain once, so `calls` is a static table to filter.
 
 A chain is a snapshot of every contract of one underlying. Its arguments, such as
 `contract_type`, narrow it.

@@ -1049,9 +1049,10 @@ def _latest_rows(table: Table, watchlist: Table) -> Table:
 def test_a_watchlist_filter_takes_one_failure_when_both_of_its_tables_fail(
     dh_exec_ctx: ExecutionContext, order: str, keep: Callable[[Table, Table], Table]
 ) -> None:
-    # `where_in` would end the process in the first two orders: Deephaven 42.7 delivers a
-    # failure of each of its tables to its result, and asserts on the second. Failing both
-    # under the update graph's exclusive lock lands them in one cycle, which does not help it.
+    # A `where_in` result (`watched_rows`) ends the process in the first two orders on
+    # Deephaven 42.9 and earlier, which deliver a failure of each of its tables to it and
+    # assert on the second. Failing both under the update graph's exclusive lock lands them in
+    # one cycle.
     pins: list[LivenessScope] = []
     scope = new_scope()
     with scope.open():

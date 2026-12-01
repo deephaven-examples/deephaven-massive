@@ -18,6 +18,7 @@ from deephaven_massive._datasets.catalog import Catalog, DatasetSpec, KeySpec, S
 from deephaven_massive._datasets.futures_sessions import CHICAGO
 from deephaven_massive._datasets.row_times import RowTimes
 from deephaven_massive._enums import AssetClass, HistorySource
+from deephaven_massive._errors import RowDataError
 from deephaven_massive._ingest.symbol_reads import asked_column
 from deephaven_massive._massive import Transport
 from deephaven_massive._tables.problem_events import ProblemCause, ProblemEvent, ProblemSpans
@@ -210,6 +211,34 @@ def test_a_failed_symbol_s_rows_from_its_other_requests_are_left_out(
     out = q.history("2025-01-21", "2025-01-22", source=HistorySource.REST, wait=True)
     assert symbols_of(out) == ["NQH5", "NQH5"]
     assert recorded.spans() == [(ProblemCause.SYMBOL_READ_FAILED, "ESH5")]
+
+
+def test_a_failed_symbol_s_rows_never_save_a_read_whose_other_rows_are_all_withheld(
+    *,
+    futures_session: dm.MassiveSession,
+    fake_rest: FakeRestServer,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # ESH5's first session reads whole and its second fails, so its rows reach no table.
+    # Every NQH5 row is unreadable and withheld. The table would receive no row read whole,
+    # so the call fails, and m.problems() still lists ESH5's failure and NQH5's rows.
+    for day in (21, 22):
+        unreadable = {**futures_trade("NQH5", day), "price": "x"}
+        fake_rest.reply(session_target("NQH5", day), Reply(envelope([unreadable])))
+    fake_rest.reply(session_target("ESH5", 21), Reply(envelope([futures_trade("ESH5", 21)])))
+    fake_rest.reply(session_target("ESH5", 22), Reply(b"oops", status=500))
+    recorded = Recorded(futures_session, monkeypatch)
+    q = build_query(
+        futures_session._core, FUTURES_TRADES, query_type=Query, symbols=["ESH5", "NQH5"]
+    )
+    assert isinstance(q, HistoryQuery)
+    with pytest.raises(RowDataError) as info:
+        q.history("2025-01-21", "2025-01-22", source=HistorySource.REST, wait=True)
+    assert str(info.value).startswith(
+        "futures.trades: Massive sent 2 rows the table would hold from GET /futures/v1/trades/NQH5"
+    )
+    assert recorded.spans() == [(ProblemCause.SYMBOL_READ_FAILED, "ESH5")]
+    assert recorded.events() == [(ProblemCause.UNCONVERTIBLE_VALUES, "NQH5")] * 2
 
 
 def test_every_dataset_read_by_symbol_has_the_column_its_rows_are_given_by() -> None:

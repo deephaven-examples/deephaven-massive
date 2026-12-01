@@ -2,7 +2,8 @@
 
 Massive's options open interest and unusual trades name each contract's underlying bare (`SPX`,
 `AAPL`), with no CFI code or market beside it, the greeks carry no code either, and the open
-interest by underlying names the bare underlying alone, with no contract, so a row alone cannot say
+interest by underlying and the exposure datasets name the bare underlying alone, with no contract,
+so a row alone cannot say
 whether `SPX` is an index (`I:SPX`) or a stock. Massive's contracts reference can: a contract's CFI
 code (ISO 10962) marks an option on an index. `OptionRootKinds` answers by two keys. For a row with
 a contract, by its OCC option root (`SPXW`, `AAPL1`), which names one underlying, so one contract

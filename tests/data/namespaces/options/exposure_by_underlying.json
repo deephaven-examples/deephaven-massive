@@ -1,0 +1,42 @@
+{
+  "request_id": "5e2b7c9d1a4f4e8b9c3d6a0f2b8e1d7c",
+  "results": [
+    {
+      "call_wall": 350,
+      "date": "2026-10-29",
+      "delta_exposure": 42543166702.46,
+      "excluded_open_interest": 0,
+      "gamma_exposure": 1447588925.97,
+      "gamma_exposure_calls": 2437000732.98,
+      "gamma_exposure_puts": -989411807.01,
+      "gamma_flip": 348.11,
+      "open_interest": 4888327,
+      "open_interest_calls": 2667328,
+      "open_interest_puts": 2220999,
+      "open_interest_with_greeks": 4604696,
+      "put_call_ratio": 0.8327,
+      "put_wall": 345,
+      "underlying_price": 349.5103,
+      "underlying_ticker": "AAPL"
+    },
+    {
+      "call_wall": 600,
+      "date": "2026-10-29",
+      "delta_exposure": 41932960361.16,
+      "excluded_open_interest": 0,
+      "gamma_exposure": 463709891.37,
+      "gamma_exposure_calls": 786519563.56,
+      "gamma_exposure_puts": -322809672.19,
+      "gamma_flip": 548.65,
+      "open_interest": 2598431,
+      "open_interest_calls": 1592013,
+      "open_interest_puts": 1006418,
+      "open_interest_with_greeks": 2502487,
+      "put_call_ratio": 0.6322,
+      "put_wall": 500,
+      "underlying_price": 563.56,
+      "underlying_ticker": "AMD"
+    }
+  ],
+  "status": "OK"
+}

@@ -181,6 +181,15 @@ per contract per trading day
 chain, as reported by OPRA, with calls and puts split out
 - [All Contracts](https://massive.com/docs/rest/options/contracts/all-contracts.md): Retrieve a comprehensive index of options contracts, encompassing both active and expired listings
 - [Contract Overview](https://massive.com/docs/rest/options/contracts/contract-overview.md): Retrieve detailed information about a specific options contract, including its contract type (call or put), exercise style, expiration date, strike price, shares per contract, underlying ticker, and primary exchange
+- [Exposure by Expiration](https://massive.com/docs/rest/options/exposure/expiration.md): Retrieve daily options analytics per underlying asset and expiration date: open
+interest with calls and puts split out, max pain, net gamma exposure, and delta
+exposure
+- [Exposure by Strike](https://massive.com/docs/rest/options/exposure/strike.md): Retrieve daily options analytics per underlying asset and strike price, summed over
+all expiration dates: open interest with calls and puts split out, net gamma exposure,
+and delta exposure
+- [Exposure by Underlying](https://massive.com/docs/rest/options/exposure/underlying.md): Retrieve daily options analytics rolled up across each underlying's full chain: open
+interest with calls and puts split out, the put/call ratio, net gamma exposure, delta
+exposure, and the call and put walls
 - [Condition Codes](https://massive.com/docs/rest/options/market-operations/condition-codes.md): Retrieve a unified and comprehensive list of trade and quote conditions from various upstream market data providers (e.g., CTA, UTP, OPRA, FINRA)
 - [Exchanges](https://massive.com/docs/rest/options/market-operations/exchanges.md): Retrieve a list of known exchanges, including their identifiers, names, market types, and other relevant attributes
 - [Market Holidays](https://massive.com/docs/rest/options/market-operations/market-holidays.md): Retrieve upcoming market holidays and their corresponding open/close times

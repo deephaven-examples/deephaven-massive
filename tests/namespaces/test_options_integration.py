@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import threading
 import time
+from collections import Counter
 from datetime import UTC, date, datetime, timedelta
 from datetime import time as dt_time
 from functools import partial
@@ -1274,6 +1275,122 @@ def test_open_interest_by_underlying_names_an_index_as_the_contracts_reference_d
         evidence(f"library {as_of}: {[(r['Symbol'], r['Date']) for r in library]}")
     problems = table_rows(live_session.problems())
     evidence(f"problems: {[(r['Cause'], r['Symbol'], r['Detail']) for r in problems]}")
+
+
+_EXPOSURE_PATHS = (
+    option_requests.EXPOSURE_BY_UNDERLYING,
+    option_requests.EXPOSURE_BY_STRIKE,
+    option_requests.EXPOSURE_BY_EXPIRATION,
+)
+"""The three exposure endpoints, whose rows name the bare underlying alone."""
+
+
+@pytest.mark.verifies("152")
+@pytest.mark.requests(14)
+@pytest.mark.timeout(300)
+def test_exposure_takes_and_writes_an_index_underlying_bare(
+    live_session: dm.MassiveSession,
+    *,
+    live_rest: RestClient,
+    table_rows: TableRows,
+    evidence: Evidence,
+) -> None:
+    """Whether the exposure endpoints take an index underlying bare and write it bare.
+
+    For each of the three exposure endpoints, reads one row for `underlying_ticker=SPX` and one
+    for `underlying_ticker=I:SPX` through the wire client (6 requests), and records each page's
+    row count and its first row's `underlying_ticker` and `date`. Asserts that each `SPX` page
+    has a row that writes `SPX`, as the library assumes when it sends an index bare and restores
+    its `I:` by the contracts list. Then reads
+    `m.options.exposure_by_underlying(["I:SPX", "AAPL"])` through the library for the `SPX` row's
+    day (1 request, then Massive's index list in two pages or more and one contracts-list
+    request for `SPX`, 4 or so) and asserts a row with `Symbol` `I:SPX`.
+
+    It also records, without asserting, `AAPL`'s exposure `OpenInterest` and
+    `ExcludedOpenInterest` on that day beside `m.options.open_interest_by_underlying("AAPL")`
+    over the week before it (1 request): which day's figure the exposure's matches says whether
+    the open interest note's dating holds. A refusal skips the test, quoting Massive.
+    """
+    pages: dict[tuple[str, str], list[dict[str, Any]]] = {}
+    for path in _EXPOSURE_PATHS:
+        for spelled in ("SPX", "I:SPX"):
+            found = _page(live_rest, option_requests.exposure(path, underlying=spelled, limit=1))
+            first = found[0] if found else None
+            wrote = None if first is None else (first.get("underlying_ticker"), first.get("date"))
+            evidence(f"GET {path} underlying_ticker={spelled}: {len(found)} rows, first {wrote}")
+            pages[path, spelled] = found
+    for path in _EXPOSURE_PATHS:
+        bare = pages[path, "SPX"]
+        assert bare, f"GET {path} sent no row for underlying_ticker=SPX"
+        assert bare[0].get("underlying_ticker") == "SPX", f"GET {path} wrote {bare[0]}"
+    day = date.fromisoformat(str(pages[option_requests.EXPOSURE_BY_UNDERLYING, "SPX"][0]["date"]))
+    library = table_rows(
+        live_session.options.exposure_by_underlying(["I:SPX", "AAPL"], start=day, end=day).fetch(
+            wait=True
+        )
+    )
+    picked = ("Symbol", "Date", "OpenInterest", "ExcludedOpenInterest")
+    evidence(f"library {day}: {[tuple(r[c] for c in picked) for r in library]}")
+    totals = table_rows(
+        live_session.options.open_interest_by_underlying(
+            "AAPL", start=day - timedelta(days=7), end=day
+        ).fetch(wait=True)
+    )
+    evidence(
+        f"open interest by underlying AAPL: {[(r['Date'], r['OpenInterest']) for r in totals]}"
+    )
+    problems = table_rows(live_session.problems())
+    evidence(f"problems: {[(r['Cause'], r['Symbol'], r['Detail']) for r in problems]}")
+    assert "I:SPX" in {r["Symbol"] for r in library}
+
+
+@pytest.mark.verifies("153")
+@pytest.mark.requests(4)
+@pytest.mark.timeout(300)
+def test_exposure_rows_are_unique_per_strike_and_expiration(
+    live_rest: RestClient, *, evidence: Evidence
+) -> None:
+    """Whether Massive sends one exposure row per underlying, day, and strike or expiration.
+
+    Reads one page of 50,000 rows of exposure by strike for `SPX` (1 request), the latest day
+    first, to learn the latest `date`. Then reads that day's exposure by expiration for `SPX`,
+    and that day's exposure by strike and by expiration for `DJT` (3 requests). `SPX` and `SPXW`
+    share expirations and strikes, and `DJT` names both a stock and an index, so either could
+    repeat a key. Records each page's row count and every repeated `(underlying_ticker, date,
+    strike_price)` or `(underlying_ticker, date, expiration_date)`, and asserts there is none:
+    a `poll()` table keeps one row per `Symbol`, `Date`, and `StrikePrice` or `ExpirationDate`,
+    so a repeat would merge two of Massive's rows. A refusal skips the test, quoting Massive.
+    """
+    first = _page(
+        live_rest,
+        option_requests.exposure(option_requests.EXPOSURE_BY_STRIKE, underlying="SPX", limit=50000),
+    )
+    assert first, f"GET {option_requests.EXPOSURE_BY_STRIKE} sent no row for SPX"
+    day = date.fromisoformat(str(first[0]["date"]))
+    reads = (
+        ("SPX", option_requests.EXPOSURE_BY_STRIKE, "strike_price"),
+        ("SPX", option_requests.EXPOSURE_BY_EXPIRATION, "expiration_date"),
+        ("DJT", option_requests.EXPOSURE_BY_STRIKE, "strike_price"),
+        ("DJT", option_requests.EXPOSURE_BY_EXPIRATION, "expiration_date"),
+    )
+    repeated: dict[str, list[tuple[object, ...]]] = {}
+    for underlying, path, field in reads:
+        found = (
+            [r for r in first if r.get("date") == first[0]["date"]]
+            if (underlying, path) == ("SPX", option_requests.EXPOSURE_BY_STRIKE)
+            else _page(
+                live_rest,
+                option_requests.exposure(path, underlying=underlying, day=day, limit=50000),
+            )
+        )
+        keys = Counter((r.get("underlying_ticker"), r.get("date"), r.get(field)) for r in found)
+        twice: list[tuple[object, ...]] = [key for key, count in keys.items() if count > 1]
+        evidence(
+            f"GET {path} underlying_ticker={underlying} date={day}: {len(found)} rows, "
+            f"repeated keys {twice}"
+        )
+        repeated[f"{path} {underlying}"] = twice
+    assert not any(repeated.values()), f"repeated keys: {repeated}"
 
 
 _UNDERLYING_ROOTS = ("SPX", "SPXW", "NDX", "VIX", "RUT", "DJT", "AMCR1", "AAPL")

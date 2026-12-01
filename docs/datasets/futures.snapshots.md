@@ -57,7 +57,7 @@ How recent the data is on each of Massive's plans, and how far back its history 
 | `LastMinuteHigh` | double | The highest price reached in the minute bar. |
 | `LastMinuteLow` | double | The lowest price reached in the minute bar. |
 | `LastMinuteClose` | double | The price at the end of the minute bar. |
-| `LastMinuteVolume` | long | The number of contracts traded in the minute bar. |
+| `LastMinuteVolume` | double | The number of contracts traded in the minute bar. |
 | `LastMinuteLastUpdated` | Instant | The timestamp indicating the most recent update to the minute bar. |
 | `LastMinuteTimeframe` | String | The timeliness of the data as determined by your subscription. One of REAL-TIME or DELAYED. |
 | `LastQuoteBidPrice` | double | The highest price a buyer is willing to pay. |
@@ -76,7 +76,7 @@ How recent the data is on each of Massive's plans, and how far back its history 
 | `SessionHigh` | double | The highest price reached in the session. |
 | `SessionLow` | double | The lowest price reached in the session. |
 | `SessionClose` | double | The price at the end of the session. |
-| `SessionVolume` | long | The number of contracts traded in the session. |
+| `SessionVolume` | double | The number of contracts traded in the session. |
 | `SessionChange` | double | The change in price during this session. |
 | `SessionChangePercent` | double | The percentage change in price during this session. |
 | `SessionPreviousSettlement` | double | The settlement price of the previous session. |
@@ -132,4 +132,4 @@ The Massive field behind each column, by source. An empty cell means the source 
 
 ---
 
-The plan tables and most column descriptions are Massive's, from its documentation as fetched on 2026-11-25, with a few corrected where Massive's are wrong. The library writes its own descriptions of the columns it names or computes, such as `Symbol` and `TimestampInsert`.
+The plan tables and most column descriptions are Massive's, from its documentation as fetched on 2026-12-01, with a few corrected where Massive's are wrong. The library writes its own descriptions of the columns it names or computes, such as `Symbol` and `TimestampInsert`.

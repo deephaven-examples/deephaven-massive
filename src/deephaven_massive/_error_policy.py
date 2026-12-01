@@ -61,7 +61,7 @@ class ErrorPolicy:
     `RAISE`, a symbol's problem of that cause fails the whole call or table. Whatever the
     setting, a call fails when every symbol it names fails. A live stream judges runs of rows,
     and
-    https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/configuration.md#on-error
+    https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/configuration.md#read-failures
     lists how each read and stream judges.
 
     Set a session's policy with `dm.MassiveConfig(on_error=...)`. Set one call's policy with any
@@ -136,7 +136,8 @@ class ErrorPolicy:
             symbol the call didn't ask for. `m.problems()` lists each such row with its symbol
             and count. Massive sends such rows in these cases:
 
-            - `m.options.open_interest_by_underlying()` asked for `SPX` gets rows of `I:SPX`.
+            - `m.options.open_interest_by_underlying()` or an exposure dataset, such as
+              `m.options.exposure_by_strike()`, asked for `SPX` gets rows of `I:SPX`.
             - A dataset whose rows list their tickers, such as `m.partners.benzinga.news()`,
               sends a row that lists none of the tickers the call named.
             - An options dataset sends rows of another underlying. For example,

@@ -199,8 +199,7 @@ Each test example tries one part of the library. Most read data every Massive ke
 | 24 | Save the diagnostics tables | Any key |
 | 25 | Close a session | Any key |
 
-Run every example, whatever your key holds. Massive refuses the data your key lacks, and
-checking how the library reports a refusal is part of the test.
+Run every example, whatever your key holds.
 
 <a id="run-every-example"></a>
 
@@ -271,9 +270,8 @@ docker run --rm --name massive-test -p 10000:10000 \
 ```
 
 The server prints `Server started on port 10000`. Open
-<http://localhost:10000/?psk=massive-test> in your browser, which signs you in. The server runs
-as `root`, so the two `-v` options give it your `~/massive-test` and `~/massive` folders at the
-same `~` paths. To check, run this in a second terminal, and you should see `checklist.md`:
+<http://localhost:10000/?psk=massive-test> in your browser, which signs you in. The two `-v`
+options give the server your `~/massive-test` and `~/massive` folders at the same `~` paths. To check, run this in a second terminal, and you should see `checklist.md`:
 
 ```bash
 docker exec massive-test ls /root/massive-test
@@ -461,7 +459,7 @@ diagnostics tables:
 
 Poll six stocks every 30 seconds, and watch the session learn your Stocks request limit from
 Massive's first rate-limit error. A session learns it this way when
-[`rest_requests_per_minute`](configuration.md#setting-details) doesn't give it:
+[`rest_requests_per_minute`](configuration.md#setting-rest_requests_per_minute) doesn't give it:
 
 ```python
 import deephaven_massive as dm
@@ -607,13 +605,13 @@ On a key that holds none of the three, you should see three lines:
 | Bars from 2015 | `EntitlementError`: your key's history doesn't reach 2015 |
 
 A line says `no error` when your key holds that data. An `EntitlementError` that names
-`delayed_subscriptions` means Massive serves your key that data delayed, and the README's
-settings example shows the setting.
+`delayed_subscriptions` means Massive serves your key that data delayed. The README's settings
+example shows the setting.
 
 For each message, including the `Error` in `streams`, note whether it told you what went wrong
 and what to do. Note any that blamed your key when the cause was your plan. For the live minute
-bars, note whether their `Error` quotes Massive's refusal of `AM.AAPL` or says Massive rejected
-the key, or whether `connections` reconnects again and again instead.
+bars, expect their `Error` to quote Massive's refusal of `AM.AAPL`. Report it if the `Error`
+blames the key, or if `connections` reconnects again and again.
 
 #### 11. Convert symbols from other sources
 
@@ -644,8 +642,8 @@ converted = dm.canonicalize_symbols(
 
 You should see `C:EURUSD`, `X:BTCUSD`, `I:SPX`, and `BRK.B`, each on its own line, then a line
 that starts `ValueError: 'BRK-B' is not a Massive stock ticker. If it is Yahoo's spelling`,
-then `None`: with `on_error=dm.OnError.LOG` the converter returns `None` for a
-value it cannot convert and logs it once, as `dm.canonicalize_symbols` does by default.
+then `None`. With `on_error=dm.OnError.LOG`, a value the converter can't convert gives `None`
+and one log line. `dm.canonicalize_symbols` does this by default.
 `converted` holds `BRK.B`, `AAPL`, and a null `Symbol`, for the value no convention could
 convert. The debug log records a `WARNING` for each.
 
@@ -804,7 +802,7 @@ streams = m.streams()
 ```
 
 While the stocks trade, `latest_bars` has a row per stock, replaced as each minute ends. After
-trading stops, it keeps each stock's last bar, and a table you start while the market is closed
+trading stops, it keeps each stock's last bar. A table you start while the market is closed
 stays empty until the stocks trade.
 
 #### 18. Backfill today's minute bars
@@ -886,25 +884,27 @@ watched_contracts = m.futures.contracts(product_code=product_watchlist, limit=10
 You should see `stock_watchlist` with three stocks, `watched_bars` with a row per stock, and
 `watched_dividends` with each stock's dividends. `product_watchlist` has one row, and
 `watched_contracts` has up to 10 ES contracts. Then edit the watchlists, in their panels or in
-code. These lines, run in the same console, make the first and fourth edits:
+code, and check each result:
+
+1. In `stock_watchlist`, add `AAPL`. AAPL's dividends join `watched_dividends`, and an `AAPL`
+   row joins `watched_bars` at the next poll.
+2. Delete `TSLA`. TSLA's dividends leave `watched_dividends` at once, and its row leaves
+   `watched_bars` at the next poll.
+3. In `reads`, the rows of `watched_dividends` show `DONE` for JPM, XOM, and AAPL. TSLA's row
+   shows `REMOVED`.
+4. In `product_watchlist`, add `NQ`. Up to 10 NQ contracts join `watched_contracts` together.
+5. Delete `NQ`. Every NQ contract leaves `watched_contracts` at once, and the ES contracts stay.
+
+These lines, run in the same console, make the additions of steps 1 and 4:
 
 ```python
 stock_watchlist.add(new_table({"Symbol": ["AAPL"]}))
 product_watchlist.add(new_table({"ProductCode": ["NQ"]}))
 ```
 
-1. In `stock_watchlist`, add `AAPL`. AAPL's dividends join `watched_dividends`, and an `AAPL`
-   row joins `watched_bars` at the next poll.
-2. Delete `TSLA`. TSLA's dividends leave `watched_dividends` at once, and its row leaves
-   `watched_bars` at the next poll.
-3. In `reads`, the rows of `watched_dividends` show `DONE`, read, for JPM, XOM, and AAPL, and
-   `REMOVED` for TSLA, which left the watchlist.
-4. In `product_watchlist`, add `NQ`. Up to 10 NQ contracts join `watched_contracts` together.
-5. Delete `NQ`. Every NQ contract leaves `watched_contracts` at once, and the ES contracts stay.
-
 #### 21. Stream a crypto watchlist
 
-You need a key Massive streams crypto trades to, and it works at any hour:
+You need a key Massive streams crypto trades to. It works at any hour:
 
 ```python
 from deephaven import input_table, new_table
@@ -978,8 +978,8 @@ followed = m.stocks.bars(watchlist, dm.Timespan.DAY).history(month_ago)
 You should see `followed` with about 20 bars each of AAPL and MSFT, and `reads` with a `DONE`
 row for each. Then edit `watchlist`:
 
-1. Add `NVDA`. NVDA's bars join `followed` in one update. In `reads`, NVDA goes from `QUEUED`,
-   waiting, to `LOADING`, being read, to `DONE`, and its `Rows` equals its bars in `followed`.
+1. Add `NVDA`. NVDA's bars join `followed` in one update. In `reads`, NVDA goes from `QUEUED`
+   to `LOADING` to `DONE`. Its `Rows` equals its bars in `followed`.
 2. Delete `NVDA`. Its bars leave `followed` in one update, and its row in `reads` shows
    `REMOVED`.
 3. Add `NVDA` again. It's read again, with a newer `ReadAt` in `reads`.
@@ -1063,12 +1063,12 @@ stay open, and their tables keep updating.
 for the maintainer. You start it once and leave it running for at least five trading days. A
 check Massive refuses runs again each trading day, so you can change plans during the test.
 
-Keep your key free of other programs while the run goes: a live check can't stream while another
+Keep your key free of other programs for the whole run: a live check can't stream while another
 program holds the key's connection. Two kinds of check keep the key busy for many hours:
 
 | Check | When, in New York time | What it needs |
 |---|---|---|
-| A stream day: a trading day of live data | A probe at 03:15, then streams from 03:45 to 20:30, on a day the program picks | A key Massive streams to |
+| A stream day: a trading day of live data | A probe of the key at 03:15, then streams from 03:45 to 20:30, on a day the program picks | A key Massive streams to |
 | A stream night: Bitcoin, Ether, and the ES and NQ futures overnight | 16:30 to 09:30 the next morning, on an evening before a full trading day | Streamed crypto or futures |
 
 <a id="check-the-computer"></a>
@@ -1134,7 +1134,7 @@ You should see `resuming`, and every check that passed stays passed.
 | What happened | What you do |
 |---|---|
 | Control-C, a closed terminal, a crash, or a restart of the computer | In a new terminal, go to `~/massive-test/deephaven-massive` and run the resume command. |
-| You changed your plan | Nothing, unless Massive now serves a subscription delayed that it didn't. Then list it in `delayed_subscriptions` of your settings file, and stop and resume the run. A refused check runs again each trading day. |
+| You changed your plan | If Massive now serves a subscription delayed that it didn't, list it in `delayed_subscriptions` of your settings file, and stop and resume the run. |
 | You got S3 keys for the first time | Add them to your startup file as the README's [Set your API keys](../README.md#set-your-api-keys) shows, then stop the run with Control-C and resume it from `~/massive-test/deephaven-massive` in a new terminal. |
 | A new release comes out | Nothing. Keep testing the release you installed, unless a comment on your issue asks you to switch. |
 
@@ -1155,9 +1155,11 @@ its status, and a table of counts per group. Most statuses need nothing from you
 | Status | What you do |
 |---|---|
 | `passed` or `not run` | Nothing |
-| `skipped:` and a reason, or `not started (optional)` | Nothing. Its market was closed, or another condition of the moment stopped it, and it runs again. |
+| `skipped:` and a reason | Nothing. Its market was closed, or another condition of the moment stopped it. It runs again on a later day, up to three tries. |
+| `not started (optional)` | Nothing. It's the [upgrade check](#upgrade-check), which you run only when your issue asks. |
+| `problem present` or `problem fixed` | Nothing. The check tracks a known problem of Massive's, and the maintainer reads whether it's still there. |
 | `skipped: not listed as delayed:` | List the subscription it names in `delayed_subscriptions` of your settings file, then stop and resume the run. |
-| `refused:` and Massive's answer | Nothing. Massive refused data your key lacks, and the check runs again each trading day. If your dashboard shows your key holds that data, say so on your issue. |
+| `refused:` and Massive's answer | Nothing. Massive refused data your key lacks. If your dashboard shows your key holds that data, say so on your issue. |
 | `failed` or `error` | Nothing. A failed check runs once more by itself, and the maintainer reads both attempts in the results. |
 
 Note each date you checked, and the date of the stream day, in your checklist.
@@ -1206,7 +1208,7 @@ upgrade it to a plan Massive doesn't limit. Run it only when a comment on your i
 |---|---|
 | `the API key was rejected` | Copy the key from Massive's dashboard into your startup file again, then stop the run with Control-C and resume it from `~/massive-test/deephaven-massive` in a new terminal. |
 | `a run or an upgrade check is using ...` | Another `run` is already going. Use it, or stop it first. |
-| A gap in a stream day or night, in the zip's `REPORT.md` | Keep the computer awake with the lid open. When a stream day's or night's gaps add up to more than 30 minutes, it fails, and the program plans one more. |
+| A gap in a stream day or night, in the zip's `REPORT.md` | Keep the computer awake with the lid open. A stream day or night whose gaps add up to more than 30 minutes fails. The program then plans another. |
 | Anything else | Post the `status` output on your issue, and attach the newest zip. |
 
 <a id="report-a-problem"></a>
@@ -1218,7 +1220,6 @@ Report each problem when it happens:
 - a step that fails, hangs, or shows something other than the step says
 - an error message you can't understand or act on
 - an instruction that was unclear
-- a console command that seems to hang
 - a `WARNING` in the debug log about a bar stamped at an unexpected time
 
 <a id="which-errors"></a>
@@ -1288,10 +1289,10 @@ but never their values.
 
 ## Finish the test
 
-The test ends when the live checks have covered five trading days and, if Massive streams to
-your key, one stream day run to its end at 20:30. Then send your results and clean up:
+The test ends when the live checks have covered five trading days. If Massive streams to your
+key, it also needs one stream day run to its end at 20:30. Then send your results and clean up:
 
-1. Stop the live run with Control-C in its terminal, and stop any Deephaven server the same way.
+1. Stop the live run with Control-C in its terminal.
 2. In the live run's terminal, [pack the results](#pack-the-results).
 3. On your results issue, paste your checklist, and attach the newest `live-results-<date>.zip`
    and any bug-report zips you haven't sent.

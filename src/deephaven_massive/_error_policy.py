@@ -61,7 +61,7 @@ class ErrorPolicy:
     `RAISE`, a symbol's problem of that cause fails the whole call or table. Whatever the
     setting, a call fails when every symbol it names fails. A live stream judges runs of rows,
     and
-    https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/configuration.md#on-error
+    https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/configuration.md#read-failures
     lists how each read and stream judges.
 
     Set a session's policy with `dm.MassiveConfig(on_error=...)`. Set one call's policy with any

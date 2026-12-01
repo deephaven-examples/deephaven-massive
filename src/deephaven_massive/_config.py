@@ -272,8 +272,10 @@ class MassiveConfig:
             - `UNKNOWN`: Massive gave no label the library knows.
 
             Write the lower-case hostname alone: `business.massive.com`, not
-            `wss://business.massive.com/indices` or `Business.massive.com`. The table above
-            says when a class may take a `delayed.` host.
+            `wss://business.massive.com/indices` or `Business.massive.com`. A host whose name
+            starts with `delayed.`, such as `delayed.massive.com`, is refused for forex and
+            crypto, and for any other class whose subscription `delayed_subscriptions` doesn't
+            list.
         subscription_confirmation_timeout: Sets how many seconds Massive has to confirm a stream's
             channel before the library asks again. Defaults to 5 seconds.
 
@@ -345,11 +347,11 @@ class MassiveConfig:
         max_concurrency: Sets how many REST requests the session runs at a time, and separately how
             many flat files it reads at a time. Defaults to 8.
 
-            Raise it to run more at once, or lower it to open fewer connections. Both limits
-            cover all the session's calls together. It also sets how many downloads of
-            `fetch()` and `history()` run at a time, counting each symbol of a watchlist read:
-            the others wait their turn, and `m.streams()` shows them `LOADING`. A subscription
-            with a request limit still keeps to it.
+            Raise it to run more at once, or lower it to open fewer connections. Each limit
+            covers all the session's calls together. The same number limits the downloads of
+            `fetch()` and `history()` that run at a time, counting each symbol of a watchlist
+            read. The others wait their turn, and `m.streams()` shows them `LOADING`. A
+            subscription with a request limit still keeps to it.
         flush_interval: Sets how many seconds pass between the batches of streamed rows added to
             live tables. Defaults to 0.05 seconds (50 ms).
 
@@ -376,9 +378,9 @@ class MassiveConfig:
             `help(dm.ErrorPolicy)` lists the causes. By default each logs, except
             `refused_venues`, which raises.
 
-            A dataset method's `on_error=` overrides this policy for one call. A call that
-            leaves it out, or passes None, uses this policy for every cause, and each cause
-            unset here falls back to `dm.ErrorPolicy.DEFAULTS`.
+            A dataset method's `on_error=` sets causes for one call. Each cause the call
+            leaves unset follows this policy, and each cause unset here follows
+            `dm.ErrorPolicy.DEFAULTS`.
     """
 
     api_key: str = field(default_factory=_env_api_key, repr=False)
@@ -2078,7 +2080,8 @@ def settings_reference() -> str:
       (`_value_forms`), and its default (from the field's own default, or a cause's in
       `ErrorPolicy.DEFAULTS`);
     - per setting, and per cause of `on_error`, the rest of its docstring entry: when to change
-      it and what each value does.
+      it and what each value does, under an anchor of its own, `setting-<name>` (such as
+      `setting-max_outage`), so a page can link one setting; the entry opens with the summary.
 
     Enum members in the docstring's text are shown as a file spells them (`_as_file_words`).
 
@@ -2137,8 +2140,9 @@ def settings_reference() -> str:
     for name in _EXAMPLE:
         entries = [name] + ([_cause_path(c) for c in causes] if name == _POLICY_KEY else [])
         for entry in entries:
-            lines += ["", f"#### {entry}"]
-            for paragraph in details[entry]:
+            lines += ["", f'<a id="setting-{entry}"></a>', "", f"#### {entry}"]
+            # The summary opens the entry too, so a link to one setting lands on its subject.
+            for paragraph in [texts[entry], *details[entry]]:
                 lines += ["", _as_page_links(_as_file_words(paragraph))]
     return "\n".join(lines) + "\n"
 

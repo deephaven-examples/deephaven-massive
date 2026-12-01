@@ -44,11 +44,12 @@ ARGUMENT_RULES: Final = MappingProxyType(
             "row is skipped, and `m.problems()` lists it.\n"
             "- To convert another source's tickers, use `dm.canonicalize_symbols` for a table "
             "or `dm.canonical_symbol` for one value. A stock needs the source's convention: "
-            "`convention=dm.SymbolConvention.YAHOO` converts Yahoo's `BRK-B` to `BRK.B`. A row "
+            '`dm.canonical_symbol("BRK-B", dm.AssetClass.STOCKS, '
+            "convention=dm.SymbolConvention.YAHOO)` returns `BRK.B`. A row "
             "that doesn't convert gets a null `Symbol`, which every dataset skips."
         ),
         "start": (
-            "The first day or moment of the range. Give `start` and `end` as two dates or two "
+            "The first day or instant of the range. Give `start` and `end` as two dates or two "
             "instants.\n"
             "\n"
             '- A date is text such as `"2025-06-02"`, a Python `date`, or a Deephaven '
@@ -62,9 +63,9 @@ ARGUMENT_RULES: Final = MappingProxyType(
             "dates only."
         ),
         "end": (
-            "The last day of the range, included, or the instant the range stops, excluded. Give "
-            "it in the same form as `start`. Leave it out for no end. Rows dated "
-            "in the future, such as upcoming dividends, then come back too."
+            "The end of the range, in the same form as `start`. A last day is included, and an "
+            "instant the range stops at is excluded. Leave it out for no end. Rows dated "
+            "in the future, such as upcoming IPOs, then come back too."
         ),
         "date": "One calendar day, in the same forms as a `start` date.",
         "as_of": (
@@ -94,8 +95,8 @@ ARGUMENT_RULES: Final = MappingProxyType(
         ),
         "timespan": (
             "The unit of each bar, a `dm.Timespan` member such as `dm.Timespan.MINUTE` or "
-            "`dm.Timespan.DAY`. `SESSION`, a trading session, is for futures only; a futures "
-            "`DAY` bar is one session. On a bars dataset, "
+            "`dm.Timespan.DAY`. `SESSION` bars are futures trading sessions, and a futures "
+            "`DAY` bar is one session too. On a bars dataset, "
             "one-second and one-minute bars with `multiplier=1` also stream. Bars of other "
             "lengths are history only."
         ),
@@ -113,9 +114,8 @@ ARGUMENT_RULES: Final = MappingProxyType(
             "reads REST instead when REST can serve the read. When it must read flat files "
             "(`dm.ALL`, or `source=dm.HistorySource.FLAT_FILES`):\n"
             "\n"
-            "- Left out, the read tries every exchange and skips each one Massive refuses. It "
-            "logs one warning naming them. The table's description names them too. For a "
-            "watchlist, each symbol's `Transport` in `m.symbol_reads()` shows them instead.\n"
+            "- Left out, the read tries every exchange and skips each one Massive refuses. "
+            "`m.problems()` lists each exchange it skipped.\n"
             "- An exchange you name follows the `refused_venues` cause of "
             "[`on_error`](#on_error).\n"
             "- If Massive refuses every exchange, the read fails."
@@ -123,17 +123,13 @@ ARGUMENT_RULES: Final = MappingProxyType(
         "on_error": (
             "A `dm.ErrorPolicy` that sets what each kind of problem does in this call, such as "
             "`dm.ErrorPolicy(noncanonical_symbols=dm.OnError.RAISE)`. A problem is one bad "
-            "symbol, row, file line, or refused futures exchange, and each kind is a cause. "
+            "symbol, row, file line, or refused futures exchange. Each kind is a cause. "
             "Each cause the policy leaves unset follows the session's `MassiveConfig.on_error`, "
-            "then `dm.ErrorPolicy.DEFAULTS`. Leave `on_error` out, or pass None, to take every "
-            "cause from the session. By default every cause logs, except "
-            "`refused_venues`, which raises. `help(dm.ErrorPolicy)` lists the causes. "
+            "then `dm.ErrorPolicy.DEFAULTS`. By default every cause logs, but `refused_venues` "
+            "raises. `help(dm.ErrorPolicy)` lists the causes. "
             "[Bad symbols and rows]("
             "https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/configuration.md#on-error"
-            ") says what each value does.\n"
-            "\n"
-            "A live call whose policy changes any cause's setting gets its own stream in "
-            "`m.streams()`."
+            ") says what each value does."
         ),
     }
 )

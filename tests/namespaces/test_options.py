@@ -2469,15 +2469,16 @@ def test_an_exposure_dataset_has_massive_s_fields_as_columns(exposure: Exposure)
     schema = CATALOG.dataset_schema(exposure.spec)
     columns = [(c.name, c.type) for c in schema.columns]
     assert columns == EXPOSURE_COLUMNS[exposure.spec.name]
-    # The open interest is dated as Massive's `date` text says, beside the other datasets'.
+    # The open interest is dated by its session, as the open interest datasets date theirs.
     notes = {c.name: c.description for c in schema.columns}
     compared = (
         "m.options.open_interest_by_underlying()"
         if exposure.spec is options.EXPOSURE_BY_UNDERLYING
         else "m.options.open_interest()"
     )
+    assert notes["Date"].startswith("The trading session the values apply to")
     for name in ("OpenInterest", "OpenInterestCalls", "OpenInterestPuts"):
-        assert f"`{compared}` dates one trading day earlier." in notes[name]
+        assert f"`{compared}` gives the same session's open interest the same `Date`" in notes[name]
 
 
 @pytest.mark.parametrize("exposure", EXPOSURES)

@@ -511,8 +511,7 @@ def _exposure(
 
 
 _EXPOSURE_PER_CONTRACT_NOTE: Final = (
-    "Massive publishes it the morning of `Date`, for the prior trading day's close, the close "
-    "that `m.options.open_interest()` dates one trading day earlier."
+    "`m.options.open_interest()` gives the same session's open interest the same `Date`."
 )
 """The note on the open interest of the exposure datasets whose rows cut an underlying's
 contracts by strike or by expiration, so their figures compare with the per-contract dataset's."""
@@ -522,8 +521,9 @@ EXPOSURE_BY_UNDERLYING: Final = _exposure(
     _EXPOSURE_BY_UNDERLYING,
     summary="Each underlying's daily options exposure, with its gamma flip and call and put walls.",
     poll_keys=("Symbol", "Date"),
-    open_interest_note="Massive publishes it the morning of `Date`, for the prior trading day's "
-    "close, which `m.options.open_interest_by_underlying()` dates one trading day earlier.",
+    open_interest_note="`m.options.open_interest_by_underlying()` gives the same session's open "
+    "interest the same `Date`, so for an underlying whose `ExcludedOpenInterest` is 0 the two "
+    "match.",
 )
 EXPOSURE_BY_STRIKE: Final = _exposure(
     "options.exposure_by_strike",
@@ -1672,9 +1672,9 @@ class OptionsNamespace(Namespace):
         Each row sums one underlying's contracts on one trading day. It covers every root and
         expiration, so `SPX` includes `SPXW`. Massive counts only standard contracts that
         deliver 100 shares. `ExcludedOpenInterest` holds the open interest of the rest. Open
-        interest is as of the prior trading day's close, and Massive publishes it the morning
-        of `Date`. The gamma and delta values are from 15 minutes before the close on `Date`.
-        Massive updates the data once a day.
+        interest is for the trading session `Date`, and Massive publishes it the next morning.
+        The gamma and delta values are from 15 minutes before the close on `Date`. Massive
+        updates the data once a day.
 
         `Symbol` is the underlying's ticker, with `I:` for an index, such as `I:SPX`. If the
         library can't tell whether a ticker is a stock's or an index's, it leaves that ticker's
@@ -1749,9 +1749,9 @@ class OptionsNamespace(Namespace):
         Each row sums one underlying's contracts at one strike price on one trading day. It
         covers every root, so `SPX` includes `SPXW`. Massive counts only standard contracts
         that deliver 100 shares. `ExcludedOpenInterest` holds the open interest of the rest.
-        Open interest is as of the prior trading day's close, and Massive publishes it the
-        morning of `Date`. The gamma and delta values are from 15 minutes before the close on
-        `Date`. Massive updates the data once a day.
+        Open interest is for the trading session `Date`, and Massive publishes it the next
+        morning. The gamma and delta values are from 15 minutes before the close on `Date`.
+        Massive updates the data once a day.
 
         `Symbol` is the underlying's ticker, with `I:` for an index, such as `I:SPX`. If the
         library can't tell whether a ticker is a stock's or an index's, it leaves that ticker's
@@ -1826,9 +1826,9 @@ class OptionsNamespace(Namespace):
         Each row sums one underlying's contracts that expire on `ExpirationDate`, as of the
         trading day `Date`. It covers every root, so `SPX` includes `SPXW`. Massive counts only
         standard contracts that deliver 100 shares. `ExcludedOpenInterest` holds the open
-        interest of the rest. Open interest is as of the prior trading day's close, and Massive
-        publishes it the morning of `Date`. The gamma and delta values are from 15 minutes
-        before the close on `Date`. Massive updates the data once a day.
+        interest of the rest. Open interest is for the trading session `Date`, and Massive
+        publishes it the next morning. The gamma and delta values are from 15 minutes before
+        the close on `Date`. Massive updates the data once a day.
 
         `Symbol` is the underlying's ticker, with `I:` for an index, such as `I:SPX`. If the
         library can't tell whether a ticker is a stock's or an index's, it leaves that ticker's

@@ -2,7 +2,7 @@
 
 Date: 2026-11-30
 
-Status: open
+Status: settled 2026-12-01: Massive sends one exposure row per underlying, day, and strike or expiration (no repeated key for `SPX` or `DJT`), so the poll keys hold
 
 Unknown: whether `/options/v1/analytics/strike` sends one row per `underlying_ticker`, `date`,
 and `strike_price`, and `/options/v1/analytics/expiration` one per `underlying_ticker`, `date`,
@@ -17,8 +17,12 @@ Meanwhile `m.options.exposure_by_strike().poll()` keeps one row per `Symbol`, `D
 repeated rows, and the poll keys would need the field that tells them apart; `fetch()` keeps
 every row either way.
 
-Verified by `test_exposure_rows_are_unique_per_strike_and_expiration` in
+Settled by `test_exposure_rows_are_unique_per_strike_and_expiration` in
 `tests/namespaces/test_options_integration.py`, on a plan that includes the exposure endpoints.
 It reads the latest day's exposure by strike and by expiration for `SPX` and for `DJT` through
 the wire client, records each page's row count and every repeated key, and asserts there is
 none.
+
+Evidence, from the owner's run of 2026-12-01 03:23 UTC on `main` at `50fcdd39`, for
+2026-11-27: exposure by strike gave 909 rows for `SPX` and 56 for `DJT`, and exposure by
+expiration 53 for `SPX` and 12 for `DJT`, with no repeated key on any page.

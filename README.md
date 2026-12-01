@@ -81,7 +81,7 @@ uv pip install "deephaven-massive[server]"
 To use a Deephaven server you already run, such as Deephaven's Docker image, install the
 library without the option into that server's Python environment. Deephaven's
 [Python packages guide](https://deephaven.io/core/docs/how-to-guides/install-and-use-python-packages/)
-shows how for a running container or a custom image. The server must be Deephaven 42.0 or
+shows how for a running container or a custom image. The server must be Deephaven 43.0 or
 later. You get no `deephaven` command, and you don't need one:
 
 ```bash

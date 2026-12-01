@@ -138,6 +138,10 @@ dev = [
     # which mypy checks with this package's types. 2.0.0 is the first release of griffe's
     # library under this name; Extension and the on_instance hook are older.
     "griffelib>=2.0.0",
+    # PyPI renders the README with it, and tests/test_docs.py renders the README the same way to
+    # check that every in-page link has its target. 46.0 is the comrak release whose
+    # prefixing of in-page links the test checks.
+    "readme-renderer[md]>=46.0",
 ]
 # The documentation site's generator, which `uv run --only-group site` installs without the
 # project or the dev tools; docs/dev/docs-site.md describes the site.

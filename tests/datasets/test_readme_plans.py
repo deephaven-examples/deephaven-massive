@@ -9,6 +9,7 @@ what the table does with it.
 from __future__ import annotations
 
 import dataclasses
+import re
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -167,13 +168,19 @@ def test_a_readme_without_both_markers_is_refused(page: str) -> None:
 def _example(anchor: str, plan: str | None) -> str:
     """Return one tutorial example's anchor, heading, and Plan line, when given one."""
     line = f"**Plan:** {plan}\n\n" if plan is not None else ""
-    return f'<a id="{anchor}"></a>\n\n### An example\n\n{line}Some text.\n\n'
+    return (
+        f'<a id="{anchor}"></a><a id="user-content-{anchor}"></a>\n\n'
+        f"### An example\n\n{line}Some text.\n\n"
+    )
 
 
 def _readme(plans: dict[str, str | None]) -> str:
     """Return a README whose tutorial holds an example per entry, then a later section."""
     body = "".join(_example(anchor, plan) for anchor, plan in plans.items())
-    return f'# Title\n\n<a id="tutorial"></a>\n\n## Tutorial\n\n{body}## Next steps\n'
+    return (
+        '# Title\n\n<a id="tutorial"></a><a id="user-content-tutorial"></a>\n\n'
+        f"## Tutorial\n\n{body}## Next steps\n"
+    )
 
 
 def _expected() -> dict[str, str | None]:
@@ -235,6 +242,22 @@ def test_a_wrong_missing_or_unknown_plan_line_is_a_problem() -> None:
 def test_a_readme_without_a_tutorial_is_refused() -> None:
     with pytest.raises(ValueError, match="tutorial"):
         plan_line_problems("# Title\n", CATALOG, provenance())
+
+
+def test_a_tutorial_anchor_without_its_twin_is_refused_with_the_line_to_write() -> None:
+    single = _readme(_expected()).replace('<a id="user-content-tutorial"></a>', "")
+    message = (
+        "The README has no tutorial section. Start it with the line "
+        '<a id="tutorial"></a><a id="user-content-tutorial"></a>, then a blank line and its ## '
+        "heading."
+    )
+    with pytest.raises(ValueError, match=f"^{re.escape(message)}$"):
+        plan_line_problems(single, CATALOG, provenance())
+    # The line the message gives is the one a README the check accepts starts its tutorial with.
+    fixed = single.replace(
+        '<a id="tutorial"></a>', '<a id="tutorial"></a><a id="user-content-tutorial"></a>'
+    )
+    assert plan_line_problems(fixed, CATALOG, provenance()) == []
 
 
 def test_plans_no_plan_line_can_describe_are_refused() -> None:

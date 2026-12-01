@@ -461,14 +461,8 @@ GREEKS: Final = DatasetSpec(
     index_prefix=IndexPrefix.BY_ROOT,
     column_notes={
         "Underlying": _ROOT_UNDERLYING_NOTE,
-        "OpenInterest": "Massive publishes it the morning of `Date`, for the prior trading "
-        "day's close, so it is the value `m.options.open_interest()` dates one trading day "
-        "earlier.",
     },
 )
-
-_EXPOSURE_OPEN_INTEREST_COLUMNS: Final = ("OpenInterest", "OpenInterestCalls", "OpenInterestPuts")
-"""The exposure datasets' open interest columns, each dated as Massive's `date` text says."""
 
 
 def _exposure(
@@ -477,15 +471,15 @@ def _exposure(
     *,
     summary: str,
     poll_keys: tuple[str, ...],
-    open_interest_note: str,
+    column_notes: Mapping[str, str],
 ) -> DatasetSpec:
     """The spec of one exposure dataset: daily options exposure keyed by its bare underlying.
 
     The three differ only in their path, how finely a row cuts the underlying's contracts (its
-    poll keys), and which dataset their open interest is compared with.
+    poll keys), and the notes on their columns.
 
     Returns:
-        The dataset's spec, with `open_interest_note` on each open interest column.
+        The dataset's spec, with `column_notes` beside the note on `Symbol`.
     """
     return DatasetSpec(
         name=name,
@@ -505,25 +499,22 @@ def _exposure(
         index_prefix=IndexPrefix.BY_UNDERLYING,
         column_notes={
             "Symbol": _UNDERLYING_SYMBOL_NOTE,
-            **dict.fromkeys(_EXPOSURE_OPEN_INTEREST_COLUMNS, open_interest_note),
+            **column_notes,
         },
     )
 
-
-_EXPOSURE_PER_CONTRACT_NOTE: Final = (
-    "`m.options.open_interest()` gives the same session's open interest the same `Date`."
-)
-"""The note on the open interest of the exposure datasets whose rows cut an underlying's
-contracts by strike or by expiration, so their figures compare with the per-contract dataset's."""
 
 EXPOSURE_BY_UNDERLYING: Final = _exposure(
     "options.exposure_by_underlying",
     _EXPOSURE_BY_UNDERLYING,
     summary="Each underlying's daily options exposure, with its gamma flip and call and put walls.",
     poll_keys=("Symbol", "Date"),
-    open_interest_note="`m.options.open_interest_by_underlying()` gives the same session's open "
-    "interest the same `Date`, so for an underlying whose `ExcludedOpenInterest` is 0 the two "
-    "match.",
+    # A live read of both datasets for one underlying and day gave one figure for one date.
+    column_notes=dict.fromkeys(
+        ("OpenInterest", "OpenInterestCalls", "OpenInterestPuts"),
+        "`m.options.open_interest_by_underlying()` gives the same session's open interest the "
+        "same `Date`, so for an underlying whose `ExcludedOpenInterest` is 0 the two match.",
+    ),
 )
 EXPOSURE_BY_STRIKE: Final = _exposure(
     "options.exposure_by_strike",
@@ -531,14 +522,14 @@ EXPOSURE_BY_STRIKE: Final = _exposure(
     summary="Each underlying's daily options exposure at each strike price, every expiration "
     "summed.",
     poll_keys=("Symbol", "Date", "StrikePrice"),
-    open_interest_note=_EXPOSURE_PER_CONTRACT_NOTE,
+    column_notes={},
 )
 EXPOSURE_BY_EXPIRATION: Final = _exposure(
     "options.exposure_by_expiration",
     _EXPOSURE_BY_EXPIRATION,
     summary="Each underlying's daily options exposure for each expiration date, with its max pain.",
     poll_keys=("Symbol", "Date", "ExpirationDate"),
-    open_interest_note=_EXPOSURE_PER_CONTRACT_NOTE,
+    column_notes={},
 )
 
 UNUSUAL_TRADES: Final = DatasetSpec(

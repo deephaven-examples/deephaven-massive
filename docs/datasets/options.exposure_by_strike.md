@@ -55,9 +55,9 @@ How recent the data is on each of Massive's plans, and how far back its history 
 | `GammaExposure` | double | Net gamma exposure in dollars per 1% move of the underlying price: the sum of open interest x 100 x gamma x underlying_price² x 0.01, with calls positive and puts negative. Null if no contract has Greeks. |
 | `GammaExposureCalls` | double | Gamma exposure of the call contracts (positive). Null if no call contract has Greeks. |
 | `GammaExposurePuts` | double | Gamma exposure of the put contracts (negative). Null if no put contract has Greeks. |
-| `OpenInterest` | long | Total open interest of the standard (not binary) contracts with a standard deliverable of 100 shares. `m.options.open_interest()` gives the same session's open interest the same `Date`. |
-| `OpenInterestCalls` | long | Total open interest of the standard (not binary) call contracts with a standard deliverable of 100 shares. `m.options.open_interest()` gives the same session's open interest the same `Date`. |
-| `OpenInterestPuts` | long | Total open interest of the standard (not binary) put contracts with a standard deliverable of 100 shares. `m.options.open_interest()` gives the same session's open interest the same `Date`. |
+| `OpenInterest` | long | Total open interest of the standard (not binary) contracts with a standard deliverable of 100 shares. |
+| `OpenInterestCalls` | long | Total open interest of the standard (not binary) call contracts with a standard deliverable of 100 shares. |
+| `OpenInterestPuts` | long | Total open interest of the standard (not binary) put contracts with a standard deliverable of 100 shares. |
 | `OpenInterestWithGreeks` | long | Open interest of the contracts that count in the exposure values: contracts with open interest above 0 and a gamma and a delta. |
 | `StrikePrice` | double | The strike price. The values sum the contracts of all expiration dates at this strike price. |
 | `UnderlyingPrice` | double | The underlying price used for the Greeks: the last SIP trade, or the last published index value, at or before 15 minutes before the close. Null if no contract at this strike price has Greeks. |

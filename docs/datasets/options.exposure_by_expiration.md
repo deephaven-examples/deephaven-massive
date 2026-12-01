@@ -57,9 +57,9 @@ How recent the data is on each of Massive's plans, and how far back its history 
 | `GammaExposureCalls` | double | Gamma exposure of the call contracts (positive). Null if no call contract has Greeks. |
 | `GammaExposurePuts` | double | Gamma exposure of the put contracts (negative). Null if no put contract has Greeks. |
 | `MaxPain` | double | The strike price at which the open contracts of this expiration date have the smallest total value if the underlying asset settles there. Every strike price of the expiration date is a candidate. If strike prices tie, the lower one. Null if the expiration date has no open interest. |
-| `OpenInterest` | long | Total open interest of the standard (not binary) contracts with a standard deliverable of 100 shares. `m.options.open_interest()` gives the same session's open interest the same `Date`. |
-| `OpenInterestCalls` | long | Total open interest of the standard (not binary) call contracts with a standard deliverable of 100 shares. `m.options.open_interest()` gives the same session's open interest the same `Date`. |
-| `OpenInterestPuts` | long | Total open interest of the standard (not binary) put contracts with a standard deliverable of 100 shares. `m.options.open_interest()` gives the same session's open interest the same `Date`. |
+| `OpenInterest` | long | Total open interest of the standard (not binary) contracts with a standard deliverable of 100 shares. |
+| `OpenInterestCalls` | long | Total open interest of the standard (not binary) call contracts with a standard deliverable of 100 shares. |
+| `OpenInterestPuts` | long | Total open interest of the standard (not binary) put contracts with a standard deliverable of 100 shares. |
 | `OpenInterestWithGreeks` | long | Open interest of the contracts that count in the exposure values: contracts with open interest above 0 and a gamma and a delta. |
 | `UnderlyingPrice` | double | The underlying price used for the Greeks: the last SIP trade, or the last published index value, at or before 15 minutes before the close. Null if no contract of the expiration date has Greeks. |
 | `TimestampInsert` | Instant | When the library received the row, by the local clock. Rows that arrive together share it. It isn't Massive's time, and later rows can carry earlier times. In a `poll()` table, it's the time of the poll the row's values came from. |

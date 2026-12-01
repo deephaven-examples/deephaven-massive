@@ -442,9 +442,10 @@ class DatasetSpec:
             on an index (the contracts list). `BY_ROOT` for an options dataset whose rows name a
             contract and a bare `Underlying` with no code (the open interest): the transport
             asks Massive's contracts reference once per option root. `BY_UNDERLYING` for an
-            options dataset whose `Symbol` is the bare underlying itself, with no contract (the
-            open interest by underlying): the transport asks Massive's contracts list once per
-            bare ticker, and the symbols follow the underlyings' grammar (`symbols_class`).
+            options dataset whose `Symbol` is the bare underlying itself, with no contract (such
+            as the open interest by underlying): the transport asks Massive's contracts list
+            once per bare ticker, and the symbols follow the underlyings' grammar
+            (`symbols_class`).
             Each is for an options dataset with a REST source; `BY_UNDERLYING` also needs
             every REST source to read its symbol from the rows.
         option_rows: True for a dataset of every class (`ClassFromPrefix.ANY`) whose rows

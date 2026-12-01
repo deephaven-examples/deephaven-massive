@@ -136,7 +136,8 @@ class ErrorPolicy:
             symbol the call didn't ask for. `m.problems()` lists each such row with its symbol
             and count. Massive sends such rows in these cases:
 
-            - `m.options.open_interest_by_underlying()` asked for `SPX` gets rows of `I:SPX`.
+            - `m.options.open_interest_by_underlying()` or an exposure dataset, such as
+              `m.options.exposure_by_strike()`, asked for `SPX` gets rows of `I:SPX`.
             - A dataset whose rows list their tickers, such as `m.partners.benzinga.news()`,
               sends a row that lists none of the tickers the call named.
             - An options dataset sends rows of another underlying. For example,

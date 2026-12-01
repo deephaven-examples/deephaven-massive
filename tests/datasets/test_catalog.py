@@ -1365,23 +1365,7 @@ class Deferral:
     issue: int
 
 
-DEFERRED: Mapping[tuple[Transport, str], Deferral] = {
-    (Transport.REST, "/options/v1/analytics/expiration"): Deferral(
-        "Massive first documents its options exposure endpoints in the snapshot of 2026-12-01; "
-        "the dataset waits for the owner to approve its public name and columns.",
-        826,
-    ),
-    (Transport.REST, "/options/v1/analytics/strike"): Deferral(
-        "Massive first documents its options exposure endpoints in the snapshot of 2026-12-01; "
-        "the dataset waits for the owner to approve its public name and columns.",
-        826,
-    ),
-    (Transport.REST, "/options/v1/analytics/underlying"): Deferral(
-        "Massive first documents its options exposure endpoints in the snapshot of 2026-12-01; "
-        "the dataset waits for the owner to approve its public name and columns.",
-        826,
-    ),
-}
+DEFERRED: Mapping[tuple[Transport, str], Deferral] = {}
 """Generated sources no dataset reads yet, by `(transport, source key)`.
 
 A source key is the generated key the catalog uses: a REST path template, a WebSocket

@@ -1,4 +1,4 @@
-"""The raw requests of the options live tests: open interest, unusual trades, tickers, contracts.
+"""The raw requests of the options live tests: open interest, exposure, trades, contracts.
 
 Some options live tests read Massive's raw rows through the wire REST client, which encodes each
 query value by the kind the spec gives its parameter and refuses a value of another type before
@@ -18,6 +18,9 @@ if TYPE_CHECKING:
 
 __all__ = [
     "CONTRACTS",
+    "EXPOSURE_BY_EXPIRATION",
+    "EXPOSURE_BY_STRIKE",
+    "EXPOSURE_BY_UNDERLYING",
     "GREEKS",
     "OPEN_INTEREST",
     "OPEN_INTEREST_BY_UNDERLYING",
@@ -25,6 +28,7 @@ __all__ = [
     "UNUSUAL_TRADES",
     "Request",
     "contracts",
+    "exposure",
     "first_contract",
     "greeks",
     "index_list",
@@ -37,6 +41,9 @@ __all__ = [
 OPEN_INTEREST = "/options/v1/open-interest"
 OPEN_INTEREST_BY_UNDERLYING = "/options/v1/open-interest/underlying"
 GREEKS = "/options/v1/analytics"
+EXPOSURE_BY_UNDERLYING = "/options/v1/analytics/underlying"
+EXPOSURE_BY_STRIKE = "/options/v1/analytics/strike"
+EXPOSURE_BY_EXPIRATION = "/options/v1/analytics/expiration"
 UNUSUAL_TRADES = "/options/v1/unusual-trades"
 TICKERS = "/v3/reference/tickers"
 CONTRACTS = "/v3/reference/options/contracts"
@@ -105,6 +112,24 @@ def greeks(*, limit: int, underlying: str | None = None) -> Request:
         The path and query.
     """
     return GREEKS, {"underlying_ticker": underlying, "limit": limit}
+
+
+def exposure(
+    path: str, *, limit: int, underlying: str | None = None, day: date | None = None
+) -> Request:
+    """Return a request of one page of options exposure, by underlying, strike, or expiration.
+
+    Args:
+        path: `EXPOSURE_BY_UNDERLYING`, `EXPOSURE_BY_STRIKE`, or `EXPOSURE_BY_EXPIRATION`.
+        limit: The most rows on the page.
+        underlying: The underlying as sent (`underlying_ticker`), such as `"SPX"` or `"I:SPX"`,
+            to see which spelling Massive answers; None for every underlying.
+        day: The one trading day to read (`date`); None for every day, latest first.
+
+    Returns:
+        The path and query.
+    """
+    return path, {"underlying_ticker": underlying, "date": day, "limit": limit}
 
 
 def unusual_trades(*, limit: int) -> Request:

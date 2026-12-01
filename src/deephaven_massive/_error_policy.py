@@ -135,6 +135,12 @@ class ErrorPolicy:
             you named. Under `dm.OnError.LOG` and `dm.OnError.IGNORE`, the symbol gets no
             rows, the others are read, and `m.problems()` quotes Massive's code and message.
 
+            Such an answer may not last, so a `poll()` and a `fetch()` or `history()` of a
+            watchlist read the symbol again, as after a server error. The symbol fails only
+            once the answer has lasted `max_outage`, and only then does `dm.OnError.RAISE`
+            fail the table. A `fetch()` or `history()` of symbols in code or of `dm.ALL`
+            reads each symbol once, so under `dm.OnError.RAISE` it raises at once.
+
             A snapshot answers a ticker it can't serve with an `error` code in place of its
             data. Massive documents two codes, each under its own setting:
 

@@ -467,18 +467,15 @@ class PermanentError(MassiveError):
     errors whose cause is settled for the session or the request: a row that breaks its
     dataset's schema (`RowDataError`), a symbol table's row that is not Massive's ticker
     (`SymbolRowError`), a symbol Massive has no data for under
-    `unavailable_symbols=OnError.RAISE` (`UnavailableSymbolError`), a symbol Massive answered
-    with an error its documentation does not list, under `undocumented_errors=OnError.RAISE`
-    (`UndocumentedAnswerError`), and, in a `history()` or value-table read by symbol, a
-    parameter a symbol's path does not take (`UnsupportedParameterError`,
-    `_ingest/symbol_reads.py`).
+    `unavailable_symbols=OnError.RAISE` (`UnavailableSymbolError`), and, in a `history()` or
+    value-table read by symbol, a parameter a symbol's path does not take
+    (`UnsupportedParameterError`, `_ingest/symbol_reads.py`).
 
     A `poll()` table fails with any of them except `UnsupportedParameterError` rather than
     retrying it every cycle. `UnsupportedParameterError` never reaches a `poll()` cycle: the
     read by symbol records it as that symbol's failure, so it fails only its own symbol and the
-    read goes on with the others. `RowDataError`, `UnavailableSymbolError`, and
-    `UndocumentedAnswerError` are defined here, since the transports raise them and the
-    tables layer names them; `SymbolRowError` is the poll module's
+    read goes on with the others. `RowDataError` and `UnavailableSymbolError` are defined here,
+    since both transports raise them; `SymbolRowError` is the poll module's
     (`_tables/poll.py`). The fatal set of `poll()` names only this base, so every subclass
     fails the table.
 
@@ -896,7 +893,7 @@ class UnavailableSymbolError(PermanentError):
     """
 
 
-class UndocumentedAnswerError(PermanentError):
+class UndocumentedAnswerError(MassiveError):
     """Massive's answer for a symbol is an `error` its documentation does not list.
 
     Internal: not exported from `dm`; raised as the `MassiveError` it is. A snapshot answers a
@@ -907,10 +904,16 @@ class UndocumentedAnswerError(PermanentError):
     code and message quoted, `status` None (the row came in an HTTP 200), and
     `ErrorSource.MASSIVE`. The tables layer names it to give the symbol its
     `undocumented_errors` cause (`_tables/symbol_retry.py`), and its setting decides whether
-    the symbol fails alone or the whole call or table does (`_tables/call_failure.py`). The
-    same request would get the same answer, so the symbol is not asked again until it is
-    removed and added back, or the call is made again.
+    the symbol fails alone or the whole call or table does (`_tables/call_failure.py`).
+
+    The library cannot tell whether such an answer lasts, so the error is `is_retryable`, as
+    a server error is: a read that reads a symbol again (a `poll()`, a followed `fetch()` or
+    `history()`) reads it again on its retry schedule, and the symbol fails for good only once
+    the answer has lasted `MassiveConfig.max_outage` (`_tables/symbol_retry.py`). A static
+    call reads each symbol once, so there the answer is final for the call.
     """
+
+    default_is_retryable = True
 
 
 class SessionClosedError(MassiveError):

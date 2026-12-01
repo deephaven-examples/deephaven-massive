@@ -427,23 +427,31 @@ def split_failures(
         order: The symbols, in the order the call's failure is chosen by.
         policy: The call's resolved policy.
 
+    Only a `poll()` cycle splits so, and a `poll()` reads a symbol whose failure may pass
+    (`is_retryable`) again: such a failure fails the table only once it is final, which the
+    symbol's run decides (`_tables/poll_symbols.py`), so it is never the call's failure here.
+
     Returns:
         Each failure that is the symbol's own: every one but those that fail the call and
         are listed where they were found, or fail it whatever the symbol (a refusal of the
         feed, HTTP 404 under `RAISE`, a withheld or unrequested row under `RAISE`); a refused
         symbol under `refused_symbols=RAISE` is its own and fails the call too. And the first
-        failure, in `order`, that fails the call (`fails_call`), or None: Massive's answer
-        about a symbol (a refusal, or an error its documentation does not show), while
-        another symbol did not fail, ends with the setting that reads the others
-        (`answer_raised`).
+        failure, in `order`, that fails the call (`fails_call`) and may not pass, or None: a
+        refusal of a symbol, while another symbol did not fail, ends with the setting that
+        reads the others (`answer_raised`).
     """
     fatal = next(
-        (name for name in order if name in failed and fails_call(failed[name], policy)), None
+        (
+            name
+            for name in order
+            if name in failed and not failed[name].is_retryable and fails_call(failed[name], policy)
+        ),
+        None,
     )
     own = {
         name: error
         for name, error in failed.items()
-        if is_massive_answer(error) or not fails_call(error, policy)
+        if is_massive_answer(error) or error.is_retryable or not fails_call(error, policy)
     }
     if fatal is None:
         return own, None

@@ -60,7 +60,7 @@ def test_the_call_fails_with_an_undocumented_answer_that_names_its_own_setting()
     assert (raised.status, raised.source, raised.is_retryable) == (
         None,
         dm.ErrorSource.MASSIVE,
-        False,
+        True,
     )
     assert call_failure("AAPL", answer, DEFAULT_POLICY) is None
 

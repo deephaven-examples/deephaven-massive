@@ -12,7 +12,7 @@ import weakref
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
-from typing import Any
+from typing import Any, Final
 
 import pyarrow as pa
 import pytest
@@ -4286,6 +4286,11 @@ _RAISED_CAUSES: dict[str, tuple[Any, str, list[str], Reply]] = {
 }
 
 
+_RETRIED_CAUSES: Final = frozenset({"undocumented_errors"})
+"""The causes of `_RAISED_CAUSES` whose symbol is read again until it has failed for
+`max_outage`."""
+
+
 def _raised_cause_poll(
     cause: str,
     *,
@@ -4318,11 +4323,23 @@ def test_a_symbols_problem_under_raise_fails_the_poll(
     dh_to_pylist: ToPylist,
 ) -> None:
     # One symbol's problem fails the whole table when its cause is set to RAISE, as asked.
+    # Massive's unexplained answer may pass, so its symbol is read again each cycle, and fails
+    # the table only once the answer has lasted max_outage: 300 s, five cycles after the first.
     policy = dm.ErrorPolicy(**{cause: dm.OnError.RAISE})
     m, table = _raised_cause_poll(
         cause, policy=policy, fake_rest=fake_rest, monkeypatch=monkeypatch, clock=clock
     )
     try:
+        if cause in _RETRIED_CAUSES:
+            path = _RAISED_CAUSES[cause][1]
+            until(lambda: bool(problems_of(m, dh_to_pylist, ProblemCause(cause))))
+            for cycle in range(1, 6):
+                assert not table.j_table.isFailed()
+                assert sum(r.target.startswith(path) for r in fake_rest.requests) == cycle
+                if cycle < 5:
+                    next_cycle(clock)
+            clock.wait_for_sleepers(1)
+            clock.advance(60.0)  # the sixth cycle, 300 s after the first, fails the table
         until(lambda: bool(table.j_table.isFailed()))
         until(lambda: streams_of(m, dh_to_pylist)[0]["State"] == "FAILED")
         (row,) = streams_of(m, dh_to_pylist)
@@ -4353,5 +4370,79 @@ def test_the_same_reply_under_the_default_policy_keeps_the_poll_running(
         assert (row["State"], row["Error"]) == ("RUNNING", None)
         assert problems_of(m, dh_to_pylist, ProblemCause(cause))
         assert problems_of(m, dh_to_pylist, ProblemCause.STREAM_FAILED) == []
+    finally:
+        m.close()
+
+
+def test_an_undocumented_answer_in_a_poll_of_all_under_raise_fails_it_once_it_lasts_max_outage(
+    *,
+    fake_rest: FakeRestServer,
+    monkeypatch: pytest.MonkeyPatch,
+    clock: FakeClock,
+    dh_to_pylist: ToPylist,
+) -> None:
+    # A poll of dm.ALL reads every ticker in one read. Under RAISE, Massive's unexplained
+    # answer for one of them fails each cycle that gets it, as a server error does, and the
+    # table fails only once those cycles have failed for max_outage: 300 s, five cycles on.
+    monkeypatch.setattr(_session, "CATALOG", Catalog((INDEX_SNAPSHOTS,)))
+    monkeypatch.setattr(poll, "CLOCK", clock)
+    m = dm.MassiveSession(
+        dm.MassiveConfig(
+            api_key="test-key",
+            rest_base_url=fake_rest.url,
+            on_error=dm.ErrorPolicy(undocumented_errors=dm.OnError.RAISE),
+        )
+    )
+    fake_rest.reply(INDEX_PATH, _RAISED_CAUSES["undocumented_errors"][3])
+    q = build_query(m._core, INDEX_SNAPSHOTS, query_type=FetchQuery, symbols=dm.ALL)
+    table = q.poll(60, mode=PollMode.REPLACE)
+    try:
+        until(lambda: bool(problems_of(m, dh_to_pylist, FAILED)))
+        for _ in range(4):
+            assert not table.j_table.isFailed()
+            next_cycle(clock)
+        assert not table.j_table.isFailed()
+        assert len(fake_rest.requests) == 5
+        clock.wait_for_sleepers(1)
+        clock.advance(60.0)  # the sixth cycle, 300 s after the first, fails the table
+        until(lambda: bool(table.j_table.isFailed()))
+        (row,) = streams_of(m, dh_to_pylist)
+        assert "has failed for 300 s" in row["Error"]
+        assert "Massive does not document the error DELISTED" in row["Error"]
+        assert problems_of(m, dh_to_pylist, ProblemCause.UNDOCUMENTED_ERRORS)
+    finally:
+        m.close()
+
+
+def test_a_symbol_whose_undocumented_answer_passes_gets_its_rows_at_a_later_cycle(
+    *,
+    fake_rest: FakeRestServer,
+    monkeypatch: pytest.MonkeyPatch,
+    clock: FakeClock,
+    dh_to_pylist: ToPylist,
+) -> None:
+    # Massive answers I:VIX with an error its documentation does not show, then with its data:
+    # the next cycle reads it again, the table gets its row, and its span ends.
+    m, table = _raised_cause_poll(
+        "undocumented_errors",
+        policy=None,
+        fake_rest=fake_rest,
+        monkeypatch=monkeypatch,
+        clock=clock,
+    )
+    fake_rest.reply(
+        INDEX_PATH,
+        Reply(envelope([{"ticker": "I:SPX", "value": 1.0}, {"ticker": "I:VIX", "value": 2.0}])),
+    )
+    try:
+        until(lambda: symbols_of(table, dh_to_pylist) == ["I:SPX"])
+        (span,) = problems_of(m, dh_to_pylist, ProblemCause.UNDOCUMENTED_ERRORS)
+        assert (span["Symbol"], span["EndedAt"]) == ("I:VIX", None)
+        next_cycle(clock)
+        until(lambda: symbols_of(table, dh_to_pylist) == ["I:SPX", "I:VIX"])
+        (span,) = problems_of(m, dh_to_pylist, ProblemCause.UNDOCUMENTED_ERRORS)
+        assert span["EndedAt"] is not None
+        (row,) = streams_of(m, dh_to_pylist)
+        assert (row["State"], row["Error"]) == ("RUNNING", None)
     finally:
         m.close()

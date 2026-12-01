@@ -9,14 +9,16 @@ long or longer after the run's first is final, with an error that names the limi
 (`outage_failure`). A failure no retry can fix, such as Massive's refusal of the symbol, is
 final at once. The limit is a threshold checked as each failure lands, not a wall-clock
 bound: the retry delays and each read's own length can carry a symbol past it before the
-failure that ends it lands.
+failure that ends it lands. Massive's answer with an error its documentation does not show
+(`UndocumentedAnswerError`) may pass too, so it is read again on the same schedule.
 
 A symbol that is retrying or has failed is a span of `m.problems()`, under the cause its state
 and error give (`span_cause`, `failure_cause`): a refusal of the symbol (an `EntitlementError`
 that is not the feed's) is `refused_symbols`, and Massive's answer with an error its
-documentation does not show (`UndocumentedAnswerError`) is `undocumented_errors`, each under
-a setting that decides how loudly it is logged (`is_massive_answer` names both); any other
-final failure is `symbol_read_failed`; a retry is `symbol_read_retrying`.
+documentation does not show (`UndocumentedAnswerError`) is `undocumented_errors` while it is
+retried and once it has failed, each under a setting that decides how loudly it is logged
+(`is_massive_answer` names both); any other final failure is `symbol_read_failed`; any other
+retry is `symbol_read_retrying`.
 
 This module holds that rule as a function over plain values (`next_step`) and the
 bookkeeping of one symbol's run (`SymbolRun`). Nothing here waits, reads, or touches a table:
@@ -141,11 +143,16 @@ def span_cause(state: SymbolReadState, error: MassiveError | None) -> ProblemCau
         error: Its latest failure, or None while it has none.
 
     Returns:
-        `symbol_read_retrying` while `RETRYING`; for `FAILED`, the cause of its failure
-        (`failure_cause`); None in every other state, which holds no span.
+        While `RETRYING`, `undocumented_errors` for Massive's answer with an error its
+        documentation does not show (`is_undocumented_answer`), whose setting decides how
+        loudly it is logged while it is retried too, else `symbol_read_retrying`; for
+        `FAILED`, the cause of its failure (`failure_cause`); None in every other state, which
+        holds no span.
     """
     match state:
         case SymbolReadState.RETRYING:
+            if is_undocumented_answer(error):
+                return ProblemCause.UNDOCUMENTED_ERRORS
             return ProblemCause.SYMBOL_READ_RETRYING
         case SymbolReadState.FAILED:
             return failure_cause(error)

@@ -47,10 +47,11 @@ fails after its cycles have failed that long. Any other failure makes it `FAILED
 That rule, and each symbol's count of reads and run of failures, is `_tables/symbol_retry.py`'s
 (`SymbolRun`); the coordinator keeps one per symbol and schedules the retries it decides.
 A `RETRYING` or `FAILED` symbol is a span of `m.problems()`: a refusal of the symbol is a
-`refused_symbols` span, and Massive's answer with an error its documentation does not show an
-`undocumented_errors` span, each carrying the call's setting; any other final failure is
-`symbol_read_failed`. A final failure is the symbol's alone unless its cause is set to `RAISE`
-(`call_failure.fails_call`), which fails the table too.
+`refused_symbols` span, and Massive's answer with an error its documentation does not show,
+which may pass and so is retried, an `undocumented_errors` span while it is retried and once it
+has failed, each carrying the call's setting; any other retry is `symbol_read_retrying`, and
+any other final failure `symbol_read_failed`. A final failure is the symbol's alone unless its
+cause is set to `RAISE` (`call_failure.fails_call`), which fails the table too.
 Removed, it is `REMOVED`: under `Reread.ALWAYS` an empty download replaces its rows in the
 result, freeing them, and a re-add reads it again; under `Reread.NEVER` its download is kept, so
 a re-add shows the earlier download at once, with no request. A `FAILED` symbol is read again

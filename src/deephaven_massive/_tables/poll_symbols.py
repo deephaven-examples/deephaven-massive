@@ -7,10 +7,12 @@ this module, at each cycle's start, which symbols the cycle reads (`PollSymbols.
 its end what their outcomes mean (`PollSymbols.settle`):
 
 - A symbol that answered is read again next cycle; HTTP 404 (no data) is an answer.
-- A failure that may pass (a 5xx after the client's retries, a timeout) makes the symbol
-  `RETRYING`: it is read again 2, 8, and 30 seconds later, then every minute, at the first
-  cycle that starts once its retry is due, and its keys stay in a `REPLACE` table. Once it has
-  failed for `MassiveConfig.max_outage` it is `FAILED`.
+- A failure that may pass (a 5xx after the client's retries, a timeout, Massive's answer with
+  an error its documentation does not show) makes the symbol `RETRYING`: it is read again 2,
+  8, and 30 seconds later, then every minute, at the first cycle that starts once its retry
+  is due, and its keys stay in a `REPLACE` table. Once it has failed for
+  `MassiveConfig.max_outage` it is `FAILED`, and only then does a cause set to `RAISE`
+  (`undocumented_errors`) fail the table (`call_failure.call_failure`).
 - Any other failure (Massive's refusal of the symbol, rows the library withheld every one of)
   makes it `FAILED` at once. A `FAILED` symbol is not read again, and its keys leave a
   `REPLACE` table, until it leaves the symbol list and comes back.
@@ -40,6 +42,7 @@ from typing import TYPE_CHECKING, assert_never
 
 from deephaven_massive._errors import copy_error, every_symbol_failed, failure_text, new_live_table
 from deephaven_massive._log_limits import bounded_list
+from deephaven_massive._tables.call_failure import call_failure
 from deephaven_massive._tables.symbol_read_rows import SymbolReadState
 from deephaven_massive._tables.symbol_retry import Failed, Retry, SymbolRun
 from deephaven_massive._tables.symbol_spans import SymbolSpans
@@ -105,8 +108,9 @@ class Settled:
 
     Attributes:
         spans: The snapshots of the symbols' spans that changed, for `m.problems()`.
-        fatal: The error the table fails with, or None: every symbol of the first cycle has
-            failed.
+        fatal: The error the table fails with, or None: the first symbol, in the cycle's
+            order, whose failure became final this cycle under a cause set to `RAISE`
+            (`call_failure.call_failure`), else every symbol of the first cycle has failed.
         answered: True when some symbol the cycle read answered, or the table lists no symbol:
             a good cycle. False when every listed symbol is waiting or has failed.
         failure: When no symbol answered, the first failure that may pass, which makes the
@@ -134,6 +138,7 @@ class PollSymbols:
         "_dropped",
         "_field",
         "_limit",
+        "_policy",
         "_runs",
         "_started",
         "_symbol_spans",
@@ -159,7 +164,8 @@ class PollSymbols:
             field: The column of the value table for a poll of values, which the spans name;
                 None for a poll of symbols.
             policy: The table's resolved policy, whose `refused_symbols` and
-                `undocumented_errors` decide how loudly such a symbol's span is logged.
+                `undocumented_errors` decide how loudly such a symbol's span is logged, and
+                whose setting of a final failure's cause decides whether it fails the table.
             limit: `MassiveConfig.max_outage`, in seconds.
             watched: For a refreshing table of symbols or values, its started watch and the
                 symbols the watch saw leave, which `due` forgets; `stop_watch` stops the
@@ -170,6 +176,7 @@ class PollSymbols:
         self._dataset = dataset
         self._field = field
         self._limit = limit
+        self._policy = policy
         self._runs: dict[str, SymbolRun] = {}
         self._started = False
         # The dropped names `take_dropped` drained for the cycle `due` is about to plan.
@@ -312,30 +319,53 @@ class PollSymbols:
             )
             self._call_time = None
         retryable: MassiveError | None = None
+        fatal: MassiveError | None = None
         may_pass: set[str] = set()
         for name in read:
             error = failures.get(name)  # only the failed symbols have an error
             if error is None:
                 continue
-            step = self._runs[name].failed(error, name=name, now=now, limit=self._limit)
-            match step:
-                case Retry():
-                    pass
-                case Failed():
-                    self._call_time_failed(name, step.error)
-                case _:
-                    assert_never(step)
+            final = self._failed(name, error, now=now)
+            if fatal is None and final is not None:
+                fatal = final
             if error.is_retryable:
                 may_pass.add(name)
                 if retryable is None:
                     retryable = error
         return Settled(
             spans=self._spans(at=at, since=since),
-            fatal=self._every_call_time_symbol_failed(),
+            fatal=self._every_call_time_symbol_failed() if fatal is None else fatal,
             answered=bool(answered) or (not read and not self._runs),
             failure=None if answered else retryable,
             may_pass=frozenset(may_pass),
         )
+
+    def _failed(self, name: str, error: MassiveError, *, now: float) -> MassiveError | None:
+        """Record a symbol's failed read, and return the table's failure if it fails the table.
+
+        A failure that may not pass was judged as the cycle read it (`split_failures`); one
+        that may pass is judged only once it is final, and then its cause's `RAISE` fails the
+        table (`call_failure.call_failure`).
+
+        Args:
+            name: The symbol.
+            error: Its read's failure.
+            now: When the failure landed, monotonic seconds.
+
+        Returns:
+            The error the table fails with, or None.
+        """
+        step = self._runs[name].failed(error, name=name, now=now, limit=self._limit)
+        match step:
+            case Retry():
+                return None
+            case Failed():
+                self._call_time_failed(name, step.error)
+                if not error.is_retryable:
+                    return None  # judged as the cycle read it
+                return call_failure(name, step.error, self._policy)
+            case _:
+                assert_never(step)
 
     def _spans(self, *, at: int, since: int) -> tuple[ProblemSpans, ...]:
         """Return the snapshot of each cause's spans that changed.

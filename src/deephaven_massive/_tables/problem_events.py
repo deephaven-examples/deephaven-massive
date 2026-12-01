@@ -204,7 +204,8 @@ CAUSES: Final[Mapping[ProblemCause, CauseTraits]] = MappingProxyType(
             span=True,
             summary="Massive answered the symbol with an `error` code its documentation doesn't "
             "list, so the library can't say what it means. `Detail` quotes Massive's code and "
-            "message.",
+            "message. A `poll()` or a watchlist reads the symbol again until the answer has "
+            "lasted `max_outage`.",
             fix="Ask Massive what the code means, quoting `Detail`. Remove the symbol if "
             "Massive keeps sending it.",
         ),

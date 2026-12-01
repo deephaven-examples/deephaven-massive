@@ -320,9 +320,10 @@ class MassiveConfig:
             - A `poll()` table's outage is the time its polls keep failing or waiting for
               Massive's answer.
 
-            A symbol whose reads keep failing with a temporary error stops being read after
-            `max_outage`, in a `poll()` and in a `fetch()` or `history()` of a watchlist. Its
-            row in `m.problems()` says why.
+            A symbol whose reads keep failing with a temporary error, or with an `error` code
+            Massive's documentation doesn't list, stops being read after `max_outage`, in a
+            `poll()` and in a `fetch()` or `history()` of a watchlist. Its row in
+            `m.problems()` says why.
 
             A failed table stays failed, so call the method again for a new one. See
             https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/troubleshooting.md#live-table-messages.

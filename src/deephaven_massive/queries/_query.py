@@ -547,11 +547,12 @@ class Query:
 
         Raises:
             MassiveError: The first symbol's error, retryable only when every symbol's is,
-                when every symbol failed. Else the first symbol's failure, in call order, whose
-                cause the call set to `RAISE` (`call_failure.call_failure`), such as a refused
-                symbol under `refused_symbols=RAISE` or one Massive answered with an
-                undocumented error under `undocumented_errors=RAISE`. A failure of every
-                symbol alike (a
+                when every symbol failed. Else the first symbol's failure, in call order, that
+                may not pass and whose cause the call set to `RAISE`
+                (`call_failure.call_failure`), such as a refused symbol under
+                `refused_symbols=RAISE`. A failure that may pass, such as Massive's answer with
+                an error its documentation does not show, is read again, and fails the table
+                only once it is final (`follow_coordinator`). A failure of every symbol alike (a
                 rejected key, a refusal of the feed, a closed session) propagates from the read.
         """
         began_at = int(follow_coordinator.CLOCK.time() * 1e9)
@@ -566,7 +567,11 @@ class Query:
             first = every_symbol_failed([failed[name].error for name in call_time])
             raise first from failed[call_time[0]].error
         for name in call_time:
-            fatal = call_failure(name, failed[name].error, plan.policy) if name in failed else None
+            error = failed[name].error if name in failed else None
+            # A failure that may pass is read again, and judged once it is final.
+            if error is None or error.is_retryable:
+                continue
+            fatal = call_failure(name, error, plan.policy)
             if fatal is not None:
                 logger.debug("%s %s: %s fails the call: %s", self._spec.name, verb, name, fatal)
                 raise fatal

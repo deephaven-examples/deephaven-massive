@@ -1248,22 +1248,32 @@ def test_a_table_whose_every_call_time_symbol_is_refused_fails_with_the_refusal_
     assert stream(massive_session, drain, dh_to_pylist)["Error"] == answer(403)
 
 
+def gave_up_after_max_outage(m: dm.MassiveSession, error: str) -> str:
+    # The final error of a symbol that failed with `error` on every retry until max_outage.
+    return (
+        "AAPL has failed for 340 s, as long as "
+        f"max_outage={m._core.config.max_outage:.0f} s allows. The latest error: {error}"
+    )
+
+
 @pytest.mark.parametrize("setting", [dm.OnError.LOG, dm.OnError.IGNORE])
-def test_an_undocumented_answer_is_an_undocumented_errors_span_and_fails_only_itself(
+def test_an_undocumented_answer_is_retried_as_an_undocumented_errors_span_and_fails_only_itself(
     setting: dm.OnError,
     watchlist: Callable[..., InputTable],
     *,
     massive_session: dm.MassiveSession,
+    clock: FakeClock,
     drain: Callable[[], None],
     dh_to_pylist: ToList,
     problem_rows: Callable[[], list[dict[str, Any]]],
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    # Massive answers AAPL with an error its documentation does not show: AAPL alone fails,
-    # for good, as an undocumented_errors span carrying the setting, never refused_symbols
-    # (set to RAISE here, so a refusal would have failed the table). The span's alarm is the
-    # problem reporter's one WARNING under LOG and none under IGNORE: the coordinator itself
-    # logs the failure at DEBUG only.
+    # Massive answers AAPL with an error its documentation does not show. The answer may not
+    # last, so AAPL is read again on the retry schedule of a server error, and fails for good,
+    # alone, once it has lasted max_outage. Every span is undocumented_errors carrying the
+    # setting, never refused_symbols (set to RAISE here, so a refusal would have failed the
+    # table) or symbol_read_retrying. The alarm is the problem reporter's one WARNING under
+    # LOG and none under IGNORE: the coordinator itself logs the failure at DEBUG only.
     script = Script(massive_session)
     script.answers["AAPL"] = [undocumented()]
     with caplog.at_level(logging.DEBUG, logger="deephaven_massive"):
@@ -1274,8 +1284,14 @@ def test_an_undocumented_answer_is_an_undocumented_errors_span_and_fails_only_it
             refused_symbols=dm.OnError.RAISE,
             undocumented_errors=setting,
         )
-        failed = wait_state(massive_session, "AAPL", SymbolReadState.FAILED)
         wait_state(massive_session, "MSFT", SymbolReadState.DONE)
+        retrying = wait_state(massive_session, "AAPL", SymbolReadState.RETRYING)
+        assert (retrying.error, retrying.attempts) == (UNDOCUMENTED, 1)
+        delays = run_out_retries(massive_session, script, clock=clock, name="AAPL")
+        assert delays == [2.0, 8.0, 30.0, 60.0, 60.0, 60.0, 60.0, 60.0]
+        failed = row(massive_session, "AAPL")
+        gave_up = gave_up_after_max_outage(massive_session, UNDOCUMENTED)
+        assert (failed.error, failed.attempts) == (gave_up, 9)
 
         def spans() -> list[tuple[object, ...]]:
             return [
@@ -1284,10 +1300,17 @@ def test_an_undocumented_answer_is_an_undocumented_errors_span_and_fails_only_it
                 if r["StreamId"] is not None
             ]
 
+        # Each wait for a retry is a span of its own, ended once the retry starts; the failed
+        # span stays open.
         until(
-            lambda: spans() == [("undocumented_errors", "AAPL", UNDOCUMENTED, setting.value, False)]
+            lambda: (
+                sorted(spans())
+                == [
+                    ("undocumented_errors", "AAPL", gave_up, setting.value, False),
+                    *[("undocumented_errors", "AAPL", UNDOCUMENTED, setting.value, True)] * 8,
+                ]
+            )
         )
-    assert (failed.error, failed.attempts) == (UNDOCUMENTED, 1)
     assert stream(massive_session, drain, dh_to_pylist)["Error"] is None
     until(lambda: {r["Ticker"] for r in dh_to_pylist(result)} == {"MSFT"})
     warnings = [r.getMessage() for r in caplog.records if r.levelno >= logging.WARNING]
@@ -1305,29 +1328,58 @@ def test_an_undocumented_answer_is_an_undocumented_errors_span_and_fails_only_it
     massive_session.release(result)
 
 
-def test_an_undocumented_answer_fails_the_table_under_its_own_raise(
+def test_an_undocumented_answer_that_passes_gives_the_symbol_its_rows(
     watchlist: Callable[..., InputTable],
     *,
     massive_session: dm.MassiveSession,
+    clock: FakeClock,
+    dh_to_pylist: ToList,
+    problem_rows: Callable[[], list[dict[str, Any]]],
+) -> None:
+    # Massive's unexplained answer lasts one read: the retry reads AAPL's rows, and its span
+    # ends.
+    script = Script(massive_session)
+    script.answers["AAPL"] = [undocumented(), SymbolRows(rows_of(massive_session, "AAPL", 2))]
+    result = follow(massive_session, watchlist("AAPL"), script)
+    wait_state(massive_session, "AAPL", SymbolReadState.RETRYING)
+    assert retry_after(massive_session, script, clock=clock, name="AAPL") == 2.0
+    wait_state(massive_session, "AAPL", SymbolReadState.DONE)
+    until(lambda: [r["Ticker"] for r in dh_to_pylist(result)] == ["AAPL", "AAPL"])
+    until(
+        lambda: (
+            [(r["Cause"], r["EndedAt"] is not None) for r in problem_rows()]
+            == [("undocumented_errors", True)]
+        )
+    )
+    massive_session.release(result)
+
+
+def test_an_undocumented_answer_fails_the_table_under_its_own_raise_once_it_lasts_max_outage(
+    watchlist: Callable[..., InputTable],
+    *,
+    massive_session: dm.MassiveSession,
+    clock: FakeClock,
     drain: Callable[[], None],
     dh_to_pylist: ToList,
 ) -> None:
-    # MSFT's read is held, so the table may still read another symbol: AAPL's answer fails it
-    # as RAISE asks, with the setting that reads the others, as a MassiveError that is no
+    # Under RAISE the table runs while AAPL is read again, and fails once AAPL's answer has
+    # lasted max_outage, with the setting that reads the others, as a MassiveError that is no
     # EntitlementError.
     script = Script(massive_session)
     script.answers["AAPL"] = [undocumented()]
-    gate = script.gates["MSFT"] = threading.Event()
     result = follow(
         massive_session, watchlist("AAPL", "MSFT"), script, undocumented_errors=dm.OnError.RAISE
     )
+    wait_state(massive_session, "MSFT", SymbolReadState.DONE)
+    wait_state(massive_session, "AAPL", SymbolReadState.RETRYING)
+    assert not result.j_table.isFailed()
+    run_out_retries(massive_session, script, clock=clock, name="AAPL")
     until(lambda: bool(result.j_table.isFailed()))
-    gate.set()
     row = stream(massive_session, drain, dh_to_pylist)
     assert row["Error"] == (
-        f"{UNDOCUMENTED} Remove AAPL, or, to read the others, pass "
-        "on_error=dm.ErrorPolicy(undocumented_errors=dm.OnError.LOG) to the call or to "
-        "dm.MassiveConfig."
+        f"{gave_up_after_max_outage(massive_session, UNDOCUMENTED)} Remove AAPL, or, to read "
+        "the others, pass on_error=dm.ErrorPolicy(undocumented_errors=dm.OnError.LOG) to the "
+        "call or to dm.MassiveConfig."
     )
     assert "EntitlementError" not in str(row["Error"])
 

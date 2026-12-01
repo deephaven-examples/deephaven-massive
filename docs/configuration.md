@@ -156,8 +156,9 @@ read them all from the same flat files. When Massive refuses a shared request, s
 A symbol fails when:
 
 - Massive refuses it.
-- Massive answers it with an error code its documentation doesn't list. See
-  [`on_error.undocumented_errors`](#setting-details).
+- Massive answers it with an error code its documentation doesn't list. A `poll()` or a
+  watchlist reads it again until that answer has lasted [`max_outage`](#setting-details).
+  See [`on_error.undocumented_errors`](#setting-details).
 - Its request keeps failing with a temporary error, such as HTTP 503. See
   [`max_outage`](#setting-details).
 - The library can't read any row Massive sent for it, in a `poll()`.
@@ -365,9 +366,10 @@ lasts `max_outage`:
 - A `poll()` table's outage is the time its polls keep failing or waiting for
   Massive's answer.
 
-A symbol whose reads keep failing with a temporary error stops being read after
-`max_outage`, in a `poll()` and in a `fetch()` or `history()` of a watchlist. Its
-row in `m.problems()` says why.
+A symbol whose reads keep failing with a temporary error, or with an `error` code
+Massive's documentation doesn't list, stops being read after `max_outage`, in a
+`poll()` and in a `fetch()` or `history()` of a watchlist. Its row in
+`m.problems()` says why.
 
 A failed table stays failed, so call the method again for a new one. See
 [Live table messages](troubleshooting.md#live-table-messages).
@@ -456,6 +458,12 @@ Massive's answer.
 Set `raise` when a call or table must not run without every symbol
 you named. Under `log` and `ignore`, the symbol gets no
 rows, the others are read, and `m.problems()` quotes Massive's code and message.
+
+Such an answer may not last, so a `poll()` and a `fetch()` or `history()` of a
+watchlist read the symbol again, as after a server error. The symbol fails only
+once the answer has lasted `max_outage`, and only then does `raise`
+fail the table. A `fetch()` or `history()` of symbols in code or of `dm.ALL`
+reads each symbol once, so under `raise` it raises at once.
 
 A snapshot answers a ticker it can't serve with an `error` code in place of its
 data. Massive documents two codes, each under its own setting:

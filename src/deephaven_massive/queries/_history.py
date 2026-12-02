@@ -254,7 +254,8 @@ class HistoryQuery(Query):
 
         Without `wait=True`, an error from Massive fails the table instead of raising: it is
         logged and shows in `Error` of `m.streams()`. A watchlist's table fails when every symbol
-        it held at the call fails for good, such as on a plan without the dataset.
+        it held at the call fails for good before any of them is read or leaves the watchlist,
+        such as on a plan without the dataset.
 
         Example:
             ::

@@ -2,7 +2,7 @@
 
 Thank you for helping. This page gets a development checkout running and points to the rules
 every change follows. [`AGENTS.md`](AGENTS.md) and the skills in [`.claude/skills/`](.claude/skills/) hold those
-rules, for people and coding agents alike; read `AGENTS.md` before your first pull request.
+rules, for people and coding agents alike; read `AGENTS.md` before you open your first pull request.
 
 ## Set up
 

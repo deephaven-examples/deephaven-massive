@@ -20,10 +20,10 @@ stays off until the owner turns it on (see the last section).
    publishing; the run's summary page then shows the notes the release would have.
    First reject any Release run already waiting for approval that you did not start, such as
    one an AI agent started: only one release runs at a time, so yours would queue behind it.
-2. **Approve the run.** The `release` and `pypi` environments each need a required reviewer's
-   approval. Once the tests pass, the run waits for `release`, to tag and release, and then,
-   when publishing to PyPI is on, for `pypi`. A dry run waits once, for `release`. Approve
-   each from the run's page (Review deployments). An unapproved run waits up to 30 days.
+2. **Approve the run.** Seconds after it starts, the run waits for a required reviewer of the
+   `release` environment to approve it, from the run's page (Review deployments). That one
+   approval covers the whole run, dry runs included; nothing runs before it. An unapproved
+   run waits up to 30 days.
 3. **Check the Release page.** The run takes about as long as CI, about half an hour. It ends
    with the tag `v0.1.0rc1` on the tested commit and the release on the repository's Releases
    page. Edit the release there to add a summary above the generated notes.
@@ -79,9 +79,8 @@ Between releases, a build of `main` gets a development version past the latest t
 3. **Tags and releases**: pushes the annotated tag `v<version>` on the exact commit the tests
    ran on, even if `main` has moved on since, then creates the GitHub Release with the CI
    build's wheel and sdist attached. A pre-release (`a`, `b`, `rc`) is marked as one, so GitHub
-   never shows it as the latest. The job runs in the `release` environment, which admits runs
-   from `main` only and waits for a reviewer's approval. It uses only the run's own
-   `GITHUB_TOKEN`; a tag pushed with that token starts no other workflow.
+   never shows it as the latest. It uses only the run's own `GITHUB_TOKEN`; a tag pushed with
+   that token starts no other workflow.
 4. **Publishes to PyPI**, only when turned on.
 
 The notes list the pull requests merged since the previous release, by title and number,
@@ -114,8 +113,9 @@ that one job, so no PyPI token is stored anywhere. To turn it on:
 1. On PyPI, under your account's Publishing settings, add a pending trusted publisher with
    project `deephaven-massive`, owner `deephaven-examples`, repository `deephaven-massive`, workflow
    `release.yml`, and environment `pypi`.
-2. The repository's `pypi` environment must exist, admit runs from `main` only, and require a
-   reviewer. The trusted publisher must name it, or its approval protects nothing.
+2. The repository's `pypi` environment must exist and admit runs from `main` only. The
+   trusted publisher must name it, so only the release workflow's approved runs on `main`
+   can publish.
 3. Flip the switch: under Settings, Secrets and variables, Actions, Variables, add the
    repository variable `PUBLISH_TO_PYPI` with the value `true`.
 

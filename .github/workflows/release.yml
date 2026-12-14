@@ -48,6 +48,12 @@ jobs:
     name: check the version and write the notes
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    environment:
+      # The one approval a release needs. The release environment admits runs from main only
+      # and waits for a required reviewer, so a run anyone with write access starts, an AI
+      # agent included, does nothing until a reviewer approves it, and every later job needs
+      # this one.
+      name: release
     permissions:
       contents: read
     outputs:
@@ -172,10 +178,7 @@ jobs:
     needs: [prepare, ci]
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    environment:
-      # The release environment admits runs from main only, so a copy of this workflow edited
-      # on another branch can't tag or release.
-      name: release
+    # No environment: this job holds no secret, and runs only after the approved prepare job.
     permissions:
       # Pushing the tag and creating the release, with this run's own GITHUB_TOKEN. A tag
       # pushed with that token starts no other workflow run, by GitHub's design.
@@ -256,7 +259,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment:
-      # The pypi environment admits runs from main only.
+      # The pypi environment admits runs from main only. It needs no reviewer: this job runs
+      # only after the approved prepare job. The PyPI trusted publisher names it.
       name: pypi
       url: https://pypi.org/project/deephaven-massive/${{ needs.prepare.outputs.version }}/
     permissions:

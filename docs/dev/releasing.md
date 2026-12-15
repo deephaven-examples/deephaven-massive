@@ -105,10 +105,11 @@ them. Testers install a candidate from its tag, as `docs/tester-guide.md` descri
   pass.
 - **A real problem before the tag**: nothing was tagged or released. Fix it in a pull request
   and run the workflow again with the same version.
-- **An upload rejected or expired**: the tag and the GitHub Release stay. To publish that
-  version after all, re-run the `publish to PyPI` job from the run's page, which asks for
-  approval again. Otherwise release the next version: releases are immutable, so the tag can't
-  be reused.
+- **An upload rejected or expired**: the tag and the GitHub Release stay. After a rejection,
+  to publish that version after all, re-run the `publish to PyPI` job from the run's page,
+  which asks for approval again. An upload that expired can't be re-run, since GitHub allows
+  re-runs only within 30 days of the run's start. Otherwise release the next version: releases
+  are immutable, so the tag can't be reused.
 - **A bad release after the fact**: release the next version. Deleting a GitHub Release and its
   tag is possible, but a version published to PyPI can never be uploaded again.
 

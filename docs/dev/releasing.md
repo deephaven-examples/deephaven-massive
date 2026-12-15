@@ -4,8 +4,8 @@ A release is one manual run of the Release workflow, `.github/workflows/release.
 given the version to release. The git tag is the only source of the package's version, so no
 file is edited to release. The run tests `main`'s newest commit, builds the package with that
 version, and only when everything passes tags the commit and creates a GitHub Release with
-generated notes and the wheel and sdist attached. Publishing to PyPI is part of the workflow but
-stays off until the owner turns it on (see the last section).
+generated notes and the wheel and sdist attached. Publishing to PyPI is part of the workflow; it
+runs only when the owner turns it on, and only after a reviewer approves (see the last section).
 
 ## Cut a release
 
@@ -18,9 +18,21 @@ stays off until the owner turns it on (see the last section).
 
    Add `-f dry_run=true` (or tick **dry run**) to do everything except tagging, releasing, and
    publishing; the run's summary page then shows the notes the release would have.
-2. **Check the Release page.** The run takes about as long as CI, about half an hour. It ends
-   with the tag `v0.1.0rc1` on the tested commit and the release on the repository's Releases
-   page. Edit the release there to add a summary above the generated notes.
+   First reject any Release run already waiting for approval that you did not start, such as
+   one an AI agent started: only one release runs at a time, so yours would queue behind it,
+   and a later run cancels yours while it is queued. A run waiting for approval has already
+   tagged and released, so its version is taken: yours must be greater.
+2. **Check the Release page.** After about half an hour, as long as CI takes, the tag
+   `v0.1.0rc1` is on the tested commit and the release is on the repository's Releases page.
+   Edit the release there to add a summary above the generated notes. When publishing is on,
+   the run is not over yet: it waits for step 3.
+3. **Approve the upload to PyPI**, when publishing is on. The `publish to PyPI` job waits for a
+   required reviewer of the `pypi` environment; GitHub notifies the reviewers. Check the
+   version in the run's summary ("Release notes for v..."), then approve the job from the run's
+   page (Review deployments). Every attempt of the job asks again, re-runs included. A dry run
+   publishes nothing and asks for no approval. An unapproved job fails after 30 days. By then
+   the run has already tagged and released, so rejecting the upload, or letting it expire,
+   leaves the tag and the release in place; see below.
 
 ## Versions
 
@@ -76,7 +88,7 @@ Between releases, a build of `main` gets a development version past the latest t
    never shows it as the latest. The run uses only its own `GITHUB_TOKEN`, in that one job; a
    tag pushed with that token starts no other workflow. The job runs in the `release`
    environment, which admits runs from `main` only.
-4. **Publishes to PyPI**, only when turned on.
+4. **Publishes to PyPI**, only when turned on, and only after a reviewer approves.
 
 The notes list the pull requests merged since the previous release, by title and number,
 under Features, Fixes, Docs, Tests, Refactors and Chores (CI and dependency changes count as
@@ -93,22 +105,32 @@ them. Testers install a candidate from its tag, as `docs/tester-guide.md` descri
 
 - **A flaky job**: re-run the failed jobs from the run's page; the release follows when they
   pass.
-- **A real problem**: nothing was tagged or released. Fix it in a pull request and run the
-  workflow again with the same version.
+- **A real problem before the tag**: nothing was tagged or released. Fix it in a pull request
+  and run the workflow again with the same version.
+- **An upload rejected or expired**: the tag and the GitHub Release stay. After a rejection,
+  to publish that version after all, re-run the `publish to PyPI` job from the run's page,
+  which asks for approval again; GitHub allows re-runs only within 30 days of the run's start,
+  so an upload that expired can't be re-run. Otherwise release the next version: releases are
+  immutable, so the tag can't be reused.
 - **A bad release after the fact**: release the next version. Deleting a GitHub Release and its
-  tag is possible, but a version published to PyPI can never be uploaded again.
+  tag is possible, but the tag's name can't be reused, and a version published to PyPI can
+  never be uploaded again.
 
 ## Publishing to PyPI
 
-Publishing is off. The `publish to PyPI` job runs only when the repository variable
-`PUBLISH_TO_PYPI` is exactly `true`; otherwise it shows as skipped, as it does on every dry
-run. It uses PyPI's trusted publishing: PyPI accepts a short-lived token that GitHub signs for
-that one job, so no PyPI token is stored anywhere. To turn it on:
+The `publish to PyPI` job runs only when the repository variable `PUBLISH_TO_PYPI` is exactly
+`true`; otherwise it shows as skipped, as it does on every dry run. It uses PyPI's trusted
+publishing: PyPI accepts a short-lived token that GitHub signs for that one job, so no PyPI
+token is stored anywhere. To turn it on:
 
 1. On PyPI, under your account's Publishing settings, add a pending trusted publisher with
    project `deephaven-massive`, owner `deephaven-examples`, repository `deephaven-massive`, workflow
    `release.yml`, and environment `pypi`.
-2. The repository's `pypi` environment must exist and admit runs from `main` only.
+2. The repository's `pypi` environment must exist, admit runs from `main` only, and require a
+   reviewer. The trusted publisher must name it, or its approval protects nothing. The infra
+   Terraform sets the reviewer: check under Settings, Environments, `pypi` that it is there
+   before relying on it, and before giving an AI agent write access. Until it is, an upload
+   waits for no one. Repository admins can still skip the approval.
 3. Flip the switch: under Settings, Secrets and variables, Actions, Variables, add the
    repository variable `PUBLISH_TO_PYPI` with the value `true`.
 

@@ -166,6 +166,7 @@ jobs:
     uses: ./.github/workflows/ci.yml
     with:
       release-version: ${{ needs.prepare.outputs.version }}
+      release: release
 
   release:
     name: tag and create the GitHub Release

@@ -34,6 +34,14 @@ on:
           wheel check fails unless both carry it.
         type: string
         required: true
+      release:
+        description: >-
+          Always "release", passed as a literal by the release workflow, so a release run is
+          recognized even if the version were empty. A release run restores no uv cache: any
+          job run on main, the Claude agent's included, can write cache entries a run on main
+          restores, and every job of the release run can reach the artifact it publishes.
+        type: string
+        required: true
 
 concurrency:
   # One run per pull request, and one per event kind on main: a new push cancels the run it
@@ -219,7 +227,8 @@ jobs:
         if: steps.decide.outputs.lint == 'true'
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          enable-cache: true
+          # No cache in a release run; see the release input above.
+          enable-cache: ${{ inputs.release == '' }}
           # No uv.lock is committed; key the cache on the declared dependencies.
           cache-dependency-glob: pyproject.toml
       - name: Set up Python
@@ -268,7 +277,8 @@ jobs:
       - name: Install uv
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          enable-cache: true
+          # No cache in a release run; see the release input above.
+          enable-cache: ${{ inputs.release == '' }}
           # No uv.lock is committed; key the cache on the declared dependencies.
           cache-dependency-glob: pyproject.toml
       - name: Set up Python ${{ matrix.python-version }}
@@ -329,7 +339,8 @@ jobs:
       - name: Install uv
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          enable-cache: true
+          # No cache in a release run; see the release input above.
+          enable-cache: ${{ inputs.release == '' }}
           # No uv.lock is committed; key the cache on the declared dependencies.
           cache-dependency-glob: pyproject.toml
       - name: Set up Python 3.11
@@ -377,7 +388,8 @@ jobs:
       - name: Install uv
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          enable-cache: true
+          # No cache in a release run; see the release input above.
+          enable-cache: ${{ inputs.release == '' }}
           # No uv.lock is committed; key the cache on the declared dependencies.
           cache-dependency-glob: pyproject.toml
       - name: Set up Python
@@ -499,7 +511,8 @@ jobs:
       - name: Install uv
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          enable-cache: true
+          # No cache in a release run; see the release input above.
+          enable-cache: ${{ inputs.release == '' }}
           # No uv.lock is committed; key the cache on the declared dependencies.
           cache-dependency-glob: pyproject.toml
       - name: Set up Python
@@ -542,7 +555,8 @@ jobs:
       - name: Install uv
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          enable-cache: true
+          # No cache in a release run; see the release input above.
+          enable-cache: ${{ inputs.release == '' }}
           # No uv.lock is committed; key the cache on the declared dependencies.
           cache-dependency-glob: pyproject.toml
       - name: Set up Python

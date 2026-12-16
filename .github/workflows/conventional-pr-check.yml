@@ -51,7 +51,7 @@ jobs:
           fi
           python3 -I scripts/check_pr_title.py "${args[@]}" -- "$PR_TITLE"
 
-      - uses: marocchino/sticky-pull-request-comment@5770ad5eb8f42dd2c4f34da00c94c5381e49af88 # v3.0.5
+      - uses: marocchino/sticky-pull-request-comment@ce9fea08e4be7d9049893dc16adce10d344b6b2c # v4.0.0
         # A failed step stops the job unless a later step asks to run anyway; this one posts
         # the problems the check found.
         if: always() && (steps.lint_pr_title.outputs.error_message != null)
@@ -64,7 +64,7 @@ jobs:
 
       # Delete a previous comment once the title meets the standard.
       - if: ${{ steps.lint_pr_title.outputs.error_message == null }}
-        uses: marocchino/sticky-pull-request-comment@5770ad5eb8f42dd2c4f34da00c94c5381e49af88 # v3.0.5
+        uses: marocchino/sticky-pull-request-comment@ce9fea08e4be7d9049893dc16adce10d344b6b2c # v4.0.0
         with:
           header: pr-title-lint-error
           delete: true
@@ -129,7 +129,7 @@ jobs:
           python3 -I scripts/check_pr_body.py --body-file "$RUNNER_TEMP/body.md" \
             --diff-file "$RUNNER_TEMP/diff.patch" "${args[@]}"
 
-      - uses: marocchino/sticky-pull-request-comment@5770ad5eb8f42dd2c4f34da00c94c5381e49af88 # v3.0.5
+      - uses: marocchino/sticky-pull-request-comment@ce9fea08e4be7d9049893dc16adce10d344b6b2c # v4.0.0
         if: always() && (steps.lint_pr_body.outputs.error_message != null)
         with:
           header: pr-body-lint-error
@@ -139,7 +139,7 @@ jobs:
             ${{ steps.lint_pr_body.outputs.error_message }}
 
       - if: ${{ steps.lint_pr_body.outputs.error_message == null }}
-        uses: marocchino/sticky-pull-request-comment@5770ad5eb8f42dd2c4f34da00c94c5381e49af88 # v3.0.5
+        uses: marocchino/sticky-pull-request-comment@ce9fea08e4be7d9049893dc16adce10d344b6b2c # v4.0.0
         with:
           header: pr-body-lint-error
           delete: true

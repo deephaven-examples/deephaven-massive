@@ -1285,6 +1285,58 @@ def test_what_massive_calls_the_overnight_stock_session(
     )
 
 
+@pytest.mark.requests(6)
+def test_the_daily_open_close_has_the_first_overnight_price(
+    live_session: dm.MassiveSession,
+    *,
+    live_rest: RestClient,
+    previous_trading_day: date,
+    table_rows: TableRows,
+    evidence: Evidence,
+) -> None:
+    """Whether Massive sends a stock's `overnightTrading`, and `OvernightTrading` holds it.
+
+    Reads SPY's and AAPL's open and close of the last trading day before the run through the wire
+    client and through the library (4 requests), and each stock's first trade from 21:00 New
+    York time the evening before (2 requests), which Massive's text ("The first price of the
+    ticker symbol in overnight trading.") suggests the value is. Passes when each reply has a
+    number under `overnightTrading` and the library's column holds the same number; both stocks
+    trade every night. The first trade is recorded beside it, not asserted, since Massive's
+    page doesn't say which trades count. A refusal skips the test, quoting Massive.
+    """
+    day = previous_trading_day
+    evening = datetime.combine(day - timedelta(days=1), streams.OVERNIGHT_OPEN, _NEW_YORK)
+    held: dict[str, tuple[object, object]] = {}
+    for symbol in ("SPY", "AAPL"):
+        page = live_rest.get(
+            source(Transport.REST, "/v1/open-close/{stocksTicker}/{date}"),
+            {"stocksTicker": symbol, "date": day},
+            {},
+            bucket="stocks",
+        )
+        body: Any = page.body
+        [row] = table_rows(live_session.stocks.daily_open_close(symbol, day).fetch(wait=True))
+        held[symbol] = (body.get("overnightTrading"), row["OvernightTrading"])
+        first = live_rest.get(
+            source(Transport.REST, "/v3/trades/{stocksTicker}"),
+            {"stocksTicker": symbol},
+            {
+                "timestamp.gte": int(evening.timestamp()) * 10**9,
+                "sort": "timestamp",
+                "order": "asc",
+                "limit": 1,
+            },
+            bucket="stocks",
+        ).rows
+        evidence(
+            f"{symbol} {day}: overnightTrading and OvernightTrading {held[symbol]}, "
+            f"preMarket {body.get('preMarket')}; first trade from {evening}: {first}"
+        )
+    for symbol, (sent, column) in held.items():
+        assert isinstance(sent, (int, float)), f"Massive sent no overnightTrading for {symbol}"
+        assert column == sent
+
+
 def _ended_trading_day(wall: datetime) -> date:
     """Return the latest trading day whose after-hours session has ended by a New York time.
 

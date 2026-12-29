@@ -1277,6 +1277,83 @@ def test_open_interest_by_underlying_names_an_index_as_the_contracts_reference_d
     evidence(f"problems: {[(r['Cause'], r['Symbol'], r['Detail']) for r in problems]}")
 
 
+@pytest.mark.requests(5)
+def test_an_option_s_daily_open_close_holds_massive_s_overnight_price(
+    live_session: dm.MassiveSession,
+    *,
+    live_rest: RestClient,
+    rest_rows: RestRows,
+    previous_trading_day: date,
+    table_rows: TableRows,
+    evidence: Evidence,
+) -> None:
+    """`OvernightTrading` of a traded option holds what Massive sends, a null where it sends none.
+
+    Picks a SPY call near the money (`_listed_calls`), then reads its open and close of the last
+    trading day before the run through the wire client and through the library. Records whether
+    Massive sent `overnightTrading`: its page documents the field, but a contract that did not
+    trade overnight may lack it, so a missing field passes with a null. A refusal skips the
+    test, quoting Massive.
+    """
+    contract = _listed_calls(live_rest, rest_rows, evidence)["SPY"][0]
+    page = live_rest.get(
+        source(Transport.REST, "/v1/open-close/{optionsTicker}/{date}"),
+        {"optionsTicker": contract, "date": previous_trading_day},
+        {},
+        bucket="options",
+    )
+    body: Any = page.body
+    [row] = table_rows(
+        live_session.options.daily_open_close(contract, previous_trading_day).fetch(wait=True)
+    )
+    evidence(f"{contract} {previous_trading_day}: wire {body}; column {row['OvernightTrading']}")
+    assert row["Close"] == body["close"]
+    assert row["OvernightTrading"] == body.get("overnightTrading")
+
+
+@pytest.mark.requests(2)
+def test_open_interest_falls_on_the_trading_day_after_a_monthly_expiration(
+    live_session: dm.MassiveSession, *, table_rows: TableRows, evidence: Evidence
+) -> None:
+    """Whether open interest is dated by its day of publication, as the `Date` column says.
+
+    OPRA publishes each figure in the morning, for the previous session's close. The contracts
+    of a monthly expiration leave the total at that Friday's close, so a total dated by its
+    publication falls on the next trading day, and one dated by its session falls on the Friday
+    itself. Reads AAPL's `m.options.open_interest_by_underlying()` and its
+    `exposure_by_underlying()` from two trading days before the latest monthly expiration that
+    a trading day has followed, to that next trading day, and records the totals. Passes when, in
+    both, the largest daily fall is on the trading day after the expiration. A refusal skips the
+    test, quoting Massive.
+    """
+    today = calendar.today()
+    expiry = _monthly_expiry_after(today.replace(day=1) - timedelta(days=1))
+    if calendar.trading_day_after(expiry) >= today:
+        expiry = _monthly_expiry_after((today.replace(day=1) - timedelta(days=32)).replace(day=1))
+    after = calendar.trading_day_after(expiry)
+    first = calendar.trading_day_before(calendar.trading_day_before(expiry))
+    options = live_session.options
+    reads = {
+        "open_interest_by_underlying": options.open_interest_by_underlying(
+            "AAPL", start=first, end=after
+        ),
+        "exposure_by_underlying": options.exposure_by_underlying("AAPL", start=first, end=after),
+    }
+    steepest: dict[str, str] = {}
+    for name, query in reads.items():
+        totals = {
+            str(r["Date"]): int(r["OpenInterest"]) for r in table_rows(query.fetch(wait=True))
+        }
+        evidence(f"{name}, expiration {expiry}: {dict(sorted(totals.items()))}")
+        days = sorted(totals)
+        assert days[0] == first.isoformat(), f"{name} lacks {first}"
+        assert days[-1] == after.isoformat(), f"{name} lacks {after}"
+        steepest[name] = min(
+            days[1:], key=lambda day: totals[day] - totals[days[days.index(day) - 1]]
+        )
+    assert set(steepest.values()) == {after.isoformat()}, steepest
+
+
 _EXPOSURE_PATHS = (
     option_requests.EXPOSURE_BY_UNDERLYING,
     option_requests.EXPOSURE_BY_STRIKE,

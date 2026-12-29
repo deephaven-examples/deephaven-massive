@@ -459,7 +459,7 @@ def test_a_handshake_that_breaks_protocol_is_logged_and_retried(
     assert record.getMessage() == (
         f"The handshake with {fake_ws_server.url()} broke protocol. {LIBRARY_BUG_REPORT}"
     )
-    assert record.exc_info is not None
+    assert record.exc_info
     assert isinstance(record.exc_info[1], ValueError)
     if drifted_handshake is not None:
         assert str(record.exc_info[1]) == drifted_handshake

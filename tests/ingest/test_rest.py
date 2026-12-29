@@ -2085,7 +2085,9 @@ def test_symbols_route_to_their_class_path_and_send_only_its_parameters(
         "limit": ["5000"],
         "timespan": ["day"],
         "window": ["50"],
-        "timestamp.gte": ["1704067200000"],  # the indicators count milliseconds
+        # The indicators count milliseconds. `start` is 19:00 New York time on the evening before,
+        # and the first daily value that starts after it is stamped 2024-01-01 00:00 there.
+        "timestamp.gte": ["1704085200000"],
     }
     assert requests["/v1/indicators/sma/X:BTCUSD"]["timespan"] == ["day"]
     assert [(r["Symbol"], r["Value"]) for r in out] == [("AAPL", 185.0), ("X:BTCUSD", 97000.0)]

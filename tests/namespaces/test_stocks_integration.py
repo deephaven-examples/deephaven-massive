@@ -14,6 +14,8 @@ brings, so it fails as expected while the problem lasts, and a pass means Massiv
 
 from __future__ import annotations
 
+import calendar
+import itertools
 import logging
 import time
 from datetime import UTC, date, datetime, timedelta
@@ -103,7 +105,12 @@ _STREAM_WAIT = 60.0
 
 
 def _bars(
-    rest_rows: RestRows, span: str, *, multiplier: int, bounds: tuple[object, object]
+    rest_rows: RestRows,
+    span: str,
+    *,
+    multiplier: int,
+    bounds: tuple[object, object],
+    adjusted: bool = True,
 ) -> list[dict[str, Any]]:
     """Read raw aggregate bars of the test symbol from the range endpoint, unfiltered.
 
@@ -112,7 +119,7 @@ def _bars(
     """
     params = {"stocksTicker": _SYMBOL, "multiplier": multiplier, "timespan": span}
     params |= {"from": bounds[0], "to": bounds[1]}
-    return rest_rows(_RANGE, params, {"sort": "asc", "limit": 50_000})
+    return rest_rows(_RANGE, params, {"adjusted": adjusted, "sort": "asc", "limit": 50_000})
 
 
 def _stream_evidence(
@@ -495,6 +502,8 @@ _ACROSS_THE_CHANGE: Final = (date(2026, 12, 2), date(2026, 12, 28))
 """A range of stock days across 2026-12-07, the first trading day that opens at 21:00 New York
 time on the evening before. It holds weekends, the 2026-12-24 half day, and the Christmas
 holiday."""
+_CHANGE_WEEKS: Final = (date(2026, 11, 16), date(2026, 12, 25))
+"""Six whole weeks across 2026-12-07, three before it and three from it on."""
 _CHANGE_WEEKEND: Final = (date(2026, 12, 4), date(2026, 12, 8))
 """The last trading day before the change, the weekend, and the first two days after it."""
 
@@ -524,16 +533,60 @@ def _assert_one_bar_a_trading_day(
     """
     found = sorted((r["Date"], r["TimestampStart"], r["TimestampEnd"]) for r in rows)
     evidence(f"{what} {span[0]} to {span[1]}: {len(found)} bars, {[row[0] for row in found]}")
-
-    def midnight_ns(day: date) -> int:
-        return int(datetime.combine(day, clock_time(0), _NEW_YORK).timestamp()) * 1_000_000_000
-
     days = _trading_days(span)
     expected = [
-        (day.isoformat(), midnight_ns(day), midnight_ns(day + timedelta(days=1))) for day in days
+        (day.isoformat(), _midnight_ns(day), _midnight_ns(day + timedelta(days=1))) for day in days
     ]
     assert found == expected, f"{what}: not one bar for each trading day, on its day"
     return {date.fromisoformat(r["Date"]): float(r["Close"]) for r in rows}
+
+
+def _midnight_ns(day: date) -> int:
+    """Return 00:00 New York time of a day, in epoch nanoseconds.
+
+    Returns:
+        The instant.
+    """
+    return int(datetime.combine(day, clock_time(0), _NEW_YORK).timestamp()) * 1_000_000_000
+
+
+def _assert_bars_are_their_days(
+    rows: Sequence[Mapping[str, Any]],
+    windows: Sequence[DaySpan],
+    *,
+    rest_rows: RestRows,
+    evidence: Evidence,
+) -> None:
+    """Assert that the library returned one long stock bar per window, made of the window's days.
+
+    Args:
+        rows: The library's as-traded bars of the test symbol.
+        windows: The windows expected, oldest first: each one's first day, and the day after its
+            last.
+        rest_rows: Reads Massive's raw 1-day bars of the same days.
+        evidence: Records each bar beside its days.
+    """
+    bars = sorted(rows, key=lambda row: row["TimestampStart"])
+    found = [(r["Date"], r["TimestampStart"], r["TimestampEnd"]) for r in bars]
+    expected = [(None, _midnight_ns(start), _midnight_ns(after)) for start, after in windows]
+    evidence(f"{len(found)} bars for {len(expected)} windows from {windows[0][0]}: {found}")
+    assert found == expected, "not one bar for each window, on its days"
+    raw = _bars(
+        rest_rows,
+        "day",
+        multiplier=1,
+        bounds=(windows[0][0], windows[-1][1]),
+        adjusted=False,
+    )
+    for bar, (start, after) in zip(bars, windows, strict=True):
+        days = [r for r in raw if start <= _bar_date(r["t"]) < after]
+        assert days, f"Massive sent no 1-day bar from {start} to {after}"
+        volume = sum(float(r["v"]) for r in days)
+        sums = (float(days[0]["o"]), float(days[-1]["c"]), volume)
+        kept = (float(bar["Open"]), float(bar["Close"]), float(bar["Volume"]))
+        evidence(f"{start} to {after}: bar {kept}, its {len(days)} days {sums}")
+        assert kept[:2] == pytest.approx(sums[:2], rel=_SAME_PRICE), f"the prices from {start}"
+        assert kept[2] == pytest.approx(sums[2], rel=_SAME_VOLUME), f"the volume from {start}"
 
 
 @pytest.mark.verifies("50")
@@ -578,6 +631,66 @@ def test_rest_day_bars_keep_their_trading_day_across_the_evening_open(
             evidence(f"{day} closes: raw {sent}, range {closes[day]}, grouped daily {close}")
             assert sent == [pytest.approx(close, rel=_SAME_PRICE)], f"grouped daily of {day}"
             assert sent == [pytest.approx(closes[day], rel=_SAME_PRICE)], f"the range of {day}"
+
+
+@pytest.mark.verifies("33")
+@pytest.mark.requests(2)
+@pytest.mark.parametrize("multiplier", [1, 2])
+def test_week_bars_keep_their_week_across_the_evening_open(
+    live_session: dm.MassiveSession,
+    *,
+    multiplier: int,
+    rest_rows: RestRows,
+    table_rows: TableRows,
+    evidence: Evidence,
+) -> None:
+    """Whether the library's stock week bars stay on their weeks across 2026-12-07.
+
+    From that week Massive stamps a stock week bar at 21:00 New York time on its Sunday, not at
+    00:00. Reads AAPL's as-traded 1-week and 2-week bars through `history()` over the six weeks
+    2026-11-16 to 2026-12-25: before the change, across it (the 2-week bar of 2026-11-30), and
+    after it. Passes when it returns one bar for each window, from Monday 00:00 to Saturday 00:00,
+    and each bar's open, close, and volume are those of Massive's raw 1-day bars of its days.
+    2 requests for each length.
+    """
+    weeks = [_CHANGE_WEEKS[0] + timedelta(days=7 * n) for n in range(0, 6, multiplier)]
+    windows = [(monday, monday + timedelta(days=7 * multiplier - 2)) for monday in weeks]
+    query = live_session.stocks.bars(
+        _SYMBOL, dm.Timespan.WEEK, multiplier=multiplier, adjusted=False
+    )
+    rows = table_rows(query.history(*_CHANGE_WEEKS, source=dm.HistorySource.REST, wait=True))
+    _assert_bars_are_their_days(rows, windows, rest_rows=rest_rows, evidence=evidence)
+
+
+@pytest.mark.verifies("156")
+@pytest.mark.requests(2)
+def test_month_bars_keep_their_month_after_the_evening_open(
+    live_session: dm.MassiveSession,
+    *,
+    recent_month: DaySpan,
+    rest_rows: RestRows,
+    table_rows: TableRows,
+    evidence: Evidence,
+) -> None:
+    """Whether the library returns every stock month bar once a month starts with an evening open.
+
+    January 2027 is the first month to begin after stock trading days moved to 21:00 New York time
+    on the evening before, so run it from February 2027: before that it only reads months that
+    began under the old times. Reads AAPL's as-traded 1-month bars through `history()` from
+    October 2026 to the most recent ended month. Passes when it returns one bar for each month,
+    from its first weekday to its last, and each bar's open, close, and volume are those of
+    Massive's raw 1-day bars of its days. 2 requests in all.
+    """
+    first, last = date(2026, 10, 1), recent_month[1]
+    days = [first + timedelta(days=n) for n in range((last - first).days + 1)]
+    weekdays = [day for day in days if day.weekday() < calendar.SATURDAY]
+    months = [
+        list(group) for _, group in itertools.groupby(weekdays, key=lambda d: (d.year, d.month))
+    ]
+    windows = [(month[0], month[-1] + timedelta(days=1)) for month in months]
+    query = live_session.stocks.bars(_SYMBOL, dm.Timespan.MONTH, adjusted=False)
+    rows = table_rows(query.history(first, last, source=dm.HistorySource.REST, wait=True))
+    _assert_bars_are_their_days(rows, windows, rest_rows=rest_rows, evidence=evidence)
 
 
 @pytest.mark.verifies("50")
@@ -1138,11 +1251,12 @@ def test_bars_of_several_days_count_calendar_days(
 
     Records AAPL's 2-day and 1-day bars from the Monday of the week before the most recent
     week without a holiday to that week's Friday. Passes when the volume of every 2-day bar
-    inside that span equals the 1-day volumes of the two calendar days from its New York
-    stamp date: a bar stamped on a Friday holds Friday's volume alone, and the next one is
-    stamped on the Sunday and holds Monday's. The library's `TimestampEnd` counts the same
-    calendar days; a bar that counted trading days would hold Friday's and Monday's, and a
-    failure names it.
+    inside that span equals the 1-day volumes of its two calendar days, counted from the first
+    trading day of the span: a bar of Friday and Saturday holds Friday's volume alone, and the
+    next one, of Sunday and Monday, holds Monday's. From 2026-12-07 its stamp is the evening
+    before its first trading day, so the stamp alone does not say which two days it holds. The
+    library's `TimestampEnd` counts the same calendar days; a bar that counted trading days would
+    hold Friday's and Monday's, and a failure names it.
     """
     first, last = recent_week[0] - timedelta(days=7), recent_week[0] + timedelta(days=4)
     two = _bars(rest_rows, "day", multiplier=2, bounds=(first, last))
@@ -1150,9 +1264,11 @@ def test_bars_of_several_days_count_calendar_days(
     evidence(f"2-day bars (t, v): {[(instant_text(b['t'] * _MS), b['v']) for b in two]}")
     evidence(f"1-day bars (t, v): {[(instant_text(b['t'] * _MS), b['v']) for b in one]}")
     daily = {_bar_date(b["t"]): b["v"] for b in one}
+    origin = _trading_days((first, last))[0]
     checked, misses = 0, []
     for bar in two:
-        start = _bar_date(bar["t"])
+        traded = _bar_date(bar["t"])
+        start = traded - timedelta(days=(traded - origin).days % 2)
         if start + timedelta(days=1) > last:
             continue
         expected = daily.get(start, 0.0) + daily.get(start + timedelta(days=1), 0.0)

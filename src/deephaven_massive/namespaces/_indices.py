@@ -21,6 +21,10 @@ The five datasets and what serves them:
 - `indices.daily_open_close`: one index's open, close, high, low, pre-market, and after-hours
   values for one day.
 
+`values` and `bars` take `feeds`, a set that picks the flat files of single providers' feeds
+(`us_indices_{feed}/...`) in place of the combined files (`us_indices/...`). A call that names
+feeds reads no REST.
+
 Index symbols are Massive's tickers, with the `I:` prefix (`"I:SPX"`); `"SPX"` is refused, and
 `dm.canonical_symbol_index` adds the prefix. An index endpoint whose rows carry a ticker without
 it gets the prefix from the endpoint's class, never from the name.
@@ -50,11 +54,12 @@ from deephaven_massive.queries import (
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
+    from collections.abc import Set as AbstractSet
 
     from deephaven_massive._datasets.dates import DateLike
     from deephaven_massive._datasets.filters import FilterValue
     from deephaven_massive._datasets.symbols import SymbolsLike
-    from deephaven_massive._enums import Order
+    from deephaven_massive._enums import IndexFeed, Order
     from deephaven_massive._error_policy import ErrorPolicy
 
 __all__ = ["DATASETS", "IndicesNamespace"]
@@ -69,10 +74,19 @@ _OPEN_CLOSE: Final = "/v1/open-close/{indicesTicker}/{date}"
 _VALUE_FILES: Final = "us_indices/values_v1"
 _MINUTE_FILES: Final = "us_indices/minute_aggs_v1"
 _DAY_FILES: Final = "us_indices/day_aggs_v1"
+_FEED_VALUE_FILES: Final = "us_indices_{feed}/values_v1"
+_FEED_MINUTE_FILES: Final = "us_indices_{feed}/minute_aggs_v1"
+_FEED_DAY_FILES: Final = "us_indices_{feed}/day_aggs_v1"
 
 _AGGREGATES_PAGE: Final = 50_000
 """The aggregates range endpoint's largest `limit`, which counts the base aggregates
 behind a page. Its specification states this maximum only in prose, so it is typed here."""
+
+_FILE_TICK_KEYS: Final = SourceKeys(symbol=KeySpec("Ticker"), time=KeySpec("Timestamp"))
+"""The keys of an index values file, combined or of one feed."""
+
+_FILE_BAR_KEYS: Final = SourceKeys(symbol=KeySpec("Ticker"), time=KeySpec("WindowStart"))
+"""The keys of an index bars file, combined or of one feed."""
 
 VALUES: Final = DatasetSpec(
     name="indices.values",
@@ -81,11 +95,11 @@ VALUES: Final = DatasetSpec(
     kind="values",
     channels={NotBars.ANY: "V"},
     flat_file_prefixes={NotBars.ANY: _VALUE_FILES},
+    feed_file_prefixes={NotBars.ANY: _FEED_VALUE_FILES},
     keys={
         (_WS, "indices/V"): SourceKeys(symbol=KeySpec("Ticker"), time=KeySpec("Timestamp")),
-        (_FLAT_FILES, _VALUE_FILES): SourceKeys(
-            symbol=KeySpec("Ticker"), time=KeySpec("Timestamp")
-        ),
+        (_FLAT_FILES, _VALUE_FILES): _FILE_TICK_KEYS,
+        (_FLAT_FILES, _FEED_VALUE_FILES): _FILE_TICK_KEYS,
     },
 )
 """`m.indices.values`: index levels, streamed and in flat files."""
@@ -104,6 +118,7 @@ BARS: Final = DatasetSpec(
     history_path=_RANGE,
     channels={Timespan.SECOND: "A", Timespan.MINUTE: "AM"},
     flat_file_prefixes={Timespan.MINUTE: _MINUTE_FILES, Timespan.DAY: _DAY_FILES},
+    feed_file_prefixes={Timespan.MINUTE: _FEED_MINUTE_FILES, Timespan.DAY: _FEED_DAY_FILES},
     keys={
         # The range endpoint's bars do not name their index; it is the path's ticker.
         (_REST, _RANGE): SourceKeys(
@@ -111,12 +126,10 @@ BARS: Final = DatasetSpec(
         ),
         (_WS, "indices/A"): _STREAM_BAR_KEYS,
         (_WS, "indices/AM"): _STREAM_BAR_KEYS,
-        (_FLAT_FILES, _MINUTE_FILES): SourceKeys(
-            symbol=KeySpec("Ticker"), time=KeySpec("WindowStart")
-        ),
-        (_FLAT_FILES, _DAY_FILES): SourceKeys(
-            symbol=KeySpec("Ticker"), time=KeySpec("WindowStart")
-        ),
+        (_FLAT_FILES, _MINUTE_FILES): _FILE_BAR_KEYS,
+        (_FLAT_FILES, _DAY_FILES): _FILE_BAR_KEYS,
+        (_FLAT_FILES, _FEED_MINUTE_FILES): _FILE_BAR_KEYS,
+        (_FLAT_FILES, _FEED_DAY_FILES): _FILE_BAR_KEYS,
     },
     page_size=_AGGREGATES_PAGE,
 )
@@ -193,7 +206,11 @@ class IndicesNamespace(Namespace):
 
     @raises_through(build_query)
     def values(
-        self, symbols: SymbolsLike, *, on_error: ErrorPolicy | None = None
+        self,
+        symbols: SymbolsLike,
+        *,
+        feeds: AbstractSet[IndexFeed] | None = None,
+        on_error: ErrorPolicy | None = None,
     ) -> StreamHistoryQuery:
         """Index levels, tick by tick, as computed by the index providers.
 
@@ -205,6 +222,8 @@ class IndicesNamespace(Namespace):
             symbols: Indices with the `I:` prefix, such as `"I:SPX"`, or `dm.ALL` for every index.
                 `history()` downloads each day's whole flat file, with every index in it, however
                 few indices you pass. The file for 2026-11-09 was 2.9 GB.
+            feeds: The providers' feeds whose own flat files `history()` reads. Left out, it reads
+                Massive's combined files, which hold every feed.
             on_error: What a bad symbol or row does in this call (`dm.ErrorPolicy`). None,
                 the default, takes each cause from the session's `MassiveConfig.on_error`.
 
@@ -213,11 +232,13 @@ class IndicesNamespace(Namespace):
             https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/indices.values.md.
 
         Raises:
-            TypeError: If `symbols` has another type, or `on_error` isn't a `dm.ErrorPolicy`.
+            TypeError: If `symbols` has another type, `feeds` isn't a set of `dm.IndexFeed`, or
+                `on_error` isn't a `dm.ErrorPolicy`.
             ValueError: If:
                 - `symbols` is None or empty;
                 - a ticker isn't Massive's exact ticker of an index;
-                - a table has no `Symbol` column.
+                - a table has no `Symbol` column;
+                - `feeds` is empty.
 
         Example:
             ::
@@ -225,7 +246,12 @@ class IndicesNamespace(Namespace):
                 live = m.indices.values(["I:SPX", "I:VIX"]).last_by()
         """
         return build_query(
-            self._core, VALUES, query_type=StreamHistoryQuery, symbols=symbols, on_error=on_error
+            self._core,
+            VALUES,
+            query_type=StreamHistoryQuery,
+            symbols=symbols,
+            feeds=feeds,
+            on_error=on_error,
         )
 
     @raises_through(build_query)
@@ -235,6 +261,7 @@ class IndicesNamespace(Namespace):
         timespan: Timespan,
         *,
         multiplier: int = 1,
+        feeds: AbstractSet[IndexFeed] | None = None,
         on_error: ErrorPolicy | None = None,
     ) -> StreamHistoryQuery | HistoryQuery:
         """Open, high, low, and close index levels over fixed windows of time.
@@ -250,6 +277,9 @@ class IndicesNamespace(Namespace):
                 `dm.ALL` from the minute and day flat files.
             timespan: The bar's unit. Massive refuses `dm.Timespan.SESSION`, a futures unit.
             multiplier: Units per bar.
+            feeds: The providers' feeds whose own flat files `history()` reads, for one-minute and
+                one-day bars. With it, `history()` never reads REST. Left out, a flat-file read
+                takes Massive's combined files, which hold every feed.
             on_error: What a bad symbol or row does in this call (`dm.ErrorPolicy`). None,
                 the default, takes each cause from the session's `MassiveConfig.on_error`.
 
@@ -266,7 +296,8 @@ class IndicesNamespace(Namespace):
             ValueError: If:
                 - `symbols` is None or empty;
                 - a ticker isn't Massive's exact ticker of an index;
-                - a table has no `Symbol` column.
+                - a table has no `Symbol` column;
+                - `feeds` is empty.
 
         Example:
             ::
@@ -280,6 +311,7 @@ class IndicesNamespace(Namespace):
             symbols=symbols,
             timespan=timespan,
             multiplier=multiplier,
+            feeds=feeds,
             on_error=on_error,
         )
 

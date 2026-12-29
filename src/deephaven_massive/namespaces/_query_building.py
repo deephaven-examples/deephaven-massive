@@ -20,8 +20,8 @@ method of the query runs.
   `list_params` checks; its `limit` is a cap on the total rows (`Request.limit`), not the
   endpoint's page size.
 - The checks of plain arguments (`require_bool`, `optional_text`, `day_argument`,
-  `one_or_any_of`, `futures_venues`) and `value_table`, which boxes a table passed where a
-  dataset takes one value, are the first step of a dataset method, before `build_query`.
+  `one_or_any_of`, `futures_venues`, `index_feeds`) and `value_table`, which boxes a table passed
+  where a dataset takes one value, are the first step of a dataset method, before `build_query`.
 - `ticker_key`, `adjustment_notes`, and the constants beside them are what the namespace
   modules declare about their datasets' sources and columns when they build their specs.
 """
@@ -54,7 +54,14 @@ from deephaven_massive._datasets.filters import (
 )
 from deephaven_massive._datasets.request import Request, ValueTable
 from deephaven_massive._datasets.symbols import AllSymbols, SymbolTable, check_symbols
-from deephaven_massive._enums import FuturesVenue, OnError, Order, Timespan, _require_enum
+from deephaven_massive._enums import (
+    FuturesVenue,
+    IndexFeed,
+    OnError,
+    Order,
+    Timespan,
+    _require_enum,
+)
 from deephaven_massive._error_policy import ErrorPolicy, check_policy, resolve_policy
 from deephaven_massive._errors import (
     ErrorSource,
@@ -118,6 +125,7 @@ ADJUSTED_VOLUME: Final = (
 
 
 _Q = TypeVar("_Q", bound=Query)
+_E = TypeVar("_E", FuturesVenue, IndexFeed)
 
 SNAPSHOT_SYMBOLS_PER_REQUEST: Final = 250
 """The most tickers one snapshot request names in its comma-separated ticker list.
@@ -672,22 +680,61 @@ def futures_venues(venues: object) -> tuple[FuturesVenue, ...]:
             member is not a `dm.FuturesVenue`; the message names the set to pass.
         ValueError: If the set is empty, which would read no flat file.
     """
-    if not isinstance(venues, AbstractSet):
+    return _members(venues, FuturesVenue.CME, argument="venues", every="every venue")
+
+
+def index_feeds(feeds: object) -> tuple[IndexFeed, ...]:
+    """Check the `feeds` argument of an index dataset and order it for the request.
+
+    Args:
+        feeds: The argument as passed: a set of `dm.IndexFeed` members, such as
+            `{dm.IndexFeed.CBOE_MAIN}`.
+
+    Returns:
+        The feeds in `IndexFeed` order, whatever the set's order, so equal sets give equal
+        queries and the flat files are read in one order.
+
+    Raises:
+        TypeError: If `feeds` is not a set (a single member, a list, or text included), or a
+            member is not a `dm.IndexFeed`; the message names the set to pass.
+        ValueError: If the set is empty, which would read no flat file.
+    """
+    return _members(feeds, IndexFeed.CBOE_MAIN, argument="feeds", every="the files of every feed")
+
+
+def _members(given: object, example: _E, *, argument: str, every: str) -> tuple[_E, ...]:
+    """Check an argument that takes a set of one enum's members, and order it.
+
+    Args:
+        given: The argument as passed.
+        example: The member the messages show; its class is the enum.
+        argument: The argument's name.
+        every: What leaving the argument out reads.
+
+    Returns:
+        The members in the enum's order.
+
+    Raises:
+        TypeError: If `given` is not a set, or a member is of another type.
+        ValueError: If the set is empty.
+    """
+    enum = type(example)
+    if not isinstance(given, AbstractSet):
         raise TypeError(
-            f"venues must be a set of dm.FuturesVenue, such as {{dm.FuturesVenue.CME}}, not "
-            f"{type(venues).__name__}"
+            f"{argument} must be a set of dm.{enum.__name__}, such as "
+            f"{{dm.{enum.__name__}.{example.name}}}, not {type(given).__name__}"
         )
-    for venue in venues:
-        if not isinstance(venue, FuturesVenue):
+    for member in given:
+        if not isinstance(member, enum):
             raise TypeError(
-                f"venues must hold only dm.FuturesVenue members, not {type(venue).__name__}"
+                f"{argument} must hold only dm.{enum.__name__} members, not {type(member).__name__}"
             )
-    if not venues:
+    if not given:
         raise ValueError(
-            f"venues={venues!r} is empty, so it would read nothing. Leave venues out to read "
-            "every venue."
+            f"{argument}={given!r} is empty, so it would read nothing. Leave {argument} out to "
+            f"read {every}."
         )
-    return tuple(venue for venue in FuturesVenue if venue in venues)
+    return tuple(member for member in enum if member in given)
 
 
 def _normalized_symbols(
@@ -862,6 +909,7 @@ def build_query(
     timespan: Timespan | None = None,
     multiplier: int = 1,
     venues: AbstractSet[FuturesVenue] | None = None,
+    feeds: AbstractSet[IndexFeed] | None = None,
     adjusted: bool | None = None,
     start: DateLike | None = None,
     end: DateLike | None = None,
@@ -905,6 +953,8 @@ def build_query(
         venues: For a dataset with venues, the futures venues whose flat files `history()`
             reads, as the call named them; None when the call left them out, for every venue
             the plan allows (`_venue_choice`). Ignored for a dataset without venues.
+        feeds: For an index dataset with files per feed, the feeds whose files `history()`
+            reads; None when the call left them out, for the combined files.
         adjusted: Whether bars are adjusted for splits, for a dataset with an `adjusted`
             parameter; None for a dataset without one (`Request.adjusted`).
         start: The lower bound of the dataset's time axis, or None for an open start: a date
@@ -953,9 +1003,9 @@ def build_query(
         TypeError: If `adjusted` is neither None nor a `bool`, or `on_error` neither None nor a
             `dm.ErrorPolicy` (`check_policy`).
 
-    Invalid symbols, enum arguments, venues, time bounds, a `sort`, parameters, or filters
+    Invalid symbols, enum arguments, venues, feeds, time bounds, a `sort`, parameters, or filters
     raise the `TypeError` or `ValueError` of the helper that checks them (`check_symbols` in
-    `_datasets/symbols.py`, `_require_enum`, `_venue_choice`, `Catalog.check_sort`,
+    `_datasets/symbols.py`, `_require_enum`, `_venue_choice`, `index_feeds`, `Catalog.check_sort`,
     `parse_date_like` in `_datasets/dates.py`, `_check_axis` for mixed, reversed, or
     calendar-date bounds, `_check_bar_period`, `require_positive_int` for `limit`). A `query_type`
     the dataset can't give is a library defect, the `MassiveError` of `_query_class`.
@@ -995,6 +1045,7 @@ def build_query(
         multiplier=multiplier,
         venues=read_venues,
         refused_venues=refused,
+        feeds=None if feeds is None else index_feeds(feeds),
         adjusted=adjusted,
         start=first,
         end=last,

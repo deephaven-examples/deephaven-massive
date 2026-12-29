@@ -140,19 +140,8 @@ def test_the_indicator_timestamps_are_milliseconds_despite_their_tags() -> None:
 
 
 INDEX_VALUES = {
-    (f"us_indices{feed}/values_v1", "timestamp")
-    for feed in (
-        "",
-        "_cboe_cccy",
-        "_cboe_cgi",
-        "_cboe_ftse",
-        "_cboe_inav",
-        "_cboe_main",
-        "_cboe_msci",
-        "_cboe_mstar",
-        "_cme_dow_jones",
-        "_nasdaq_gids",
-    )
+    ("us_indices/values_v1", "timestamp"),
+    ("us_indices_{feed}/values_v1", "timestamp"),
 }
 """The index values files' time: the combined file's, and each feed's."""
 

@@ -389,8 +389,9 @@ def render(
     (`DatasetCall.descriptions`), followed for `sort` by the fields it takes and for `filters`
     by the keys it accepts (`filters.filter_keys`). Then come the plan tables of Massive's pages
     that document its sources (`dataset_urls`, from `Provenance.plans`): one row per plan, one
-    column per page, each cell the plan's recency and history (or "Not included"), and the
-    summary of a page that lists no plan. Then the columns, one row per column in result order
+    column per page (one for all the pages of a file's index feeds), each cell the plan's
+    recency and history (or "Not included"), and the summary of a page that lists no plan. Then
+    the columns, one row per column in result order
     (**Column**, **Type**, the `ColumnType` value such as `Instant`, **Description**, and, for
     a dataset read from more than one transport, **Read from**), and, folded in `<details>`,
     the Massive field behind each column per transport the dataset reads (`request` for a key
@@ -950,10 +951,18 @@ def _plans(urls: Iterable[str], provenance: Provenance) -> list[str]:
             title: [pair for pair, own in zip(listed, titles, strict=True) if own == title]
             for title in titles
         }
-        header = ["Plan", *columns]
+        feeds = _feed_columns(listed, provenance)
+        folded = {url for column in feeds.values() for url in column}
+        columns = {
+            title: pages
+            for title, pages in columns.items()
+            if not all(url in folded for url, _ in pages)
+        }
+        header = ["Plan", *columns, *feeds]
         lines.extend(("", table_row(header), table_row(["---"] * len(header))))
         for plan in plans:
             cells = [plan_cell(plan, column) for column in columns.values()]
+            cells += [_feed_cell(plan, column) for column in feeds.values()]
             lines.append(table_row([plan, *cells]))
     unlisted = [(url, page) for url, page in pages if not page.plans]
     if unlisted:
@@ -968,6 +977,55 @@ def _plans(urls: Iterable[str], provenance: Provenance) -> list[str]:
             for url, page in unlisted
         )
     return lines
+
+
+def _feed_columns(
+    listed: Sequence[tuple[str, PlanAccess]], provenance: Provenance
+) -> dict[str, dict[str, tuple[str, PlanAccess]]]:
+    """Group the pages of one flat file's index feeds into one column of the plan table.
+
+    Massive documents each feed's file on its own page, titled such as `"Values - Cboe Main"`. A
+    column per feed would make the table too wide to read.
+
+    Args:
+        listed: The dataset's vendor pages that list plans, by URL.
+        provenance: The pages of each source and their titles.
+
+    Returns:
+        Each column's title, such as `"Values - By Feed (flat files)"`, to its pages by URL, each
+        with its feed's name.
+    """
+    found: dict[str, dict[str, tuple[str, PlanAccess]]] = {}
+    for (transport, key), own in provenance.urls.items():
+        if transport is not Transport.FLAT_FILES or "{feed}" not in key:
+            continue
+        for url, page in listed:
+            if url in own:
+                files, _, feed = provenance.titles[url].partition(" - ")
+                title = f"{files} - By Feed ({_area(url)})"
+                found.setdefault(title, {})[url] = (feed, page)
+    return found
+
+
+def _feed_cell(plan: str, pages: Mapping[str, tuple[str, PlanAccess]]) -> str:
+    """Say what one plan gets of the files of each index feed, as one table cell.
+
+    Args:
+        plan: The plan's name, as Massive writes it.
+        pages: Each feed page's URL to the feed's name and the page's plan tables.
+
+    Returns:
+        The terms alone when every feed's page gives the plan the same ones, else each distinct
+        terms with the feeds they are for, such as `"End-of-day, All history: Cboe Main"`; empty
+        when no page lists the plan.
+    """
+    feeds: dict[str, list[str]] = {}
+    for url, (feed, page) in pages.items():
+        if text := plan_cell(plan, [(url, page)]):
+            feeds.setdefault(text, []).append(feed)
+    if len(feeds) == 1 and len(next(iter(feeds.values()))) == len(pages):
+        return next(iter(feeds))
+    return "; ".join(f"{text}: {', '.join(names)}" for text, names in feeds.items())
 
 
 def plan_cell(plan: str, pages: Sequence[tuple[str, PlanAccess]]) -> str:

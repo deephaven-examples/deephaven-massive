@@ -26,7 +26,7 @@ import threading
 import time
 from typing import TYPE_CHECKING
 
-from deephaven_massive._enums import FuturesVenue, OnError
+from deephaven_massive._enums import FuturesVenue, IndexFeed, OnError
 from deephaven_massive._errors import EntitlementError
 from deephaven_massive._log_limits import prose_list
 from deephaven_massive._tables.problem_events import ProblemAction, ProblemCause, ProblemEvent
@@ -84,11 +84,12 @@ class RefusedVenues:
             error.message,
         )
 
-    def __contains__(self, venue: FuturesVenue | None) -> bool:
+    def __contains__(self, venue: FuturesVenue | IndexFeed | None) -> bool:
         """Tell whether S3 has refused one of the venue's files so far in the call.
 
         Args:
-            venue: A file's venue; None for a file of a dataset without venues.
+            venue: A file's venue; an index feed or None, for a file of a dataset without
+                venues, is never refused here.
 
         Returns:
             True when the venue was refused.

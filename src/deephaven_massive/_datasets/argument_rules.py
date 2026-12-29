@@ -120,6 +120,19 @@ ARGUMENT_RULES: Final = MappingProxyType(
             "[`on_error`](#on_error).\n"
             "- If Massive refuses every exchange, the read fails."
         ),
+        "feeds": (
+            "The index providers' feeds whose own flat files `history()` reads, as a set of "
+            "`dm.IndexFeed` members, such as `{dm.IndexFeed.CBOE_MAIN}`. Massive publishes one "
+            "file of each day for each feed, and one combined file that holds every feed. A plan "
+            "for one feed includes that feed's files, and a feed's file is smaller.\n"
+            "\n"
+            "- Left out, a flat-file read takes the combined files.\n"
+            "- If you name feeds, `history()` reads only their files, never REST, and leaves out "
+            "an index that is in none of them. A feed Massive refuses fails the read.\n"
+            "- An index that is in two of the feeds you name has rows from each. On 2026-12-16 "
+            "that was one index, `I:DWCCTR`, in `CME_DOW_JONES` and `NASDAQ_GIDS`.\n"
+            "- Streams cover every feed your plan includes, whatever you name."
+        ),
         "on_error": (
             "A `dm.ErrorPolicy` that sets what each kind of problem does in this call, such as "
             "`dm.ErrorPolicy(noncanonical_symbols=dm.OnError.RAISE)`. A problem is one bad "

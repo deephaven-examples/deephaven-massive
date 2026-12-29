@@ -416,7 +416,12 @@ def partition_dates(spec: DatasetSpec, window: HistoryWindow) -> tuple[date, ...
 
 
 _FILE_DAY_ZONES: Final[Mapping[str, tzinfo]] = MappingProxyType(
-    {"us_indices/day_aggs_v1": CHICAGO, "us_indices/minute_aggs_v1": CHICAGO}
+    {
+        "us_indices/day_aggs_v1": CHICAGO,
+        "us_indices/minute_aggs_v1": CHICAGO,
+        "us_indices_{feed}/day_aggs_v1": CHICAGO,
+        "us_indices_{feed}/minute_aggs_v1": CHICAGO,
+    }
 )
 """The prefixes whose file of a date holds that date's day in another zone than the class's.
 
@@ -532,20 +537,22 @@ def flat_file_prefix(spec: DatasetSpec, request: Request) -> str | None:
 
     Returns:
         The prefix, such as `"us_stocks_sip/minute_aggs_v1"`; a futures prefix still holds the
-        placeholder `{venue}`.
+        placeholder `{venue}`, and the prefix of a request that names index feeds `{feed}`.
     """
     if request.multiplier != 1:
         return None
+    if request.feeds is not None:
+        return spec.feed_file_prefixes.get(timespan_key(request.timespan))
     return spec.flat_file_prefixes.get(timespan_key(request.timespan))
 
 
 def rest_history_problem(spec: DatasetSpec, request: Request) -> str | None:
     """Tell why REST cannot serve a dataset's `history()` request, if it cannot.
 
-    REST serves history when the dataset has a REST history endpoint and the symbols are
-    explicit; `dm.ALL` is served only for 1-day bars of a dataset with a grouped-daily endpoint
-    (one request per day for the whole market). Shared by `history(source=REST)`, which raises
-    the reason, and the `AUTO` choice, which weighs it.
+    REST serves history when the dataset has a REST history endpoint, the call names no index
+    feed, and the symbols are explicit; `dm.ALL` is served only for 1-day bars of a dataset with a
+    grouped-daily endpoint (one request per day for the whole market). Shared by
+    `history(source=REST)`, which raises the reason, and the `AUTO` choice, which weighs it.
 
     Args:
         spec: The dataset.
@@ -557,6 +564,8 @@ def rest_history_problem(spec: DatasetSpec, request: Request) -> str | None:
     """
     if not spec.has_rest_history:
         return f"{spec.name} has no REST history"
+    if request.feeds is not None:
+        return "feeds names flat files, and REST can't limit its rows to a feed"
     grouped = (
         spec.has_grouped_daily and request.timespan is Timespan.DAY and request.multiplier == 1
     )
@@ -611,6 +620,8 @@ def _flat_file_problems(
             # are not yet shown to be the same bars.
             day = request.timespan is Timespan.DAY and Timespan.SESSION in spec.flat_file_prefixes
             fix = "Pass timespan=dm.Timespan.SESSION for each contract's daily bars." if day else ""
+            if request.feeds is not None:
+                fix = "Leave feeds out to read other bars from REST."
             problems.append(_FlatFileProblem(f"{spec.name} flat files hold only {spans} bars", fix))
         else:
             problems.append(_FlatFileProblem(f"{spec.name} has no flat files", ""))

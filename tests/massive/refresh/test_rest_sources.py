@@ -453,6 +453,7 @@ def _hand(
         shared_descriptions={},
         transport_only={},
         venues={},
+        index_feeds={},
         undeclared_fields=undeclared_fields or {},
         optional_fields=optional_fields or {},
         ignored_keys=(),

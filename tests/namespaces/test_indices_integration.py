@@ -44,10 +44,9 @@ Evidence: TypeAlias = "Callable[[str], None]"
 RestRows: TypeAlias = (
     "Callable[[str, Mapping[str, object], Mapping[str, object]], list[dict[str, Any]]]"
 )
-FlatFileTickers: TypeAlias = (
-    "Callable[[str, date, Collection[str] | None], "
-    "tuple[list[dict[str, str | None]], frozenset[str]] | None]"
-)
+FlatFileRows: TypeAlias = "tuple[list[dict[str, str | None]], frozenset[str]]"
+FlatFileHead: TypeAlias = "Callable[[str, date, str | None], FlatFileRows | None]"
+FlatFileTickers: TypeAlias = "Callable[[str, date, Collection[str] | None], FlatFileRows | None]"
 StampedBar: TypeAlias = "tuple[int, tuple[float | None, ...]]"
 StampDays: TypeAlias = "dict[str, tuple[date, date]]"
 RangeBars: TypeAlias = "Callable[[str, str, tuple[date, date]], list[dict[str, Any]]]"
@@ -595,6 +594,96 @@ def test_an_index_minute_file_holds_its_chicago_day(
     evidence(f"the file adds {len(adds)}: {[_wall_clock(s) for s in adds[:10]]}")
     assert not outside, f"the file holds {len(outside)} rows outside its Chicago day"
     assert not adds, f"the file holds {len(adds)} minutes REST does not"
+
+
+@pytest.mark.timeout(300)
+@pytest.mark.verifies("155")
+@pytest.mark.parametrize("files", ["day_aggs_v1", "minute_aggs_v1"])
+def test_an_index_feed_s_file_holds_the_combined_file_s_rows(
+    *,
+    recent_monday: date,
+    flat_file_head: FlatFileHead,
+    flat_file_tickers: Callable[..., FlatFileRows | None],
+    evidence: Evidence,
+    files: str,
+) -> None:
+    """Whether each index feed's file holds the rows the combined file has for its indices.
+
+    `history()` reads the file of one feed (`feeds=`) as it reads the combined file: as its
+    date's Chicago day. Takes the first two tickers of each feed's file of the most recent
+    published Monday, reads every row of them from that feed's file and from the combined file,
+    and records the count and the first and last stamps of each. Passes when both files hold the
+    same `(ticker, window_start, close)` rows of every such ticker, so the feeds' files are cut
+    at the combined file's midnight. An index in two feeds may differ between them, so
+    `I:DWCCTR` is left out. A refusal skips the test, quoting Massive.
+    """
+    own: dict[str, set[tuple[str, str, str]]] = {}
+    for feed in dm.IndexFeed:
+        prefix = f"us_indices_{{feed}}/{files}"
+        head = flat_file_head(prefix, recent_monday, feed.value)
+        if head is None or not head[0]:
+            evidence(f"{feed.value}: no rows for {recent_monday}")
+            continue
+        tickers = list(dict.fromkeys(str(row["ticker"]) for row in head[0]))
+        wanted = [t for t in tickers if t != "I:DWCCTR"][:2]
+        read = flat_file_tickers(prefix, recent_monday, wanted, part=feed.value)
+        assert read is not None
+        own[feed.value] = _bar_rows(read)
+        stamps = sorted(int(stamp) // 1_000_000 for _, stamp, _ in own[feed.value])
+        evidence(
+            f"{feed.value} {wanted}: {len(stamps)} rows, first {_wall_clock(stamps[0])}, last "
+            f"{_wall_clock(stamps[-1])}"
+        )
+    assert own, f"no feed has a {files} file for {recent_monday}"
+    every = {ticker for rows in own.values() for ticker, _, _ in rows}
+    combined = flat_file_tickers(f"us_indices/{files}", recent_monday, every)
+    assert combined is not None, f"us_indices/{files} has no file for {recent_monday}"
+    theirs = _bar_rows(combined)
+    for feed_name, rows in own.items():
+        named = {ticker for ticker, _, _ in rows}
+        shared = {row for row in theirs if row[0] in named}
+        assert rows == shared, f"{feed_name}: {sorted(rows ^ shared)[:5]} in one file only"
+
+
+def _bar_rows(read: FlatFileRows) -> set[tuple[str, str, str]]:
+    """Return a bars file's rows as `(ticker, window_start, close)`, each as the file's text.
+
+    Returns:
+        The rows.
+    """
+    return {(str(r["ticker"]), str(r["window_start"]), str(r["close"])) for r in read[0]}
+
+
+@pytest.mark.timeout(100)
+@pytest.mark.settles("154")
+def test_which_index_files_the_key_may_read(
+    *,
+    recent_monday: date,
+    flat_file_head: FlatFileHead,
+    evidence: Evidence,
+) -> None:
+    """Which of the index day files the key may read: the combined one, and each feed's.
+
+    Reads the first block of the combined `us_indices/day_aggs_v1` file and of each feed's, for
+    the most recent published Monday, and records which Massive refuses, with its words. It
+    settles the question only on a key Massive refuses at least one feed's file and serves
+    another's; on any other key it skips.
+    """
+    served: list[str] = []
+    refused: list[str] = []
+    for part in (None, *(feed.value for feed in dm.IndexFeed)):
+        prefix = "us_indices/day_aggs_v1" if part is None else "us_indices_{feed}/day_aggs_v1"
+        name = part or "combined"
+        try:
+            flat_file_head(prefix, recent_monday, part)
+        except WireEntitlementError as error:
+            refused.append(name)
+            evidence(f"{name}: refused: {refusals.refusal_line(error)}")
+        else:
+            served.append(name)
+            evidence(f"{name}: served")
+    if not set(served) - {"combined"} or not set(refused) - {"combined"}:
+        pytest.skip(f"the key's plan does not single out feeds: served {served}, refused {refused}")
 
 
 def _wall_clock(stamp_ms: int) -> str:

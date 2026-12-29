@@ -15,11 +15,12 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+import deephaven_massive as dm
 from deephaven_massive._massive.refresh import exclusions, flat_file_sources, overrides
 from deephaven_massive._massive.refresh.flat_file_sources import (
     FlatFileCoverage,
+    folded_template,
     generate_flat_files,
-    venue_template,
 )
 from deephaven_massive._massive.refresh.gates import RefreshError
 from deephaven_massive._massive.refresh.hand_input import HandInput
@@ -60,6 +61,24 @@ def test_the_futures_venues_fold_into_one_template(
         "futures/trades/nymex.md",
     )
     assert coverage.pages["us_stocks_sip/trades_v1"] == ("stocks/trades.md",)
+
+
+@_requires_snapshot
+def test_the_index_feeds_fold_into_one_template_beside_the_combined_files(
+    real: tuple[tuple[Source, ...], FlatFileCoverage],
+) -> None:
+    # The library's feeds are the ones Massive's overview lists.
+    assert list(overrides.INDEX_FEEDS) == [feed.value for feed in dm.IndexFeed]
+    _, coverage = real
+    for files, folder in (
+        ("values_v1", "values"),
+        ("minute_aggs_v1", "minute-aggregates"),
+        ("day_aggs_v1", "day-aggregates"),
+    ):
+        assert coverage.pages[f"us_indices_{{feed}}/{files}"] == tuple(
+            f"indices/{folder}/{feed.value.replace('_', '-')}.md" for feed in dm.IndexFeed
+        )
+        assert coverage.pages[f"us_indices/{files}"] == (f"indices/{folder}/all-feeds.md",)
 
 
 @_requires_snapshot
@@ -187,6 +206,7 @@ _EMPTY = HandInput(
     shared_descriptions={},
     transport_only={},
     venues={},
+    index_feeds={},
     undeclared_fields={},
     optional_fields={},
     ignored_keys=(),
@@ -387,8 +407,9 @@ def test_an_unreadable_first_venue_page_is_reported_once() -> None:
         ("us_cmex/trades_v1", ("us_cmex/trades_v1", None)),  # a suffix, not a venue word
     ],
 )
-def test_venue_template(prefix: str, expected: tuple[str, str | None]) -> None:
-    assert venue_template(prefix, ["cme", "cbot"]) == expected
+def test_folded_template(prefix: str, expected: tuple[str, str | None]) -> None:
+    names = {"{venue}": ["cme", "cbot"], "{feed}": ["cboe_main", "cme_dow_jones"]}
+    assert folded_template(prefix, names) == expected
 
 
 def test_gate_stale_entry_a_venue_no_prefix_names() -> None:

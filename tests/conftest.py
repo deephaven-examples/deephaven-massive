@@ -2790,15 +2790,15 @@ def flat_file_head(
         live_flat_files: The live flat-file client.
 
     Returns:
-        A function `(prefix, day, venue)`: the generated prefix (such as
-        `"global_forex/quotes_v1"`), the file's day, and the venue that fills a futures
-        prefix (`"cme"`; None for every other prefix). It returns the first 1,000 rows, every
-        value as the file's text, and the file's undocumented headers, or None when the file
-        does not exist; a refusal raises the wire error.
+        A function `(prefix, day, part)`: the generated prefix (such as
+        `"global_forex/quotes_v1"`), the file's day, and the venue or index feed that fills the
+        prefix's placeholder (`"cme"`; None for a prefix without one). It returns the first
+        1,000 rows, every value as the file's text, and the file's undocumented headers, or None
+        when the file does not exist; a refusal raises the wire error.
     """
 
-    def read(prefix: str, day: date, venue: str | None) -> FlatFileRows | None:
-        key = object_key(prefix, day, venue)
+    def read(prefix: str, day: date, part: str | None) -> FlatFileRows | None:
+        key = object_key(prefix, day, part)
         return _read_flat_file(live_flat_files, key, prefix, max_rows=_HEAD_ROWS, tickers=None)
 
     return read
@@ -2807,23 +2807,26 @@ def flat_file_head(
 @pytest.fixture
 def flat_file_tickers(
     live_flat_files: FlatFileClient,
-) -> Callable[[str, date, Collection[str] | None], FlatFileRows | None]:
+) -> Callable[..., FlatFileRows | None]:
     """Return a function that reads every row of some tickers from one flat file, as raw text.
 
     Args:
         live_flat_files: The live flat-file client.
 
     Returns:
-        A function `(prefix, day, tickers)`: the generated prefix of a file without a venue
-        (such as `"global_crypto/minute_aggs_v1"`), the file's day, and the `ticker` values to
-        keep, or None for every row. It returns the rows, every value as the file's text, and
+        A function `(prefix, day, tickers, part=None)`: the generated prefix (such as
+        `"global_crypto/minute_aggs_v1"`), the file's day, the `ticker` values to keep, or None
+        for every row, and the venue or index feed that fills the prefix's placeholder, if it
+        has one. It returns the rows, every value as the file's text, and
         the file's undocumented headers, or None when the file does not exist; a refusal
         raises the wire error.
     """
 
-    def read(prefix: str, day: date, tickers: Collection[str] | None) -> FlatFileRows | None:
+    def read(
+        prefix: str, day: date, tickers: Collection[str] | None, *, part: str | None = None
+    ) -> FlatFileRows | None:
         wanted = None if tickers is None else sorted(tickers)
-        key = object_key(prefix, day)
+        key = object_key(prefix, day, part)
         return _read_flat_file(live_flat_files, key, prefix, max_rows=None, tickers=wanted)
 
     return read

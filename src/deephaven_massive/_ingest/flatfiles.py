@@ -102,6 +102,11 @@ instead, every file of it over the whole range, and the read names it
 (`_ingest/refused_venues.py`); a call whose every venue is refused still raises. A 403 that
 rejects the S3 credentials themselves raises `AuthenticationError` for every class.
 
+Index files are published twice: combined (`us_indices/values_v1`) and once per provider's feed
+(`us_indices_cboe_main/values_v1`). A call that names `feeds` reads those feeds' files and no
+others, REST included, and a refused feed always raises `EntitlementError` naming it. A call that
+names none reads the combined files, whose refusal says to name the feeds.
+
 Each futures row keeps its own session (`session_end_date`) in `Date`, whichever file it came
 from, since Massive's documentation does not state that a file holds only the session of its
 date; a call named by dates keeps the rows of the requested sessions, and a file that holds
@@ -140,7 +145,6 @@ import pyarrow as pa
 import pyarrow.compute as pc
 
 from deephaven_massive._datasets.bar_periods import intraday
-from deephaven_massive._datasets.catalog import timespan_key
 from deephaven_massive._datasets.column_descriptions import OPTION_ROOT
 from deephaven_massive._datasets.dates import DaySpan, TimeRange, is_trading_day
 from deephaven_massive._datasets.epoch import epoch_ns
@@ -148,6 +152,7 @@ from deephaven_massive._datasets.history_source import (
     FileDays,
     current_partition,
     file_days,
+    flat_file_prefix,
 )
 from deephaven_massive._datasets.row_times import (
     DATE,
@@ -170,7 +175,7 @@ from deephaven_massive._datasets.wire_symbols import (
     unreadable_symbol_reason,
     wire_spellings,
 )
-from deephaven_massive._enums import AssetClass, FuturesVenue, OnError
+from deephaven_massive._enums import AssetClass, FuturesVenue, IndexFeed, OnError
 from deephaven_massive._error_policy import policy_hint
 from deephaven_massive._errors import (
     READ_STOPPED,
@@ -294,12 +299,15 @@ class _Key:
     Attributes:
         key: The object key, such as `us_stocks_sip/trades_v1/2025/03/2025-03-03.csv.gz`.
         day: The file's partition date (for futures, its trading session).
-        venue: The futures venue of a futures key; None otherwise.
+        part: The futures venue or index feed whose file it is; None for a file that is neither.
+        by_feed: True for a combined file of a dataset that also has a file per index feed, so
+            a refusal says to name the feeds.
     """
 
     key: str
     day: date
-    venue: FuturesVenue | None
+    part: FuturesVenue | IndexFeed | None
+    by_feed: bool = False
 
 
 def _symbol_filter(file_class: AssetClass, symbols: NormalizedSymbols | None) -> pa.Array | None:
@@ -424,26 +432,28 @@ def _ends_at_an_instant(spec: DatasetSpec, window: HistoryWindow) -> bool:
 
 
 def _keys(
-    prefix: str, venues: tuple[FuturesVenue, ...] | None, dates: Sequence[date]
+    spec: DatasetSpec, request: Request, *, prefix: str, dates: Sequence[date]
 ) -> tuple[_Key, ...]:
-    """Return the S3 objects a request reads, by date and then by venue.
+    """Return the S3 objects a request reads, by date and then by venue or index feed.
 
     Args:
-        prefix: The dataset's prefix for the request; a futures prefix holds `{venue}`.
-        venues: The futures venues to read, in `FuturesVenue` order (`Request.venues`), for
-            a futures prefix; None for any other dataset, whose prefix holds no `{venue}`.
+        spec: The dataset.
+        request: The request, for its venues (`Request.venues`) or feeds (`Request.feeds`).
+        prefix: The dataset's prefix for the request, with its `{venue}` or `{feed}`
+            placeholder when the request has venues or feeds.
         dates: The partition dates.
 
     Returns:
-        One `_Key` per date, or per date and venue (in the order of `venues`) for a futures
-        prefix.
+        One `_Key` per date, or per date and venue or feed, in the request's order of them.
     """
-    read: tuple[FuturesVenue | None, ...] = (None,) if venues is None else venues
+    read: tuple[FuturesVenue | IndexFeed | None, ...]
+    read = request.venues or request.feeds or (None,)
+    by_feed = bool(spec.feed_file_prefixes) and request.feeds is None
     keys = []
     for day in dates:
         for each in read:
             name = None if each is None else each.value
-            keys.append(_Key(object_key(prefix, day, name), day, each))
+            keys.append(_Key(object_key(prefix, day, name), day, each, by_feed))
     return tuple(keys)
 
 
@@ -484,8 +494,8 @@ class _OtherSessions:
     def __init__(self) -> None:
         """Start having seen no other session."""
         self._lock = threading.Lock()
-        self._earlier: set[FuturesVenue | None] = set()
-        self._later: set[FuturesVenue | None] = set()
+        self._earlier: set[FuturesVenue | IndexFeed | None] = set()
+        self._later: set[FuturesVenue | IndexFeed | None] = set()
 
     def saw(self, others: pa.Array, key: _Key) -> None:
         """Record a file's rows of other sessions.
@@ -499,9 +509,9 @@ class _OtherSessions:
         later = bool(pc.any(pc.greater(others, own)).as_py())
         with self._lock:
             if earlier:
-                self._earlier.add(key.venue)
+                self._earlier.add(key.part)
             if later:
-                self._later.add(key.venue)
+                self._later.add(key.part)
 
     def uncertain(
         self, sessions: DaySpan | None, *, dropped: tuple[FuturesVenue, ...] = ()
@@ -1001,7 +1011,7 @@ class FlatFileHistory:
         value that does not parse, and a withheld row are not errors: they log a WARNING once
         per header, and per dataset for withheld rows, each session.
         """
-        prefix = spec.flat_file_prefixes[timespan_key(request.timespan)]
+        prefix = required(flat_file_prefix(spec, request), "the request's flat-file prefix")
         transform = _Transform.build(
             self._core.catalog,
             spec,
@@ -1013,7 +1023,7 @@ class FlatFileHistory:
             tally=tally,
         )
         tiled = not infer_holidays and _tiles(spec, request, window)
-        keys = _keys(prefix, request.venues, dates)
+        keys = _keys(spec, request, prefix=prefix, dates=dates)
         threads = f"{self._core.thread_prefix} call-{call} files"
         refusals = None
         policy = request.refused_venues
@@ -1262,7 +1272,7 @@ class FlatFileHistory:
             # A look past the range's end may have met a refusal of a venue not refused before.
             refusals.report(spec.name, problems=self._core.problems, stream_id=transform.call)
             keys, parts = _without_refused(keys, parts, refusals=refusals, dataset=spec.name)
-            missing = [key for key in missing if key.venue not in refusals]
+            missing = [key for key in missing if key.part not in refusals]
         trading = sorted({key.day for key in missing if is_trading_day(spec.asset_class, key.day)})
         if infer_holidays:
             unread = () if unpublished is None else (unpublished,)
@@ -1398,8 +1408,8 @@ class FlatFileHistory:
         unpublished: date | None = None
         absent: set[date] = set()
         tables: list[tuple[date, Table]] = []
-        for venue in dict.fromkeys(key.venue for key in keys):
-            own = [key for key in keys if key.venue == venue]
+        for venue in dict.fromkeys(key.part for key in keys):
+            own = [key for key in keys if key.part == venue]
             run: list[_Key] = []
             for key in reversed(own):
                 if key not in missing:
@@ -1470,12 +1480,12 @@ class FlatFileHistory:
             MassiveError: `"<dataset> history: the read was stopped ..."` once `cancel` is set;
                 a failed request or read raises the public error `_read_key` raises.
         """
-        name = None if first.venue is None else first.venue.value
+        name = None if first.part is None else first.part.value
         day, limit = after, after + ROLL_LIMIT
         while (day := day + timedelta(days=1)) < current and day <= limit:
             if not is_trading_day(spec.asset_class, day):
                 continue
-            key = _Key(object_key(prefix, day, name), day, first.venue)
+            key = _Key(object_key(prefix, day, name), day, first.part, first.by_feed)
             try:
                 found = (
                     self._read_key(transform, key, cancel=cancel, refusals=refusals)
@@ -1487,7 +1497,7 @@ class FlatFileHistory:
                 raise MassiveError(
                     f"{spec.name} history: {READ_STOPPED}", source=ErrorSource.USER
                 ) from None
-            if refusals is not None and first.venue in refusals:
+            if refusals is not None and first.part in refusals:
                 return None
             if found is not None:
                 logger.info(
@@ -1603,7 +1613,7 @@ class FlatFileHistory:
         Returns:
             The file's tables, or None if the file does not exist or its venue was refused.
         """
-        if refusals is not None and key.venue in refusals:
+        if refusals is not None and key.part in refusals:
             logger.debug("skipping %s: S3 refused its venue earlier in the call", key.key)
             return None
         retry = 0
@@ -2054,7 +2064,8 @@ def _public(error: WireError, key: _Key, dataset: str) -> MassiveError:
     """Return the public error for a wire error of one file, with the user's remedy.
 
     A rejected credential names the settings to check; a refusal names the plan and, for a
-    futures file, the venue, `venues=`, and the `refused_venues` cause; a 404 (a missing
+    futures file, the venue, `venues=`, and the `refused_venues` cause, or, for an index file,
+    the feed and `feeds=`; a 404 (a missing
     bucket, since a missing file is no error) names the bucket and endpoint settings. Every
     other wire error becomes its public counterpart through `_errors.from_wire`. Each keeps the
     wire error's status and request id.
@@ -2076,13 +2087,27 @@ def _public(error: WireError, key: _Key, dataset: str) -> MassiveError:
             request_id=error.request_id,
         )
     if isinstance(error, WireEntitlementError):
-        if key.venue is None:
+        if isinstance(key.part, IndexFeed):
+            feed = key.part.name
             return EntitlementError(
-                f"{dataset}: Massive refused its flat files. {error.message}",
+                f"{dataset}: Massive refused the flat files of {feed}. {error.message} Leave "
+                f"dm.IndexFeed.{feed} out of feeds.",
                 status=error.status,
                 request_id=error.request_id,
             )
-        venue = key.venue.name
+        if key.part is None:
+            hint = (
+                " If your plan covers only some index feeds, name them to read their own files, "
+                "such as feeds={dm.IndexFeed.CBOE_MAIN}."
+                if key.by_feed
+                else ""
+            )
+            return EntitlementError(
+                f"{dataset}: Massive refused its flat files. {error.message}{hint}",
+                status=error.status,
+                request_id=error.request_id,
+            )
+        venue = key.part.name
         hint = policy_hint(
             OnError.LOG,
             "refused_venues",
@@ -2136,8 +2161,12 @@ def _recorded(error: WireError, key: _Key, refusals: RefusedVenues | None) -> bo
         True when the error is a refusal (`WireEntitlementError`, never a rejected
         credential) of a futures file and `refusals` recorded its venue; False to raise it.
     """
-    venue = key.venue
-    if isinstance(error, WireEntitlementError) and refusals is not None and venue is not None:
+    venue = key.part
+    if (
+        isinstance(error, WireEntitlementError)
+        and refusals is not None
+        and isinstance(venue, FuturesVenue)
+    ):
         refusals.add(venue, error)
         return True
     return False
@@ -2169,9 +2198,9 @@ def _without_refused(
             (`RefusedVenues.every_venue_refused`).
     """
     refused = refusals.venues()
-    if refused and {key.venue for key in keys} <= set(refused):
+    if refused and {key.part for key in keys} <= set(refused):
         raise refusals.every_venue_refused(dataset)
-    kept = [(key, part) for key, part in zip(keys, parts, strict=True) if key.venue not in refused]
+    kept = [(key, part) for key, part in zip(keys, parts, strict=True) if key.part not in refused]
     return [key for key, _ in kept], [part for _, part in kept]
 
 

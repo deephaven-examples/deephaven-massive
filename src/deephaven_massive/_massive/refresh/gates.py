@@ -90,8 +90,8 @@ class Gate(StrEnum):
     column only one transport supplies and `TRANSPORT_ONLY` does not name: often a one-sided
     lexicon slip (a trade's `s` named `Shares` on one transport while another says `size`)."""
     VENUE_AGREEMENT = "venue-agreement"
-    """A futures flat-file dataset whose venue pages list different columns, or lack a venue
-    of `VENUES`."""
+    """A futures or index flat-file dataset whose venue or feed pages list different columns, or
+    lack a venue of `VENUES` or a feed of `INDEX_FEEDS`."""
     COLUMN_ORDER = "column-order"
     """A source whose column order cannot be taken from its dataset kind: its group has no
     flat-file or WebSocket member keeping all its fields to give the order, or two of its

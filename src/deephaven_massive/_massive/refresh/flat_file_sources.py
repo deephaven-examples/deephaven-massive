@@ -17,7 +17,9 @@ page that no overview row names is not generated; the live drift check reports i
 `_<venue>` for a venue of `overrides.VENUES` is folded into one source keyed by the template
 `us_futures_{venue}/trades_v1`, which the flat-file client fills per venue. The folded pages
 must list identical columns, or the `venue-agreement` gate stops the refresh, and each folded
-dataset must have a page for every venue.
+dataset must have a page for every venue. The index files of one feed
+(`us_indices_cboe_main/...`) are folded and checked the same way, by `overrides.INDEX_FEEDS`,
+into `us_indices_{feed}/values_v1`; the combined `us_indices/...` files stay a source of their own.
 
 **Fields** come from the dataset page's "Columns" table: each row's name is the CSV header and
 wire key, its type is `integer` (`long`), `number` (`double`), `string`, or
@@ -52,7 +54,7 @@ if TYPE_CHECKING:
     from deephaven_massive._massive.refresh.snapshot import Snapshot
     from deephaven_massive._massive.spec.types import Field
 
-__all__ = ["FlatFileCoverage", "generate_flat_files", "venue_template"]
+__all__ = ["FlatFileCoverage", "folded_names", "folded_template", "generate_flat_files"]
 
 # Each documented column type, as the schema the field rules read, and whether the vendor
 # documents it as a timestamp.
@@ -62,8 +64,9 @@ _COLUMN_TYPES: Final[Mapping[str, tuple[str, bool]]] = {
     "string": ("string", False),
     "timestamp - integer": ("integer", True),
 }
-# The placeholder a venue's name is folded into.
+# The placeholders a venue's and an index feed's name are folded into.
 _VENUE: Final = "{venue}"
+_FEED: Final = "{feed}"
 # An example cell that is a whole number, or any decimal number (`276.16`, `1.44E+06`).
 _INTEGER: Final = re.compile(r"-?\d+")
 _DECIMAL: Final = re.compile(r"-?\d+(?:\.\d*)?(?:[eE][+-]?\d+)?")
@@ -74,8 +77,8 @@ class FlatFileCoverage:
     """How every documented flat-file prefix is accounted for.
 
     Attributes:
-        specified: Every prefix an overview row names, venues folded into the template
-            (`"us_futures_{venue}/trades_v1"`).
+        specified: Every prefix an overview row names, venues and index feeds folded into the
+            template (`"us_futures_{venue}/trades_v1"`).
         generated: The keys of the generated sources.
         excluded: The prefixes named by an exclusion.
         pages: Each specified prefix mapped to the names of its dataset pages (one per
@@ -90,21 +93,34 @@ class FlatFileCoverage:
     uses: Mapping[str, PathUse]
 
 
-def venue_template(prefix: str, venues: Sequence[str]) -> tuple[str, str | None]:
-    """Fold a venue's name out of a prefix.
+def folded_names(hand: HandInput) -> Mapping[str, Sequence[str]]:
+    """Return the names each placeholder of a folded prefix stands for.
+
+    Args:
+        hand: The hand input, for its venues and index feeds.
+
+    Returns:
+        `"{venue}"` to the futures venues and `"{feed}"` to the index feeds.
+    """
+    return {_VENUE: list(hand.venues), _FEED: list(hand.index_feeds)}
+
+
+def folded_template(prefix: str, names: Mapping[str, Sequence[str]]) -> tuple[str, str | None]:
+    """Fold a venue's or an index feed's name out of a prefix.
 
     Args:
         prefix: A documented prefix, such as `"us_futures_cme/trades_v1"`.
-        venues: The venue names (`overrides.VENUES`).
+        names: The names each placeholder stands for (`folded_names`).
 
     Returns:
-        The template and the venue (`("us_futures_{venue}/trades_v1", "cme")`), or the prefix
-        unchanged and `None` when its first segment ends in no venue.
+        The template and the name (`("us_futures_{venue}/trades_v1", "cme")`), or the prefix
+        unchanged and `None` when its first segment ends in no such name.
     """
     head, _, rest = prefix.partition("/")
-    for venue in venues:
-        if head.endswith(f"_{venue}"):
-            return f"{head.removesuffix(venue)}{_VENUE}/{rest}", venue
+    for placeholder, folded in names.items():
+        for name in folded:
+            if head.endswith(f"_{name}"):
+                return f"{head.removesuffix(name)}{placeholder}/{rest}", name
     return prefix, None
 
 
@@ -221,18 +237,18 @@ def _cell_value(item: Field, cell: str) -> Json:
 
 
 def _documented_prefixes(
-    snapshot: Snapshot, venues: Sequence[str], problems: list[Problem]
+    snapshot: Snapshot, names: Mapping[str, Sequence[str]], problems: list[Problem]
 ) -> dict[str, dict[str, str]]:
-    """Map each prefix the overview pages name to its dataset pages, venues folded.
+    """Map each prefix the overview pages name to its dataset pages, venues and index feeds folded.
 
     Args:
         snapshot: The snapshot.
-        venues: The venue names.
+        names: The names each placeholder stands for (`folded_names`).
         problems: Where an overview row naming a page outside the snapshot, or a prefix
             another row names with another page, is reported (`docs`).
 
     Returns:
-        Prefix or template to `{venue or "": page name}`, in overview order.
+        Prefix or template to `{venue or feed, or "": page name}`, in overview order.
     """
     prefixes: dict[str, dict[str, str]] = {}
     for name, page in sorted(snapshot.flat_file_pages.items()):
@@ -254,20 +270,20 @@ def _documented_prefixes(
                     )
                 )
                 continue
-            template, venue = venue_template(prefix, venues)
+            template, part = folded_template(prefix, names)
             pages = prefixes.setdefault(template, {})
-            if pages.get(venue or "", target) != target:
+            if pages.get(part or "", target) != target:
                 problems.append(
                     Problem(
                         gate=Gate.DOCS,
                         source=prefix,
                         key=name,
-                        message=f"two overview rows name this prefix: {pages[venue or '']} and "
+                        message=f"two overview rows name this prefix: {pages[part or '']} and "
                         f"{target}",
                     )
                 )
                 continue
-            pages[venue or ""] = target
+            pages[part or ""] = target
     return prefixes
 
 
@@ -284,7 +300,8 @@ def _check_venues(
         template: The folded prefix.
         pages: Venue to its dataset page's name, the generated venue's first.
         snapshot: The snapshot.
-        venues: The venue names.
+        venues: The names the template's placeholder stands for: the venues, or the index feeds,
+            which are checked alike.
 
     Returns:
         A `venue-agreement` problem for a missing venue and for each page whose columns
@@ -296,7 +313,7 @@ def _check_venues(
             gate=Gate.VENUE_AGREEMENT,
             source=template,
             key=venue,
-            message="no overview row names this venue's page",
+            message="no overview row names its page",
         )
         for venue in venues
         if venue not in pages
@@ -349,9 +366,9 @@ def generate_flat_files(
         RefreshError: With every problem found, if there is any.
     """
     hand = hand or HandInput()
-    venues = list(hand.venues)
+    names = folded_names(hand)
     problems: list[Problem] = []
-    prefixes = _documented_prefixes(snapshot, venues, problems)
+    prefixes = _documented_prefixes(snapshot, names, problems)
     excluded: set[str] = set()
     for entry in (e for e in hand.exclusions if e.kind is Transport.FLAT_FILES):
         if entry.item in prefixes:
@@ -365,24 +382,29 @@ def generate_flat_files(
                     message="EXCLUSIONS entry for a prefix no overview names",
                 )
             )
-    used_venues = {v for pages in prefixes.values() for v in pages if v}
+    used = {part for pages in prefixes.values() for part in pages if part}
     problems += [
         Problem(
             gate=Gate.STALE_ENTRY,
             source="",
-            key=venue,
-            message="VENUES entry for a venue no documented prefix names",
+            key=name,
+            message=f"{table} entry for a {kind} no documented prefix names",
         )
-        for venue in venues
-        if venue not in used_venues
+        for table, kind, folded in (
+            ("VENUES", "venue", hand.venues),
+            ("INDEX_FEEDS", "feed", hand.index_feeds),
+        )
+        for name in folded
+        if name not in used
     ]
     uses: dict[str, PathUse] = {}
     generated: list[Source] = []
     for template, pages in prefixes.items():
         if template in excluded:
             continue
-        if _VENUE in template:
-            problems += _check_venues(template, pages, snapshot=snapshot, venues=venues)
+        for placeholder, folded in names.items():
+            if placeholder in template:
+                problems += _check_venues(template, pages, snapshot=snapshot, venues=folded)
         first, *others = pages.values()
         generator = _FileGenerator(hand, template, origin=snapshot.origin)
         value = generator.generate(

@@ -152,7 +152,7 @@ def test_benzinga_live_sentences_have_unique_numbers(
         table_rows=table_rows,
         evidence=evidence,
     )
-    only_marks = live(limit=1000, filters={"status.any_of": "started,live_completed"})
+    only_marks = live(limit=1000, filters={"status_any_of": "started,live_completed"})
     marks = _call_rows(
         only_marks,
         "live_transcripts",

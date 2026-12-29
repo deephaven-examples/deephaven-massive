@@ -1306,7 +1306,6 @@ def test_the_daily_open_close_has_the_first_overnight_price(
     """
     day = previous_trading_day
     evening = datetime.combine(day - timedelta(days=1), streams.OVERNIGHT_OPEN, _NEW_YORK)
-    held: dict[str, tuple[object, object]] = {}
     for symbol in ("SPY", "AAPL"):
         page = live_rest.get(
             source(Transport.REST, "/v1/open-close/{stocksTicker}/{date}"),
@@ -1315,26 +1314,27 @@ def test_the_daily_open_close_has_the_first_overnight_price(
             bucket="stocks",
         )
         body: Any = page.body
+        sent = body.get("overnightTrading")
         [row] = table_rows(live_session.stocks.daily_open_close(symbol, day).fetch(wait=True))
-        held[symbol] = (body.get("overnightTrading"), row["OvernightTrading"])
+        evidence(
+            f"{symbol} {day}: overnightTrading {sent}, OvernightTrading "
+            f"{row['OvernightTrading']}, preMarket {body.get('preMarket')}"
+        )
+        assert isinstance(sent, (int, float)), f"Massive sent no overnightTrading for {symbol}"
+        assert row["OvernightTrading"] == sent
+    for symbol in ("SPY", "AAPL"):
         first = live_rest.get(
-            source(Transport.REST, "/v3/trades/{stocksTicker}"),
-            {"stocksTicker": symbol},
+            source(Transport.REST, "/v3/trades/{stockTicker}"),
+            {"stockTicker": symbol},
             {
-                "timestamp.gte": int(evening.timestamp()) * 10**9,
+                "timestamp.gte": evening,
                 "sort": "timestamp",
                 "order": "asc",
                 "limit": 1,
             },
             bucket="stocks",
         ).rows
-        evidence(
-            f"{symbol} {day}: overnightTrading and OvernightTrading {held[symbol]}, "
-            f"preMarket {body.get('preMarket')}; first trade from {evening}: {first}"
-        )
-    for symbol, (sent, column) in held.items():
-        assert isinstance(sent, (int, float)), f"Massive sent no overnightTrading for {symbol}"
-        assert column == sent
+        evidence(f"{symbol}: first trade from {evening}: {first}")
 
 
 def _ended_trading_day(wall: datetime) -> date:

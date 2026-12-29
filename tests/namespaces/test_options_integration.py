@@ -1277,7 +1277,7 @@ def test_open_interest_by_underlying_names_an_index_as_the_contracts_reference_d
     evidence(f"problems: {[(r['Cause'], r['Symbol'], r['Detail']) for r in problems]}")
 
 
-@pytest.mark.requests(5)
+@pytest.mark.requests(7)
 def test_an_option_s_daily_open_close_holds_massive_s_overnight_price(
     live_session: dm.MassiveSession,
     *,
@@ -1287,13 +1287,13 @@ def test_an_option_s_daily_open_close_holds_massive_s_overnight_price(
     table_rows: TableRows,
     evidence: Evidence,
 ) -> None:
-    """`OvernightTrading` of a traded option holds what Massive sends, a null where it sends none.
+    """`OvernightTrading` of a traded option holds what Massive sends.
 
     Picks a SPY call near the money (`_listed_calls`), then reads its open and close of the last
-    trading day before the run through the wire client and through the library. Records whether
-    Massive sent `overnightTrading`: its page documents the field, but a contract that did not
-    trade overnight may lack it, so a missing field passes with a null. A refusal skips the
-    test, quoting Massive.
+    trading day before the run through the wire client and through the library. Passes when both
+    have the same close and the same overnight price. Skips, once the closes match and the column
+    is null, when Massive sent no `overnightTrading`: its page documents the field, but a
+    contract that did not trade overnight may lack it. A refusal skips the test, quoting Massive.
     """
     contract = _listed_calls(live_rest, rest_rows, evidence)["SPY"][0]
     page = live_rest.get(
@@ -1309,6 +1309,8 @@ def test_an_option_s_daily_open_close_holds_massive_s_overnight_price(
     evidence(f"{contract} {previous_trading_day}: wire {body}; column {row['OvernightTrading']}")
     assert row["Close"] == body["close"]
     assert row["OvernightTrading"] == body.get("overnightTrading")
+    if body.get("overnightTrading") is None:
+        pytest.skip(f"Massive sent no overnightTrading for {contract}")
 
 
 @pytest.mark.requests(2)

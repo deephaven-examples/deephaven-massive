@@ -749,7 +749,8 @@ class DatasetSpec:
     def is_feed(self) -> bool:
         """True for a feed: a dataset whose default `poll()` mode is `APPEND`.
 
-        The feeds are the news, the filings, and the options' unusual trades.
+        The feeds are the news, the filings, the options' unusual trades, and Benzinga's live
+        transcripts.
 
         Massive keeps a feed's whole archive, and its `start` and `end` are the only bound on
         what a cycle reads, so `poll()` on a feed refuses to start without `start` or `limit`.

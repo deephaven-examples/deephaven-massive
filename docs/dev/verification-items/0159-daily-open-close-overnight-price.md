@@ -21,3 +21,7 @@ Settled by `test_the_daily_open_close_has_the_first_overnight_price` in
 `tests/namespaces/test_stocks_integration.py`, which records each stock's first trade, and by
 `test_an_option_s_daily_open_close_holds_massive_s_overnight_price` in
 `tests/namespaces/test_options_integration.py`, which skips when Massive sends no value.
+
+The option test runs on any Options plan. The stock test's daily values come with any Stocks plan,
+but its first trades need stock trade history, which Stocks Developer and higher include. Without
+it the test checks the daily values, then skips.

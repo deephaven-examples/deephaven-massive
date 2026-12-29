@@ -5,19 +5,19 @@ A bar is kept only when its whole window lies inside the range (`bar_starts`): a
 class's bar zone (Chicago for indices, else the class day zone), and stamps the week's bar
 there. For stocks and options, which do not trade at weekends, a week's window is its Monday to
 Friday and months, quarters, and years are calendar periods less their leading and trailing
-weekend days. Indices (which can update around the
-clock), forex (which trades from Sunday evening UTC), and crypto keep their weekends: their
-weeks run Sunday to Saturday and their months, quarters, and years are whole calendar periods.
-A bar of several units spans that many. From 2026-12-07 a stock trading day opens at 21:00 New
-York time on the evening before, and Massive stamps a stock week at the evening open of its first
-trading day, its Sunday at 21:00. The week still starts on that Sunday (`first_period_day`), so its
-bar's window does not change. A bar of several days spans that many calendar days,
-weekends included, as Massive counts them: a 2-day stock bar stamped on a Friday holds Friday
-and Saturday, so Friday's trading alone, and the next one is stamped on the Sunday. A bar is
-kept only when the `TimestampEnd` it gets lies inside the range and has passed
-(`history_source`), so a bar whose window may not have ended yet (the current month, say) is
-never returned. There is no holiday calendar: a stock week whose Friday is a holiday still runs
-Monday to Friday.
+weekend days. Indices (which can update around the clock), forex (which trades from Sunday
+evening UTC), and crypto keep their weekends: their weeks run Sunday to Saturday and their
+months, quarters, and years are whole calendar periods. A bar of several units spans that many.
+From 2026-12-07 a stock trading day opens at 21:00 New York time on the evening before, and
+Massive stamps a stock week at the evening open of its first trading day, its Sunday at 21:00.
+The week still starts on that Sunday (`first_period_day`), so its bar's window does not change.
+It stamps a bar of several days the same way, so its start is counted from the request's first
+bars (`first_counted_day`). A bar of several days spans that many calendar days, weekends
+included, as Massive counts them: a 2-day stock bar stamped on a Friday holds Friday and
+Saturday, so Friday's trading alone, and the next one is stamped on the Sunday. A bar is kept
+only when the `TimestampEnd` it gets lies inside the range and has passed (`history_source`), so
+a bar whose window may not have ended yet (the current month, say) is never returned. There is
+no holiday calendar: a stock week whose Friday is a holiday still runs Monday to Friday.
 
 **Futures bars of a session or longer** are buckets of whole UTC days. Massive puts each
 session in the bucket that holds the day the session opens (17:00 Chicago, the evening before
@@ -51,6 +51,7 @@ from deephaven_massive._datasets.dates import (
     DaySpan,
     TimeRange,
     bar_zone,
+    is_trading_day,
     midnight,
     stock_day_bar_open,
     trades_at_weekends,
@@ -67,13 +68,14 @@ from deephaven_massive._datasets.futures_sessions import (
 from deephaven_massive._enums import AssetClass, ClassFromPrefix, Timespan
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Iterable, Mapping
 
 
 __all__ = [
     "FUTURES_BAR_CLOSE",
     "bar_days",
     "bar_starts",
+    "first_counted_day",
     "first_period_day",
     "first_stamp",
     "futures_bar_ended",
@@ -514,21 +516,59 @@ def bar_days(
     return periods.window_start(anchor), periods.window_end(periods.shift(anchor, multiplier - 1))
 
 
+def first_counted_day(requested: date, stamps: Iterable[datetime]) -> date | None:
+    """Return a day Massive counted a request's stock bars of several days from, if they show it.
+
+    Massive counts such bars in calendar days from the first trading day on or after the first day
+    requested. The library has no holiday calendar, so it reads that day from the bars: a bar
+    stamped at 00:00 New York time starts on that date, and a bar stamped at the evening open of
+    the first weekday requested shows that this weekday traded, so the count began there.
+
+    Args:
+        requested: The first day requested, a New York date.
+        stamps: Massive's stamps of the request's bars, as New York times.
+
+    Returns:
+        The day, or None when no bar shows it: the range starts on a holiday, or on a day the
+        symbol did not trade.
+    """
+    weekday = requested
+    while not is_trading_day(AssetClass.STOCKS, weekday):
+        weekday += _ONE_DAY
+    for stamp in stamps:
+        if stamp == stock_day_bar_open(weekday):
+            return weekday
+        if stamp.time() == time():
+            return stamp.date()
+    return None
+
+
 def first_period_day(
-    asset_class: AssetClass | ClassFromPrefix, day: date, *, timespan: Timespan
+    asset_class: AssetClass | ClassFromPrefix,
+    day: date,
+    *,
+    timespan: Timespan,
+    multiplier: int = 1,
+    counted_from: date | None = None,
 ) -> date:
     """Return the first calendar day of the period a day lies in.
 
-    A week starts on its Sunday, and a month, quarter, or year on its 1st.
+    A week starts on its Sunday, and a month, quarter, or year on its 1st. Bars of several days
+    follow one another, `multiplier` calendar days each.
 
     Args:
         asset_class: The class (`day_class`); not futures, whose bars are sessions.
         day: The day.
         timespan: The bar unit: `DAY`, `WEEK`, `MONTH`, `QUARTER`, or `YEAR`.
+        multiplier: How many units one bar spans, at least 1; it matters only for bars of days.
+        counted_from: For bars of several days, a day one of them starts on
+            (`first_counted_day`); None for every other bar.
 
     Returns:
-        The period's first day; `day` itself for `DAY`.
+        The period's first day; `day` itself for a 1-day bar.
     """
+    if counted_from is not None:
+        return day - timedelta(days=(day - counted_from).days % multiplier)
     return _Periods(asset_class, timespan).anchor(day)
 
 

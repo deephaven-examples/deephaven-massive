@@ -968,13 +968,77 @@ def test_a_stock_period_stamped_the_evening_before_starts_on_its_first_day(
     assert stamped(rule, [stamp]) == [first or stamp]
 
 
-def test_an_evening_stamp_of_several_days_is_withheld() -> None:
-    # Massive counts such bars from the first trading day of the range requested. A 2-day bar
-    # stamped here held Monday alone in one read and Monday and Tuesday in another, so the stamp
-    # does not say where the bar ends.
-    rule = stamp_rule(stocks.BARS, Request(timespan=T.DAY, multiplier=2), warnings=Mock())
+@pytest.mark.parametrize(
+    ("multiplier", "requested", "sent", "starts"),
+    [
+        # AAPL's 2-day bars as Massive sent them. From Friday the 11th, the bar stamped Sunday
+        # evening is of Sunday and Monday.
+        (2, (11,), [(10, 21), (13, 21), (14, 21), (16, 21)], [11, 13, 15, 17]),
+        # From Saturday the 12th or Sunday the 13th, it is of Monday and Tuesday.
+        (2, (12,), [(13, 21), (15, 21), (17, 21), (20, 21), (21, 21)], [14, 16, 18, 20, 22]),
+        (2, (13,), [(13, 21), (15, 21), (17, 21), (20, 21), (21, 21)], [14, 16, 18, 20, 22]),
+        # 5-day bars from Friday the 11th.
+        (5, (11,), [(10, 21), (15, 21), (20, 21), (27, 21)], [11, 16, 21, 26]),
+        # A later bar stamped at 00:00, before the change, shows the count too: 3-day bars from
+        # Friday 2026-11-27, whose bar of Saturday 12-12 to Monday 12-14 is stamped on Sunday.
+        (3, (-3,), [(-3, 0), (0, 0), (3, 0), (6, 21), (8, 21), (13, 21)], [-3, 0, 3, 6, 9, 12]),
+    ],
+)
+def test_bars_of_several_days_are_counted_from_the_day_the_first_bars_show(
+    *,
+    multiplier: int,
+    requested: tuple[int],
+    sent: list[tuple[int, int]],
+    starts: list[int],
+) -> None:
+    def december(day: int, hour: int = 0) -> datetime:
+        return new_york(2026, 12, 1) + timedelta(days=day - 1, hours=hour)
+
+    request = Request(timespan=T.DAY, multiplier=multiplier)
+    rule = stamp_rule(
+        stocks.BARS, request, warnings=Mock(), requested_from=december(*requested).date()
+    )
     assert rule is not None
-    assert odd_stamps(rule, [new_york(2026, 12, 13, 21)]) == [True]
+    stamps_sent = [december(*moment) for moment in sent]
+    assert odd_stamps(rule, stamps_sent) == [False] * len(sent)
+    assert stamped(rule, stamps_sent) == [december(day) for day in starts]
+
+
+def test_bars_of_several_days_are_withheld_when_no_bar_shows_the_first_day(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    # From the Christmas holiday Massive counted from Monday the 28th, and it counts AAIB's from
+    # Monday the 7th, a day AAIB did not trade: neither stamp says which days its bar covers.
+    request = Request(timespan=T.DAY, multiplier=5)
+    rule: StampRule | None = None
+    for day, stamp in (
+        (date(2026, 12, 25), new_york(2026, 12, 27, 21)),
+        (date(2026, 12, 7), new_york(2026, 12, 13, 21)),
+    ):
+        caplog.clear()
+        rule = stamp_rule(stocks.BARS, request, warnings=session_warnings(), requested_from=day)
+        assert rule is not None
+        assert odd_stamps(rule, [stamp, None]) == [True, False]
+        utc = stamp.astimezone(UTC).isoformat()
+        assert stamp_warnings(caplog)[0] == (
+            f"stocks.bars: Massive sent a bar of AAPL stamped {utc} ({stamp.isoformat()} in "
+            "America/New_York). Massive counts bars of 5 days from the first trading day of the "
+            "range, and no bar shows which day that was, so the library cannot tell which days "
+            "this one covers and withholds it. Start the range on a day AAPL traded."
+        )
+        assert rule.reason(instant_ns(stamp)) == (
+            f"stamped at {utc}, which does not show the days a 5-day bar covers, since no bar "
+            "shows the first trading day of the range"
+        )
+    # Another time of day is no stamp Massive is known to use, whatever the range.
+    assert rule is not None
+    odd = new_york(2026, 12, 14, 14, 30)
+    assert "is not known to use" in rule.reason(instant_ns(odd))
+    # Without the range's first day, no evening stamp of such a bar can be placed.
+    unknown = stamp_rule(stocks.BARS, request, warnings=Mock())
+    assert unknown is not None
+    assert odd_stamps(unknown, [new_york(2026, 12, 13, 21)]) == [True]
+    assert unknown.requested_from is None
 
 
 @pytest.mark.parametrize(

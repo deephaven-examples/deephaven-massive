@@ -11,4 +11,11 @@ requested. From 2026-12-07 each stock bar is stamped at 21:00 New York time on t
 its first trading day, so the stamp no longer says where the bar starts. AAPL's 2-day bar stamped
 Sunday 2026-12-13 21:00 holds Monday alone when the range starts on Friday 12-11, and Monday and
 Tuesday when it starts on Saturday 12-12. A range from the Christmas holiday counted from Monday
-12-28, so placing these bars needs a holiday calendar. The library withholds them with a WARNING.
+12-28.
+
+So the library reads the first day from the bars: one stamped for the first weekday of the range
+shows that the count began there, and one stamped at 00:00, before the change, starts on its own
+date. Applied to the 641 bars of several days read that day, it places 630, and the 122 of them
+whose days were all read as 1-day bars hold exactly those days' volume. It leaves out the other 11
+with a WARNING, since their ranges start on a holiday, on a day a thinly traded stock did not trade,
+or at 21:00, which the library never requests.

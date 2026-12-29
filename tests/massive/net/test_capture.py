@@ -171,7 +171,7 @@ def test_a_sink_that_raises_never_fails_the_client_and_is_logged_once(
     assert record.getMessage() == (
         "The reply-capture sink raised, and the library ignores this and its later failures."
     )
-    assert record.exc_info is not None
+    assert record.exc_info
     assert str(record.exc_info[1]) == "the recorder broke"
 
 

@@ -183,8 +183,8 @@ _RARE: Final = {
     ),
     "options.flex_trades": "FLEX trades are negotiated, and none may print while the test waits",
 }
-"""The streams whose rows no test can wait for, with why: they pass only by skipping after
-the acknowledgement."""
+"""The streams that may send no row while a test waits, though their market is open, with why:
+one with no row skips after its wait."""
 
 _FIXED_ARGUMENTS: dict[str, object] = {
     "direction": dm.Direction.GAINERS,
@@ -671,8 +671,8 @@ def _stream_case(
     """Run a stream case: Massive must acknowledge it, and rows must arrive when they are due.
 
     Rows are due while the stream's market is open for its kind of rows, by the market's clock,
-    and before the regular session's close for a stream that needs it (`rows_due`), unless
-    the stream is one of `_RARE`. A minute bar stream waits until just past the next minute
+    and before the regular session's close for a stream that needs it (`rows_due`). A stream of
+    `_RARE` that gets no row by then skips. A minute bar stream waits until just past the next minute
     boundary, any other for `_TICK_WAIT`. When no rows are due, the case skips after the
     acknowledgement. A stock trade or quote stream that gets no row in the pre-market,
     after-hours, or overnight session skips too, since one stock can go that long without a
@@ -700,7 +700,6 @@ def _stream_case(
     family = case.name.rpartition(".")[2]
     asset_class = case.spec.single_class
     status, due = rows_due(_MARKETS[asset_class], family)
-    due = due and case.name not in _RARE
     quiet = due and _may_go_quiet(asset_class, family)
     wait = _row_wait(family)
     rows = wait_rows(case.session, table, time.monotonic() + wait) if due else []
@@ -722,9 +721,10 @@ def _stream_case(
     assert failure is None, f"{case.name} stream failed: {failure}"
     assert acked >= 1, f"{case.name}: Massive acknowledged no topic"
     if not due:
-        why = _RARE.get(case.name, f"market {status}, or past the close")
-        pytest.skip(f"not exercised: {why} (acknowledged)")
+        pytest.skip(f"not exercised: market {status}, or past the close (acknowledged)")
     assert rows or not taken, f"{case.name}: {_SLOT_TAKEN}"
+    if not rows and case.name in _RARE:
+        pytest.skip(f"not exercised: no row in {wait:.0f} s; {_RARE[case.name]} (acknowledged)")
     if not rows and delayed:
         pytest.skip(
             f"no row on the delayed feed in {wait:.0f} s; the market is {status} (acknowledged)"

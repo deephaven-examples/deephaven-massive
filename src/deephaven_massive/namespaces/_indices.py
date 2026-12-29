@@ -221,7 +221,9 @@ class IndicesNamespace(Namespace):
         Args:
             symbols: Indices with the `I:` prefix, such as `"I:SPX"`, or `dm.ALL` for every index.
                 `history()` downloads each day's whole flat file, however few indices you pass: with
-                `feeds` left out, a file of every index. The file for 2026-11-09 was 2.9 GB.
+                `feeds` left out, a file of every index. The file for 2026-11-09 was 2.9 GB. With
+                `feeds`, it also downloads the file of the day before the first, which holds the
+                first hour of the range.
             feeds: The providers' feeds whose own flat files `history()` reads. Left out, it reads
                 Massive's combined files, which hold every feed.
             on_error: What a bad symbol or row does in this call (`dm.ErrorPolicy`). None,

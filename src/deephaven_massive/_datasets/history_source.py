@@ -422,6 +422,7 @@ _FILE_DAY_ZONES: Final[Mapping[str, tzinfo]] = MappingProxyType(
         "us_indices/minute_aggs_v1": CHICAGO,
         "us_indices_{feed}/day_aggs_v1": CHICAGO,
         "us_indices_{feed}/minute_aggs_v1": CHICAGO,
+        "us_indices_{feed}/values_v1": CHICAGO,
     }
 )
 """The prefixes whose file of a date holds that date's day in another zone than the class's.
@@ -429,8 +430,9 @@ _FILE_DAY_ZONES: Final[Mapping[str, tzinfo]] = MappingProxyType(
 Massive's index minute file of a date holds the bars from midnight to midnight in Chicago,
 01:00 to 01:00 New York time, while REST and the indices' documented days are New York's, so
 the New York day's first hour lies in the previous date's file. Its index day file of a date
-holds the bar of that Chicago day, stamped at its midnight (`dates.BAR_ZONES`). Every other
-prefix's file holds its class's day (for futures, its session)."""
+holds the bar of that Chicago day, stamped at its midnight (`dates.BAR_ZONES`). A feed's values
+file holds the Chicago day too, but the combined values file starts at midnight in New York.
+Every other prefix's file holds its class's day (for futures, its session)."""
 
 
 @dataclass(frozen=True)

@@ -1092,6 +1092,30 @@ def test_a_feed_s_minute_file_covers_a_chicago_day(
     ]
 
 
+def test_a_feed_s_values_file_covers_a_chicago_day(
+    *,
+    s3_session: dm.MassiveSession,
+    fake_s3: FakeS3,
+    make_csv_gz: Callable[[str], bytes],
+) -> None:
+    # The combined file of the day has its first hour; a feed's has it in the previous file.
+    first, second = MIDNIGHT_MS * MS, (MIDNIGHT_MS + HOUR_MS) * MS
+    for prefix, day, stamps in (
+        ("us_indices", "2025-06-02", (first, second)),
+        ("us_indices_cboe_main", "2025-06-01", (first - 1, first)),
+        ("us_indices_cboe_main", "2025-06-02", (second, first + 24 * HOUR_MS * MS)),
+    ):
+        lines = "".join(f"I:SPX,5000.5,{stamp}\n" for stamp in stamps)
+        fake_s3.put(
+            f"{prefix}/values_v1/2025/06/{day}.csv.gz",
+            make_csv_gz(f"ticker,value,timestamp\n{lines}"),
+        )
+    for feeds in (None, {dm.IndexFeed.CBOE_MAIN}):
+        q = s3_session.indices.values(dm.ALL, feeds=feeds)
+        out = rows(q.history("2025-06-02", "2025-06-02", wait=True))
+        assert [r["Timestamp"] for r in out] == [first, second]
+
+
 def test_a_watchlist_reads_the_named_feeds(
     *, s3_session: dm.MassiveSession, fake_s3: FakeS3, make_csv_gz: Callable[[str], bytes]
 ) -> None:

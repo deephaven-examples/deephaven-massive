@@ -7,7 +7,6 @@ pinned snapshot; one that names an item the snapshot lacks fails the refresh as 
 list can never silently outlive the vendor's own sources. Endpoints that are absent from every
 vendor source are not listed here; they are recorded below so nobody re-adds them:
 
-- `/benzinga/v1/transcripts`: never existed.
 - `/v1/summaries`: removed from the OpenAPI specification on 2026-10-28; never in the
   documentation index.
 - `/benzinga/v1/news`: sunset, replaced by `/benzinga/v2/news`.
@@ -188,6 +187,7 @@ EXCLUSIONS: tuple[Exclusion, ...] = (
     _rest("/options/v3/trades/{ticker}", _UNDOCUMENTED, undocumented=True),
     _rest("/options/v3/quotes/{ticker}", _UNDOCUMENTED, undocumented=True),
     _rest("/v1/reference/ipos", _UNDOCUMENTED, undocumented=True),
+    _rest("/v2/aggs/grouped/locale/us/market/indices/{date}", _UNDOCUMENTED, undocumented=True),
     _rest("/stocks/dev/trades/{ticker}", _UNDOCUMENTED, undocumented=True),
     _rest("/stocks/filings/10-K/vX_0/sections", _UNDOCUMENTED, undocumented=True),
     _rest(

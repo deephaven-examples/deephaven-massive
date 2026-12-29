@@ -28,7 +28,7 @@ Use Cases: Trade evaluation, market analysis, risk assessment, and strategy refi
 | `request_id` | string | A request id assigned by the server. |
 | `results` | object | Contains the requested snapshot data for the specified contract. |
 | `results.break_even_price` | number | The price of the underlying asset for the contract to break even. For a call, this value is (strike price + premium paid). For a put, this value is (strike price - premium paid). |
-| `results.day` | object | The most recent daily bar for this contract. |
+| `results.day` | object | The daily bar for this contract in the current trading session.  Values describe the current trading session only; nothing carries over from the previous session apart from `previous_close`. On a trading day, a contract that has not traded yet reports `volume: 0` and `previous_close`, with the other fields omitted. On a weekend or market holiday, the bar from the last trading session is returned. |
 | `results.details` | object | The details for this contract. |
 | `results.fmv` | number | Fair Market Value is only available on Business plans. It is our proprietary algorithm to generate a real-time, accurate, fair market value of a tradable security. For more information, <a rel="nofollow" target="_blank" href="https://massive.com/contact">contact us</a>. |
 | `results.fmv_last_updated` | integer | If Fair Market Value (FMV) is available, this field is the nanosecond timestamp of the last FMV calculation. |

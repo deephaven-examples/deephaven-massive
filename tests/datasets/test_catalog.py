@@ -1365,7 +1365,35 @@ class Deferral:
     issue: int
 
 
-DEFERRED: Mapping[tuple[Transport, str], Deferral] = {}
+DEFERRED: Mapping[tuple[Transport, str], Deferral] = {
+    **{
+        (Transport.FLAT_FILES, f"us_indices_{feed}/{files}"): Deferral(
+            "One feed of the index files; needs an argument that picks the feeds.", 921
+        )
+        for feed in (
+            "cboe_cccy",
+            "cboe_cgi",
+            "cboe_ftse",
+            "cboe_inav",
+            "cboe_main",
+            "cboe_msci",
+            "cboe_mstar",
+            "cme_dow_jones",
+            "nasdaq_gids",
+        )
+        for files in ("values_v1", "minute_aggs_v1", "day_aggs_v1")
+    },
+    **{
+        key: Deferral("FLEX option trades, live and past; needs a new dataset.", 922)
+        for key in ((Transport.REST, "/options/v1/flex-trades"), (Transport.WS, "options/FT"))
+    },
+    **{
+        (Transport.REST, f"/benzinga/v1/{path}"): Deferral(
+            "Benzinga's conference calls; needs a new dataset.", 923
+        )
+        for path in ("calls", "live-transcripts", "transcripts")
+    },
+}
 """Generated sources no dataset reads yet, by `(transport, source key)`.
 
 A source key is the generated key the catalog uses: a REST path template, a WebSocket

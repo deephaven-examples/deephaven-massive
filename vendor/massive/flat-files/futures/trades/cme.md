@@ -17,7 +17,7 @@ Tick-level trades with nanosecond timestamps for CME futures, delivered as a dai
 | Column | Type | Description |
 |--------|------|-------------|
 | `correction` | integer | The trade correction indicator. |
-| `price` | number | The price of the trade. This is the actual dollar value per whole contract of this trade. A trade of 100 contracts with a price of $2.00 would be worth a total dollar value of $200.00. |
+| `price` | number | The trade price is quoted per unit of the underlying asset, with the total contract value determined by multiplying by the contract's specific multiplier. |
 | `size` | integer | The total number of contracts exchanged between buyers and sellers on a given trade. |
 | `exchange` | integer | The exchange ID. See Exchanges (https://massive.com/docs/rest/futures/market-operations/exchanges) for Massive's mapping of exchange IDs. |
 | `sequence_number` | integer | The sequence number represents the sequence in which trade events happened. These are increasing and unique per ticker symbol, but will not always be sequential (e.g., 1, 2, 6, 9, 10, 11). Values reset after each trading session/day. |

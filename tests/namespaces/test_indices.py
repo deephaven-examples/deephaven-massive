@@ -934,15 +934,9 @@ def test_a_refused_values_topic_names_the_indices_host_setting(
     assert message == (
         "indices.values: Massive answered the subscription to V.I:SPX on "
         'wss://socket.test/indices: "not '
-        'authorized". Massive documents indices.values only on its Business feed, '
-        "business.massive.com. Its plans are listed at "
-        "https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/indices.va"
-        "lues.md. "
-        "Massive documents the indices V channel only on business.massive.com. To stream from "
-        'another host, pass websocket_hosts={dm.AssetClass.INDICES: "<host>"} to '
-        "dm.MassiveConfig."
+        'authorized". To stream from another host, pass '
+        'websocket_hosts={dm.AssetClass.INDICES: "<host>"} to dm.MassiveConfig.'
     )
-    assert "business.massive.com" in message
     assert [type(error) for error in failures] == [dm.EntitlementError]
     del result
 

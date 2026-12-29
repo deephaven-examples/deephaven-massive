@@ -32,6 +32,7 @@ Use Cases: Daily performance analysis, historical data collection, after-hours i
 | `low` | number | The lowest price for the symbol in the given time period. |
 | `open` | number | The open price for the symbol in the given time period. |
 | `otc` | boolean | Whether or not this aggregate is for an OTC ticker. This field will be left off if false. |
+| `overnightTrading` | number | The first price of the ticker symbol in overnight trading. |
 | `preMarket` | number | The open price of the ticker symbol in pre-market trading. |
 | `status` | string | The status of this request's response. |
 | `symbol` | string | The exchange symbol that this item is traded under. |

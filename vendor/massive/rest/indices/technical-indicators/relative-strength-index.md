@@ -80,7 +80,24 @@ Use Cases: Overbought/oversold detection, divergence analysis, trend confirmatio
 
 | Plan | Access |
 | --- | --- |
-| Indices Business | Included |
+| Cboe Main Feed (Real-Time) | Included |
+| Cboe FTSE Feed (Real-Time) | Included |
+| Cboe MSCI Feed (Real-Time) | Included |
+| Cboe CCCY Feed (Real-Time) | Included |
+| Cboe iNAV Feed (Real-Time) | Included |
+| Cboe All Channels Feed (Real-Time) | Included |
+| Cboe Morningstar Feed (Real-Time) | Included |
+| Nasdaq GIDS Feed (Real-Time) | Included |
+| CME Dow Jones Feed (Real-Time) | Included |
+| Cboe Main Feed (Delayed) | Included |
+| Cboe FTSE Feed (Delayed) | Included |
+| Cboe MSCI Feed (Delayed) | Included |
+| Cboe CCCY Feed (Delayed) | Included |
+| Cboe iNAV Feed (Delayed) | Included |
+| Cboe All Channels Feed (Delayed) | Included |
+| Cboe Morningstar Feed (Delayed) | Included |
+| Nasdaq GIDS Feed (Delayed) | Included |
+| CME Dow Jones Feed (Delayed) | Included |
 
 ## Plan Recency
 
@@ -98,7 +115,24 @@ Use Cases: Overbought/oversold detection, divergence analysis, trend confirmatio
 
 | Plan | Recency |
 | --- | --- |
-| Indices Business | Real-time |
+| Cboe Main Feed (Real-Time) | Real-time |
+| Cboe FTSE Feed (Real-Time) | Real-time |
+| Cboe MSCI Feed (Real-Time) | Real-time |
+| Cboe CCCY Feed (Real-Time) | Real-time |
+| Cboe iNAV Feed (Real-Time) | Real-time |
+| Cboe All Channels Feed (Real-Time) | Real-time |
+| Cboe Morningstar Feed (Real-Time) | Real-time |
+| Nasdaq GIDS Feed (Real-Time) | Real-time |
+| CME Dow Jones Feed (Real-Time) | Real-time |
+| Cboe Main Feed (Delayed) | 15-minute delayed |
+| Cboe FTSE Feed (Delayed) | 15-minute delayed |
+| Cboe MSCI Feed (Delayed) | 15-minute delayed |
+| Cboe CCCY Feed (Delayed) | 15-minute delayed |
+| Cboe iNAV Feed (Delayed) | 15-minute delayed |
+| Cboe All Channels Feed (Delayed) | 15-minute delayed |
+| Cboe Morningstar Feed (Delayed) | 15-minute delayed |
+| Nasdaq GIDS Feed (Delayed) | 15-minute delayed |
+| CME Dow Jones Feed (Delayed) | 15-minute delayed |
 
 ## Plan History
 
@@ -116,4 +150,21 @@ Use Cases: Overbought/oversold detection, divergence analysis, trend confirmatio
 
 | Plan | History |
 | --- | --- |
-| Indices Business | All history |
+| Cboe Main Feed (Real-Time) | All history |
+| Cboe FTSE Feed (Real-Time) | All history |
+| Cboe MSCI Feed (Real-Time) | All history |
+| Cboe CCCY Feed (Real-Time) | All history |
+| Cboe iNAV Feed (Real-Time) | All history |
+| Cboe All Channels Feed (Real-Time) | All history |
+| Cboe Morningstar Feed (Real-Time) | All history |
+| Nasdaq GIDS Feed (Real-Time) | All history |
+| CME Dow Jones Feed (Real-Time) | All history |
+| Cboe Main Feed (Delayed) | All history |
+| Cboe FTSE Feed (Delayed) | All history |
+| Cboe MSCI Feed (Delayed) | All history |
+| Cboe CCCY Feed (Delayed) | All history |
+| Cboe iNAV Feed (Delayed) | All history |
+| Cboe All Channels Feed (Delayed) | All history |
+| Cboe Morningstar Feed (Delayed) | All history |
+| Nasdaq GIDS Feed (Delayed) | All history |
+| CME Dow Jones Feed (Delayed) | All history |

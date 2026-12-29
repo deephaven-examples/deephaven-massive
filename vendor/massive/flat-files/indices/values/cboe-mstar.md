@@ -3,13 +3,13 @@
 # FLAT-FILES
 ## Indices
 
-### Values
+### Values - Cboe Morningstar
 
-**Endpoint:** `S3 /indices/values`
+**Endpoint:** `S3 /indices/values/cboe-mstar`
 
 **Description:**
 
-A daily record of tick-by-tick values for a comprehensive set of indices including S&P, Nasdaq, Dow Jones, and more as a daily downloadable S3 file.
+A daily record of tick-by-tick values for Cboe Morningstar indices as a daily downloadable S3 file.
 
 
 ## Columns
@@ -53,7 +53,10 @@ A daily record of tick-by-tick values for a comprehensive set of indices includi
 
 | Plan | Access |
 | --- | --- |
-| Indices Business | Included |
+| Cboe All Channels Feed (Real-Time) | Included |
+| Cboe Morningstar Feed (Real-Time) | Included |
+| Cboe All Channels Feed (Delayed) | Included |
+| Cboe Morningstar Feed (Delayed) | Included |
 
 ## Plan Recency
 
@@ -71,7 +74,10 @@ A daily record of tick-by-tick values for a comprehensive set of indices includi
 
 | Plan | Recency |
 | --- | --- |
-| Indices Business | End-of-day |
+| Cboe All Channels Feed (Real-Time) | End-of-day |
+| Cboe Morningstar Feed (Real-Time) | End-of-day |
+| Cboe All Channels Feed (Delayed) | End-of-day |
+| Cboe Morningstar Feed (Delayed) | End-of-day |
 
 ## Plan History
 
@@ -89,4 +95,7 @@ A daily record of tick-by-tick values for a comprehensive set of indices includi
 
 | Plan | History |
 | --- | --- |
-| Indices Business | All history |
+| Cboe All Channels Feed (Real-Time) | All history |
+| Cboe Morningstar Feed (Real-Time) | All history |
+| Cboe All Channels Feed (Delayed) | All history |
+| Cboe Morningstar Feed (Delayed) | All history |

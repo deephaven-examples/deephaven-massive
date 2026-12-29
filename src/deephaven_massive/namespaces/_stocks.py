@@ -268,7 +268,7 @@ DAILY_OPEN_CLOSE: Final = DatasetSpec(
     per_symbol=True,
     row_times=RowTimes.DAY,
     column_notes=adjustment_notes(
-        ("Open", "High", "Low", "Close", "PreMarket", "AfterHours"), ("Volume",)
+        ("Open", "High", "Low", "Close", "PreMarket", "AfterHours", "OvernightTrading"), ("Volume",)
     ),
 )
 

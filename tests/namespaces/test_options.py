@@ -372,6 +372,7 @@ def test_bar_prices_say_how_they_are_adjusted() -> None:
         c.name: c.description for c in CATALOG.dataset_schema(options.DAILY_OPEN_CLOSE).columns
     }
     assert "Split-adjusted" in opened["PreMarket"]
+    assert "Split-adjusted" in opened["OvernightTrading"]
     assert "Split-adjusted" in opened["Volume"]
 
 
@@ -2469,11 +2470,11 @@ def test_an_exposure_dataset_has_massive_s_fields_as_columns(exposure: Exposure)
     schema = CATALOG.dataset_schema(exposure.spec)
     columns = [(c.name, c.type) for c in schema.columns]
     assert columns == EXPOSURE_COLUMNS[exposure.spec.name]
-    # The open interest is dated by its session. Only the by-underlying dataset, whose dating a
-    # live read compared, says which other dataset dates it alike.
+    # The open interest is dated by the day OPRA published it. Only the by-underlying dataset,
+    # whose dating a live read compared, says which other dataset dates it alike.
     notes = {c.name: c.description for c in schema.columns}
-    assert notes["Date"].startswith("The trading session the values apply to")
-    compared = "`m.options.open_interest_by_underlying()` gives the same session's open interest"
+    assert "as published the morning of date, for the prior trading day's close" in notes["Date"]
+    compared = "`m.options.open_interest_by_underlying()` gives the same figure the same `Date`"
     for name in ("OpenInterest", "OpenInterestCalls", "OpenInterestPuts"):
         assert (compared in notes[name]) == (exposure.spec is options.EXPOSURE_BY_UNDERLYING)
         assert "m.options.open_interest()" not in notes[name]

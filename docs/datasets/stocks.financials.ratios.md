@@ -55,7 +55,7 @@ How recent the data is on each of Massive's plans, and how far back its history 
 | `Date` | String | Date for which the ratios are calculated, representing the trading date with available price data. |
 | `Current` | double | Current ratio, calculated as total current assets divided by total current liabilities, measuring short-term liquidity. |
 | `DebtToEquity` | double | Debt-to-equity ratio, calculated as total debt (current debt plus long-term debt) divided by total shareholders' equity, measuring financial leverage. |
-| `DividendYield` | double | Dividend yield, calculated as annual dividends per share divided by stock price, measuring the income return on investment. |
+| `DividendYield` | double | Dividend yield, calculated as the sum of regular cash dividends per share with an ex-dividend date in the trailing twelve months, divided by the latest close price. Special, supplemental, and irregular dividends are excluded so the value reflects the recurring payout, and amounts are split-adjusted to the current share basis. Because it is a trailing measure it reflects dividends actually paid over the prior year, so it lags a recent dividend increase or cut until a full year has elapsed. In a small number of cases the trailing-year window contains one more or one fewer payment than the stated payment frequency, slightly over- or understating the yield. Not populated for securities that lack a common-share count, such as preferred shares and warrants. |
 | `EarningsPerShare` | double | Earnings per share, calculated as trailing twelve months (TTM) net income available to common shareholders divided by point-in-time shares outstanding as of the price date, assuming all shares of other share classes are converted to this share class. This is not weighted average basic or diluted shares outstanding, so this value will not match the reported basic or diluted EPS on the income statements endpoint. |
 | `EnterpriseValue` | double | Enterprise value, calculated as market capitalization plus total debt minus cash and cash equivalents, representing total company value. |
 | `EvToEbitda` | double | Enterprise value to EBITDA ratio, calculated as enterprise value divided by EBITDA, measuring company valuation relative to earnings before interest, taxes, depreciation, and amortization. |
@@ -113,4 +113,4 @@ The Massive field behind each column, by source. An empty cell means the source 
 
 ---
 
-The plan tables and most column descriptions are Massive's, from its documentation as fetched on 2026-12-01, with a few corrected where Massive's are wrong. The library writes its own descriptions of the columns it names or computes, such as `Symbol` and `TimestampInsert`.
+The plan tables and most column descriptions are Massive's, from its documentation as fetched on 2026-12-29, with a few corrected where Massive's are wrong. The library writes its own descriptions of the columns it names or computes, such as `Symbol` and `TimestampInsert`.

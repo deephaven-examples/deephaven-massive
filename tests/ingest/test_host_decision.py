@@ -149,9 +149,9 @@ def test_a_dataset_documented_only_in_real_time_streams_only_in_real_time() -> N
     )
 
 
-@pytest.mark.parametrize("spec", [STOCKS_FMV, INDEX_VALUES], ids=["fmv", "index values"])
-def test_a_dataset_documented_on_another_feed_alone_names_that_feed(spec: DatasetSpec) -> None:
+def test_a_dataset_documented_on_another_feed_alone_names_that_feed() -> None:
     # The page names where the channel is served, not how recent its data is.
+    spec = STOCKS_FMV
     (only,) = {h for c in spec.channels.values() for h in channel_hosts(spec.single_class, c)}
     assert only.feed is Feed.BUSINESS
     assert refusal_note(spec) == (
@@ -160,8 +160,9 @@ def test_a_dataset_documented_on_another_feed_alone_names_that_feed(spec: Datase
     )
 
 
-def test_a_dataset_documented_on_two_feeds_adds_no_note() -> None:
-    assert refusal_note(STOCKS_TRADES) == ""
+@pytest.mark.parametrize("spec", [STOCKS_TRADES, INDEX_VALUES], ids=["trades", "index values"])
+def test_a_dataset_documented_on_two_feeds_adds_no_note(spec: DatasetSpec) -> None:
+    assert refusal_note(spec) == ""
 
 
 def test_every_feed_has_a_note() -> None:
@@ -169,8 +170,8 @@ def test_every_feed_has_a_note() -> None:
 
 
 PINNED_HOSTS = (FMV_HOST, REALTIME_HOST, "opts.example.com")
-"""Hosts a user may pin: the FMV channels' Business host (index values' one documented host),
-the real-time host, and one no page lists. None of their names sets a recency."""
+"""Hosts a user may pin: the FMV channels' Business host, the real-time host, and one no page
+lists. None of their names sets a recency."""
 
 DELAYABLE = (AssetClass.STOCKS, AssetClass.OPTIONS, AssetClass.INDICES, AssetClass.FUTURES)
 """The classes with a delayed feed, which `delayed_subscriptions` may list."""
@@ -347,8 +348,6 @@ def test_a_pinned_host_s_recency_is_massive_s_label(
 def test_a_pinned_business_host_without_a_label_is_never_real_time() -> None:
     # The issue's case: index values pinned to business.massive.com, whose snapshot carries
     # no timeframe, were shown real-time by the host's name.
-    (only,) = {h for c in INDEX_VALUES.channels.values() for h in channel_hosts(INDICES, c)}
-    assert only.host == FMV_HOST
     decision = run(INDICES, Snapshot([{"ticker": "I:SPX"}]), indices=FMV_HOST)
     assert decision.recency is Recency.UNKNOWN
 

@@ -12,9 +12,8 @@ so no hostname of a single channel is typed by hand:
 - `fmv_host(asset_class)`: the one host the class's fair-market-value channel documents,
   which every stream of the FMV channel family uses.
 
-A feed names where a channel is served, never how recent its data is: Massive's index value
-page lists only the `Business` feed, yet a plan may get those values 15 minutes late. So nothing
-here says whether a stream is real-time.
+A feed names where a channel is served, never how recent its data is: the `Business` feed may
+serve a plan's data 15 minutes late. So nothing here says whether a stream is real-time.
 
 The generated channels are loaded on first use (`_massive.sources`).
 """
@@ -67,7 +66,7 @@ def channel_only_host(asset_class: AssetClass, channel: str) -> str | None:
         channel: The channel, such as `"V"`.
 
     Returns:
-        The host, such as `"business.massive.com"` for index values; None for a channel its
+        The host, such as `"business.massive.com"` for fair market values; None for a channel its
         page documents on several hosts.
 
     Raises:
@@ -80,7 +79,8 @@ def dataset_hosts(spec: DatasetSpec) -> tuple[FeedHost, ...]:
     """Return every host the pages of a dataset's channels document, sorted by feed.
 
     The channels of one dataset (a bar dataset's minute and second channels) list the same
-    hosts, which a test checks.
+    hosts, except the index bars': Massive documents their second bars only in real time. A test
+    checks both.
 
     Args:
         spec: A dataset; one without channels has none.

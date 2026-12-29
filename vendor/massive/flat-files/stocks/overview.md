@@ -12,7 +12,7 @@ Browse the datasets available for Stocks Flat Files. Each row links to its dedic
 
 | Datasets | Description | Path |
 | --- | --- | --- |
-| [Day Aggregates](https://massive.com/docs/flat-files/stocks/day-aggregates.md) | Candlesticks with open, high, low, close, and volume at per-day granularity across all U.S. equities, made available as a daily downloadable S3 file. | `S3 us_stocks_sip/day_aggs_v1` |
+| [Day Aggregates](https://massive.com/docs/flat-files/stocks/day-aggregates.md) | Candlesticks with open, high, low, close, and volume at per-day granularity across all U.S. equities, made available as a daily downloadable S3 file. From 2026-12-07, a row's window_start is 9:00 PM ET on the evening before the file's date, when that day's overnight session opens. | `S3 us_stocks_sip/day_aggs_v1` |
 | [Minute Aggregates](https://massive.com/docs/flat-files/stocks/minute-aggregates.md) | Candlesticks with open, high, low, close, and volume at per minute granularity across all U.S. equities, made available as a daily downloadable S3 file. | `S3 us_stocks_sip/minute_aggs_v1` |
 | [Trades](https://massive.com/docs/flat-files/stocks/trades.md) | Tick level nanosecond timestamped trade data from all major U.S. exchanges and darkpools including NYSE, Nasdaq, Cboe, Finra, and more, made available as a daily downloadable S3 file. | `S3 us_stocks_sip/trades_v1` |
 | [Quotes](https://massive.com/docs/flat-files/stocks/quotes.md) | Top of book quotes with nanosecond timestamps from all major U.S. exchanges and darkpools, including NYSE, Nasdaq, Cboe, Finra, and more, made available as a daily downloadable S3 file. | `S3 us_stocks_sip/quotes_v1` |
@@ -20,9 +20,16 @@ Browse the datasets available for Stocks Flat Files. Each row links to its dedic
 ## Data Availability and Frequency
 Stocks Flat Files are generated daily after the close of the full market session, capturing all trading activity from:
 
-- Pre-Market Trading: 4:00 AM to 9:30 AM Eastern Time (ET)
+![Sunday night into Monday in Eastern Time (ET). Monday's trade date starts with the overnight session at 9:00 PM Sunday, then runs through pre-market from 4:00 AM, regular hours from 9:30 AM to 4:00 PM, and after-hours until 8:00 PM Monday. After a pause from 8:00 PM to 9:00 PM, Tuesday's trade date begins with the overnight session at 9:00 PM Monday.](https://massive.com/docs/img/graphic-sun-into-mon-light.svg)
+
+- Overnight Trading: 9:00 PM to 4:00 AM Eastern Time (ET), from 2026-12-06
+- Pre-Market Trading: 4:00 AM to 9:30 AM ET
 - Regular Market Hours: 9:30 AM to 4:00 PM ET
 - After-Hours Trading: 4:00 PM to 8:00 PM ET
+
+Each daily file is named for its trade date. From 2026-12-07, a trade date runs from 9:00 PM ET on the previous evening to 8:00 PM ET, so a file includes the overnight session that began the evening before.
+
+![Monday and Tuesday, midnight to midnight, in Eastern Time (ET). Monday's trade date ends at 8:00 PM Monday. After the pause, Tuesday's trade date runs from 9:00 PM Monday, wrapping into Tuesday, until 8:00 PM Tuesday. Wednesday's trade date begins at 9:00 PM Tuesday.](https://massive.com/docs/img/graphic-mon-into-tue-wrap-light.svg)
 
 The finalized daily datasets become available for download by approximately 11:00 AM ET the following day. All timestamps in the datasets are provided as Unix timestamps (seconds since epoch, UTC). When converting these timestamps into human-readable form (e.g., market open at 9:30 AM), remember they represent UTC time, not Eastern Time (ET). To correctly align data with market hours or dates, you'll need to explicitly convert timestamps from UTC to ET during your analysis.
 

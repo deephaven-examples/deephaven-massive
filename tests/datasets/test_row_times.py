@@ -720,7 +720,7 @@ def test_stamp_rule() -> None:
     day = Request(timespan=Timespan.DAY)
     close, early = time(16), time(13)
     last_ms = time(23, 59, 59, 999_000)
-    stock_closes = frozenset({time(4), early, close})
+    stock_closes = frozenset({time(4), early, close, time(17), time(20)})
     option_closes = frozenset({early, close, time(13, 15), time(16, 15)})
 
     def rule(spec: DatasetSpec, request: Request) -> StampRule | None:
@@ -729,7 +729,10 @@ def test_stamp_rule() -> None:
     def one_day(zone: tzinfo, known: frozenset[time]) -> StampRule:
         return StampRule(zone, known, "1-day bar", T.DAY, 1, log)
 
-    assert rule(stocks.BARS, day) == one_day(NEW_YORK, stock_closes)
+    # Only stocks have a trading day that opens on the evening before.
+    assert rule(stocks.BARS, day) == StampRule(
+        NEW_YORK, stock_closes, "1-day bar", T.DAY, 1, log, evening_since=date(2026, 12, 7)
+    )
     assert rule(options.BARS, day) == one_day(NEW_YORK, option_closes)
     # An index's zone is Chicago, where Massive cuts its days: the closes are an hour earlier.
     assert rule(indices.BARS, day) == one_day(CHICAGO, frozenset({time(12), time(15)}))
@@ -741,11 +744,23 @@ def test_stamp_rule() -> None:
     assert rule(options.BARS, two_days) == StampRule(NEW_YORK, frozenset(), "bar", T.DAY, 2, log)
     assert rule(indices.BARS, two_days) == StampRule(CHICAGO, frozenset(), "bar", T.DAY, 2, log)
     assert rule(forex.BARS, two_days) == StampRule(UTC, frozenset(), "bar", T.DAY, 2, log)
-    # A week on its Sunday, in every class, where Massive starts its weeks.
+    # A week on its Sunday, in every class, where Massive starts its weeks. A stock week or longer
+    # may also be stamped at the evening open of its first trading day.
+    evening = date(2026, 12, 7)
     sunday = frozenset({6})
     for multiplier in (1, 2):
         week = Request(timespan=Timespan.WEEK, multiplier=multiplier)
         assert rule(stocks.BARS, week) == StampRule(
+            NEW_YORK,
+            frozenset(),
+            "bar",
+            T.WEEK,
+            multiplier,
+            log,
+            weekdays=sunday,
+            evening_since=evening,
+        )
+        assert rule(options.BARS, week) == StampRule(
             NEW_YORK, frozenset(), "bar", T.WEEK, multiplier, log, weekdays=sunday
         )
         assert rule(indices.BARS, week) == StampRule(
@@ -764,6 +779,16 @@ def test_stamp_rule() -> None:
         (Timespan.YEAR, frozenset({1})),
     ):
         longer = Request(timespan=timespan, multiplier=3)
+        assert rule(stocks.BARS, longer) == StampRule(
+            NEW_YORK,
+            frozenset(),
+            "bar",
+            timespan,
+            3,
+            log,
+            months=months,
+            evening_since=evening,
+        )
         assert rule(options.BARS, longer) == StampRule(
             NEW_YORK, frozenset(), "bar", timespan, 3, log, months=months
         )
@@ -853,6 +878,115 @@ def test_known_stamps_move_to_the_days_start_and_log_nothing(
     assert not caplog.records
 
 
+def test_the_stock_stamps_of_december_2026_move_to_their_trading_day(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    # Massive's `t` values of 2026-12-29: grouped daily stamps the end of the after-hours
+    # session, 20:00 or on a short day 17:00; the range and `/prev` stamp 21:00 on the evening
+    # before, for a Monday the Sunday evening.
+    rule = stamp_rule(stocks.BARS, Request(timespan=Timespan.DAY), warnings=session_warnings())
+    assert rule is not None
+    sent = {
+        1_797_987_600_000: date(2026, 12, 22),
+        1_798_149_600_000: date(2026, 12, 24),
+        1_797_904_800_000: date(2026, 12, 22),
+        1_798_077_600_000: date(2026, 12, 24),
+        1_798_423_200_000: date(2026, 12, 28),
+    }
+    values = [ms * MS_NS for ms in sent]
+    with caplog.at_level(logging.DEBUG):
+        moved = stamped(rule, values)
+    assert moved == [datetime.combine(day, time(), NEW_YORK) for day in sent.values()]
+    assert odd_stamps(rule, values) == [False] * len(sent)
+    assert not caplog.records
+
+
+@pytest.mark.parametrize(
+    ("stamp", "day"),
+    [
+        (datetime(2026, 12, 3, 21, tzinfo=NEW_YORK), None),  # before the overnight session existed
+        (datetime(2026, 12, 6, 21, tzinfo=NEW_YORK), date(2026, 12, 7)),  # its first evening
+        (datetime(2026, 12, 11, 21, tzinfo=NEW_YORK), None),  # a Friday evening opens no session
+        (datetime(2026, 12, 12, 21, tzinfo=NEW_YORK), None),  # nor does a Saturday's
+        (datetime(2026, 12, 14, 21, 0, 1, tzinfo=NEW_YORK), None),  # no other time that evening
+        (
+            datetime(2027, 3, 14, 21, tzinfo=NEW_YORK),
+            date(2027, 3, 15),
+        ),  # the clocks change
+    ],
+)
+def test_an_evening_stamp_is_the_next_weekdays(stamp: datetime, day: date | None) -> None:
+    rule = stamp_rule(stocks.BARS, Request(timespan=Timespan.DAY), warnings=session_warnings())
+    assert rule is not None
+    assert odd_stamps(rule, [stamp]) == [day is None]
+    expected = stamp if day is None else datetime.combine(day, time(), NEW_YORK)
+    assert stamped(rule, [stamp]) == [expected]
+
+
+def test_an_evening_stamp_of_an_option_bar_is_unexpected() -> None:
+    rule = stamp_rule(options.BARS, Request(timespan=Timespan.DAY), warnings=session_warnings())
+    assert rule is not None
+    assert odd_stamps(rule, [datetime(2026, 12, 21, 21, tzinfo=NEW_YORK)]) == [True]
+
+
+def new_york(*moment: int) -> datetime:
+    return datetime(*moment, tzinfo=NEW_YORK)  # type: ignore[arg-type,misc]
+
+
+@pytest.mark.parametrize(
+    ("timespan", "stamp", "first"),
+    [
+        # The stamps Massive's range sends for AAPL and KO weeks around the change.
+        (T.WEEK, new_york(2026, 11, 29), new_york(2026, 11, 29)),
+        (T.WEEK, new_york(2026, 12, 6, 21), new_york(2026, 12, 6)),
+        (T.WEEK, new_york(2026, 12, 27, 21), new_york(2026, 12, 27)),
+        # A week whose Monday is a holiday opens on the Monday evening, for its Tuesday.
+        (T.WEEK, new_york(2027, 1, 18, 21), new_york(2027, 1, 17)),
+        (T.WEEK, new_york(2026, 11, 29, 21), None),  # before the overnight session existed
+        (T.WEEK, new_york(2026, 12, 8, 21), None),  # a Wednesday, two weekdays into its week
+        (T.WEEK, new_york(2026, 12, 11, 21), None),  # a Friday evening opens no session
+        (T.WEEK, new_york(2026, 12, 6, 20), None),  # no other time that evening
+        # New Year's Day is a Friday holiday: January's first trading day is Monday the 4th.
+        (T.MONTH, new_york(2027, 1, 3, 21), new_york(2027, 1, 1)),
+        (T.MONTH, new_york(2026, 12, 31, 21), new_york(2027, 1, 1)),
+        (T.MONTH, new_york(2027, 1, 31, 21), new_york(2027, 2, 1)),
+        (T.MONTH, new_york(2027, 2, 2, 21), None),  # the 3rd of February, two weekdays in
+        (T.QUARTER, new_york(2027, 1, 3, 21), new_york(2027, 1, 1)),
+        (T.QUARTER, new_york(2027, 1, 31, 21), None),  # February starts no quarter
+        (T.YEAR, new_york(2027, 1, 3, 21), new_york(2027, 1, 1)),
+        (T.YEAR, new_york(2027, 3, 31, 21), None),  # April starts no year
+    ],
+)
+@pytest.mark.parametrize("multiplier", [1, 2])
+def test_a_stock_period_stamped_the_evening_before_starts_on_its_first_day(
+    *, timespan: Timespan, stamp: datetime, first: datetime | None, multiplier: int
+) -> None:
+    request = Request(timespan=timespan, multiplier=multiplier)
+    rule = stamp_rule(stocks.BARS, request, warnings=session_warnings())
+    assert rule is not None
+    assert odd_stamps(rule, [stamp]) == [first is None]
+    assert stamped(rule, [stamp]) == [first or stamp]
+
+
+def test_an_evening_stamp_of_several_days_is_withheld() -> None:
+    # Massive counts such bars from the first trading day of the range requested. A 2-day bar
+    # stamped here held Monday alone in one read and Monday and Tuesday in another, so the stamp
+    # does not say where the bar ends.
+    rule = stamp_rule(stocks.BARS, Request(timespan=T.DAY, multiplier=2), warnings=Mock())
+    assert rule is not None
+    assert odd_stamps(rule, [new_york(2026, 12, 13, 21)]) == [True]
+
+
+def test_an_evening_stamp_of_a_stock_indicator_value_is_withheld() -> None:
+    # An indicator query's bounds select by Massive's stamp, so moving the values alone could
+    # return one from outside the range asked for.
+    rule = stamp_rule(
+        indicators.SMA, Request(timespan=T.WEEK), warnings=Mock(), asset_class=A.STOCKS
+    )
+    assert rule is not None
+    assert odd_stamps(rule, [new_york(2026, 12, 13, 21)]) == [True]
+
+
 def test_an_unexpected_stamp_is_returned_to_withhold_with_one_warning_per_form(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
@@ -886,14 +1020,16 @@ def test_an_unexpected_stamp_is_returned_to_withhold_with_one_warning_per_form(
     week_text = (
         "Massive sent a bar of AAPL stamped 2025-03-01T05:00:00+00:00 "
         "(2025-03-01T00:00:00-05:00 in America/New_York). Massive is known to stamp bars of 2 "
-        f"weeks at 00:00:00.000 in America/New_York, on a Sunday, {withheld}"
+        "weeks at 00:00:00.000 in America/New_York, on a Sunday, and from 2026-12-07 at "
+        f"21:00:00.000 on the evening before the bar's first trading day, {withheld}"
     )
     assert stamp_warnings(caplog) == [
         (
             "stocks.bars: Massive sent a 1-day bar of AAPL stamped 2024-11-29T19:30:00+00:00 "
             "(2024-11-29T14:30:00-05:00 in America/New_York). Massive is known to stamp bars of "
-            "1 day at 00:00:00.000, 04:00:00.000, 13:00:00.000, and 16:00:00.000 in "
-            f"America/New_York, {withheld}"
+            "1 day at 00:00:00.000, 04:00:00.000, 13:00:00.000, 16:00:00.000, 17:00:00.000, "
+            "and 20:00:00.000 in America/New_York, and from 2026-12-07 at 21:00:00.000 on the "
+            f"evening before the bar's first trading day, {withheld}"
         ),
         f"stocks.bars: {week_text}",
         f"options.bars: {week_text}",

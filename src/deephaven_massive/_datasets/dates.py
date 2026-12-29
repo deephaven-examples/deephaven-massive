@@ -81,6 +81,8 @@ __all__ = [
     "DAY_ZONE_NAMES",
     "MIXED_BOUNDS",
     "NEW_YORK",
+    "STOCK_EVENING_OPEN",
+    "STOCK_EVENING_SINCE",
     "DateLike",
     "DaySpan",
     "TimeRange",
@@ -99,6 +101,7 @@ __all__ = [
     "parse_date_like",
     "reaches_now",
     "require_aware",
+    "stock_day_bar_open",
     "trades_at_weekends",
 ]
 
@@ -210,6 +213,12 @@ _ATTOSECONDS: Final[Mapping[str, int]] = {
 }
 """The length of each `numpy.datetime64` time unit in attoseconds, the finest unit numpy has."""
 _ONE_DAY: Final = timedelta(days=1)
+STOCK_EVENING_OPEN: Final = time(21)
+"""The New York time at which the overnight stock session opens, on the evening before the
+trading day it counts in."""
+STOCK_EVENING_SINCE: Final = date(2026, 12, 7)
+"""The first stock trading day that Massive starts at `STOCK_EVENING_OPEN` on the evening
+before. Massive documents that every earlier date covers the New York calendar day."""
 _INDEX_DAY_END: Final = timedelta(hours=1)
 """How much later an index day ends than the New York day: 01:00 New York time, midnight in
 Chicago, where Massive ends an index day bar (the two zones change clocks together)."""
@@ -552,6 +561,24 @@ def check_order(start: date | datetime, end: date | datetime) -> None:
         raise ValueError(
             f"start={start!r} is after end={end!r}. Pass a start no later than the end."
         )
+
+
+def stock_day_bar_open(day: date) -> datetime:
+    """Return the earliest instant at which Massive stamps a stock's 1-day bar of a day.
+
+    A `history()` read of stock 1-day bars requests from this instant, so the first day's bar is
+    returned whether Massive selects bars by their stamp or by the trading day of `{from}`.
+
+    Args:
+        day: The bar's trading day.
+
+    Returns:
+        The instant, in UTC: 21:00 New York time on the evening before for days from 2026-12-07,
+        and 00:00 New York time of the day for earlier ones.
+    """
+    if day < STOCK_EVENING_SINCE:
+        return midnight(day, NEW_YORK)
+    return datetime.combine(day - _ONE_DAY, STOCK_EVENING_OPEN, NEW_YORK).astimezone(UTC)
 
 
 def midnight(day: date, zone: tzinfo) -> datetime:

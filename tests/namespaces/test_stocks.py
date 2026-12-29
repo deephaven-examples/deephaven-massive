@@ -37,6 +37,7 @@ import deephaven_massive as dm
 import deephaven_massive.namespaces._stock_filings as stock_filings
 import deephaven_massive.namespaces._stock_financials as stock_financials
 import deephaven_massive.namespaces._stocks as stocks
+from deephaven_massive._datasets import history_source
 from deephaven_massive._datasets.catalog import Catalog, DatasetSpec
 from deephaven_massive._datasets.dates import NEW_YORK
 from deephaven_massive._datasets.schema import ColumnType
@@ -1891,6 +1892,72 @@ def test_longer_bars_cover_their_whole_window_and_have_no_date(
     )
     assert [(r["Date"], r["TimestampStart"], r["TimestampEnd"]) for r in out] == [
         (None, new_york_midnight_ns(date(2024, 6, 3)), new_york_midnight_ns(date(2024, 6, 29)))
+    ]
+
+
+@pytest.mark.parametrize(
+    ("timespan", "multiplier", "days", "stamps", "windows"),
+    [
+        # Weeks around 2026-12-07 as Massive stamps them: Sunday 00:00, then Sunday 21:00.
+        (
+            dm.Timespan.WEEK,
+            1,
+            ("2026-11-30", "2026-12-18"),
+            [
+                datetime(2026, 11, 29, tzinfo=NEW_YORK),
+                datetime(2026, 12, 6, 21, tzinfo=NEW_YORK),
+                datetime(2026, 12, 13, 21, tzinfo=NEW_YORK),
+            ],
+            [
+                (date(2026, 11, 30), date(2026, 12, 5)),
+                (date(2026, 12, 7), date(2026, 12, 12)),
+                (date(2026, 12, 14), date(2026, 12, 19)),
+            ],
+        ),
+        # A 2-week bar that began before the change keeps its old stamp; the next has the new one.
+        (
+            dm.Timespan.WEEK,
+            2,
+            ("2026-11-30", "2026-12-25"),
+            [datetime(2026, 11, 29, tzinfo=NEW_YORK), datetime(2026, 12, 13, 21, tzinfo=NEW_YORK)],
+            [(date(2026, 11, 30), date(2026, 12, 12)), (date(2026, 12, 14), date(2026, 12, 26))],
+        ),
+        # January 2027 begins with a Friday holiday, so its first trading day is Monday the 4th.
+        (
+            dm.Timespan.MONTH,
+            1,
+            ("2026-12-01", "2027-01-31"),
+            [datetime(2026, 12, 1, tzinfo=NEW_YORK), datetime(2027, 1, 3, 21, tzinfo=NEW_YORK)],
+            [(date(2026, 12, 1), date(2027, 1, 1)), (date(2027, 1, 1), date(2027, 1, 30))],
+        ),
+    ],
+    ids=["weeks", "2-weeks", "months"],
+)
+def test_long_bars_keep_their_windows_when_stamped_the_evening_before(
+    *,
+    rest_session: dm.MassiveSession,
+    fake_rest: FakeRestServer,
+    monkeypatch: pytest.MonkeyPatch,
+    timespan: dm.Timespan,
+    multiplier: int,
+    days: tuple[str, str],
+    stamps: list[datetime],
+    windows: list[tuple[date, date]],
+) -> None:
+    monkeypatch.setattr(history_source, "_now", lambda: datetime(2027, 3, 1, tzinfo=UTC))
+    first = new_york_midnight_ns(stamps[0].date()) // 10**6
+    last = new_york_midnight_ns(date.fromisoformat(days[1]) + timedelta(days=1)) // 10**6 - 1
+    sent = [round(stamp.timestamp() * 1000) for stamp in stamps]
+    results = [{"t": t, "c": float(n)} for n, t in enumerate(sent)]
+    fake_rest.reply(
+        f"/v2/aggs/ticker/AAPL/range/{multiplier}/{timespan.value}/{first}/{last}",
+        Reply({"status": "OK", "adjusted": True, "results": results}),
+    )
+    query = rest_session.stocks.bars("AAPL", timespan, multiplier=multiplier)
+    out = table_rows(query.history(*days, source=dm.HistorySource.REST, wait=True))
+    assert [(r["Date"], r["TimestampStart"], r["TimestampEnd"], r["Close"]) for r in out] == [
+        (None, new_york_midnight_ns(start), new_york_midnight_ns(after), float(n))
+        for n, (start, after) in enumerate(windows)
     ]
 
 

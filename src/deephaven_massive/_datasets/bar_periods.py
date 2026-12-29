@@ -8,7 +8,10 @@ Friday and months, quarters, and years are calendar periods less their leading a
 weekend days. Indices (which can update around the
 clock), forex (which trades from Sunday evening UTC), and crypto keep their weekends: their
 weeks run Sunday to Saturday and their months, quarters, and years are whole calendar periods.
-A bar of several units spans that many. A bar of several days spans that many calendar days,
+A bar of several units spans that many. From 2026-12-07 a stock trading day opens at 21:00 New
+York time on the evening before, and Massive stamps a stock week at the evening open of its first
+trading day, its Sunday at 21:00. The week still starts on that Sunday (`first_period_day`), so its
+bar's window does not change. A bar of several days spans that many calendar days,
 weekends included, as Massive counts them: a 2-day stock bar stamped on a Friday holds Friday
 and Saturday, so Friday's trading alone, and the next one is stamped on the Sunday. A bar is
 kept only when the `TimestampEnd` it gets lies inside the range and has passed
@@ -70,6 +73,7 @@ __all__ = [
     "FUTURES_BAR_CLOSE",
     "bar_days",
     "bar_starts",
+    "first_period_day",
     "futures_bar_ended",
     "futures_bar_request",
     "futures_bucket_end",
@@ -506,6 +510,24 @@ def bar_days(
     periods = _Periods(asset_class, timespan)
     anchor = periods.anchor(day)
     return periods.window_start(anchor), periods.window_end(periods.shift(anchor, multiplier - 1))
+
+
+def first_period_day(
+    asset_class: AssetClass | ClassFromPrefix, day: date, *, timespan: Timespan
+) -> date:
+    """Return the first calendar day of the period a day lies in.
+
+    A week starts on its Sunday, and a month, quarter, or year on its 1st.
+
+    Args:
+        asset_class: The class (`day_class`); not futures, whose bars are sessions.
+        day: The day.
+        timespan: The bar unit: `DAY`, `WEEK`, `MONTH`, `QUARTER`, or `YEAR`.
+
+    Returns:
+        The period's first day; `day` itself for `DAY`.
+    """
+    return _Periods(asset_class, timespan).anchor(day)
 
 
 def unit_ns(timespan: Timespan) -> int:

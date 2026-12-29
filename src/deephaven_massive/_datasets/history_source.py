@@ -63,6 +63,7 @@ from deephaven_massive._datasets.bar_periods import (
 from deephaven_massive._datasets.catalog import timespan_key
 from deephaven_massive._datasets.column_descriptions import TRANSPORT_LABELS, joined_with_and
 from deephaven_massive._datasets.dates import (
+    NEW_YORK,
     DaySpan,
     TimeRange,
     bar_zone,
@@ -72,6 +73,7 @@ from deephaven_massive._datasets.dates import (
     day_start,
     day_zone,
     midnight,
+    stock_day_bar_open,
 )
 from deephaven_massive._datasets.filters import filter_key, param_family
 from deephaven_massive._datasets.futures_sessions import (
@@ -190,12 +192,17 @@ class HistoryWindow:
         sessions: The futures session dates (`Date`, Massive's `session_end_date`) a row must
             have, for futures named by date; else None.
         requested: The instants a REST request covers: a time axis's range, or the
-            aggregates' `{from}` (where the first fitting bar's period begins) and `{to}`;
+            aggregates' `{from}` (where the first fitting bar's period begins, or for a
+            stock 1-day bar the earliest instant Massive stamps it at) and `{to}`;
             None for futures trades and quotes named by date, which are requested one
             session at a time.
         bars: For a dataset of bars, the window its bars must lie in once their time columns
             are filled (`row_times.whole`); the transports drop every other bar. None for
             ticks, which have no bar window.
+        evening_start: For stock 1-day bars, the earliest instant at which Massive stamps the
+            first kept bar (`dates.stock_day_bar_open`), which can lie before `times`: a source
+            filtered by Massive's stamps reads from here. None for every other request, whose
+            stamps lie in `times`.
         now: The instant the window was built for: the end of a range that ends now, and
             the instant by which a kept bar has ended. An aware UTC `datetime`.
     """
@@ -205,6 +212,7 @@ class HistoryWindow:
     sessions: DaySpan | None
     requested: TimeRange | None
     bars: BarBounds | None = None
+    evening_start: datetime | None = None
     now: datetime = field(kw_only=True)
 
     @property
@@ -298,9 +306,14 @@ def history_window(
     # Futures intraday bars named by instants take `window_start` exactly. The aggregates' `{from}`
     # starts where the first whole period's days begin, so the bar of that period is returned
     # whether Massive selects bars by their stamp or builds them from `{from}`.
-    requested = instants if futures else TimeRange(keep.start, instants.end)
+    # A stock 1-day bar can be stamped before its day's 00:00, so its request starts there.
+    evening = None
+    if asset_class is AssetClass.STOCKS and timespan is Timespan.DAY and request.multiplier == 1:
+        evening = stock_day_bar_open(keep.start.astimezone(NEW_YORK).date())
+    first = keep.start if evening is None else evening
+    requested = instants if futures else TimeRange(first, instants.end)
     whole = BarBounds(instants.start, min(last, moment), StartRule.RANGE)
-    return HistoryWindow(span, keep, None, requested, whole, now=moment)
+    return HistoryWindow(span, keep, None, requested, whole, evening, now=moment)
 
 
 def _futures_sessions(

@@ -4,7 +4,7 @@ import logging
 import re
 from collections.abc import Mapping
 from dataclasses import replace
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -238,6 +238,29 @@ def test_bars_keep_whole_windows_and_request_from_the_first() -> None:
     assert partition_dates(STOCK_BARS, days) == (date(2025, 3, 4),)
     # A range shorter than one bar keeps nothing.
     assert window(STOCK_BARS, "2025-03-04", "2025-03-06", timespan=Timespan.WEEK).empty
+
+
+def test_stock_day_bars_are_requested_from_the_evening_before() -> None:
+    # From 2026-12-07 Massive stamps a stock 1-day bar at 21:00 on the evening before its day.
+    later = datetime(2026, 12, 29, 12, tzinfo=NEW_YORK)
+
+    def first(day: str, timespan: Timespan, multiplier: int = 1) -> datetime:
+        days = window(
+            STOCK_BARS, day, "2026-12-28", now=later, timespan=timespan, multiplier=multiplier
+        )
+        assert days.requested is not None
+        assert days.times is not None
+        # The bars are still kept by the start of their day.
+        assert days.times.start == datetime.combine(date.fromisoformat(day), time(), NEW_YORK)
+        return days.requested.start
+
+    evening = datetime(2026, 12, 6, 21, tzinfo=NEW_YORK)
+    assert first("2026-12-07", Timespan.DAY) == evening
+    friday = datetime(2026, 12, 4, tzinfo=NEW_YORK)
+    assert first("2026-12-04", Timespan.DAY) == friday
+    monday = datetime(2026, 12, 7, tzinfo=NEW_YORK)
+    assert first("2026-12-07", Timespan.DAY, 2) == monday
+    assert first("2026-12-07", Timespan.MINUTE) == monday
 
 
 def test_unfinished_bars_are_left_out() -> None:

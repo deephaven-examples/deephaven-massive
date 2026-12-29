@@ -3354,16 +3354,19 @@ def _ticker_param(ticker: str) -> str:
     return _TICKER_PARAMS.get(ticker[:2], "stocksTicker")
 
 
-def _new_york_day(stamp_ms: int) -> date:
-    """Return the New York calendar day of an epoch-millisecond stamp.
+def _bar_day(stamp_ms: int) -> date:
+    """Return the New York day a bar covers, from its epoch-millisecond stamp.
 
     Args:
         stamp_ms: The stamp.
 
     Returns:
-        The day.
+        The calendar day the stamp falls on, or the next one for a stamp at or after 21:00,
+        when the overnight stock session of the next trading day opens.
     """
-    return datetime.fromtimestamp(stamp_ms / 1000, UTC).astimezone(_NEW_YORK).date()
+    local = datetime.fromtimestamp(stamp_ms / 1000, UTC).astimezone(_NEW_YORK)
+    late = local.time() >= streams.OVERNIGHT_OPEN
+    return local.date() + timedelta(days=1) if late else local.date()
 
 
 def _stamped(row: Mapping[str, Any]) -> StampedBar:
@@ -3421,7 +3424,7 @@ def _match_text(values: tuple[float | None, ...], ranged: list[StampedBar]) -> s
         when none is within `_SAME_BAR`, or `"no range bar to compare"`.
     """
     scored = [
-        (error, _new_york_day(stamp))
+        (error, _bar_day(stamp))
         for stamp, other in ranged
         if (error := _largest_error(values, other)) is not None
     ]
@@ -3521,7 +3524,7 @@ def _inside(
     """
     kept = []
     for bar in raw:
-        if days[0] <= _new_york_day(int(bar["t"])) <= days[1]:
+        if days[0] <= _bar_day(int(bar["t"])) <= days[1]:
             kept.append(bar)
         else:
             evidence(f"{ticker} {span} bar outside the span: {_bar_text(_stamped(bar))}")
@@ -3627,7 +3630,7 @@ def day_bar_report(
         lines = [f"{ticker} range 1-day bars {bounds[0]} to {bounds[1]}: {len(ranged)}"]
         by_day: dict[date, list[StampedBar]] = {}
         for day in days:
-            own = by_day[day] = [bar for bar in ranged if _new_york_day(bar[0]) == day]
+            own = by_day[day] = [bar for bar in ranged if _bar_day(bar[0]) == day]
             if not own:
                 lines.append(f"{ticker} {day} range: no 1-day bar")
             lines.extend(f"{ticker} {day} range 1-day bar: {_bar_text(bar)}" for bar in own)
@@ -3676,7 +3679,7 @@ def prev_bar_report(
             evidence(f"{ticker} /prev: no bar")
         bars = [_stamped(prev) for prev in prevs]
         for bar in bars:
-            day = _new_york_day(bar[0])
+            day = _bar_day(bar[0])
             half = "yes" if calendar.is_half_day(day) else "no"
             evidence(f"{ticker} /prev ({day}, half day: {half}): {_bar_text(bar)}")
             bounds = (_weekday_after(day, -1), _weekday_after(day, 1))

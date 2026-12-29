@@ -17,7 +17,8 @@ to keep.
   bars, the starts of the bars whose whole window fits the range); only the surviving rows are
   renamed to the dataset's columns, have their condition and indicator lists parsed, and are
   converted to the column types here. 1-day bars, which `day_aggs_v1` stamps at the day's
-  start, the 16:00 New York session close (stocks), midnight in Chicago (indices), or
+  start, 21:00 New York time on the evening before (stocks, from 2026-12-07), the 16:00 New
+  York session close (stocks), midnight in Chicago (indices), or
   23:59:59.999 UTC (forex and crypto), are stamped at 00:00 of their day in the class's bar
   zone, Chicago for indices, so an index bar keeps its stamp (`row_times.stamp_rule`); a bar
   at a stamp of another form is withheld, as an `unconvertible_values` problem, and logs one
@@ -345,11 +346,16 @@ def _window_ns(window: HistoryWindow) -> tuple[int, int] | None:
         window: The call's window.
 
     Returns:
-        The range of `HistoryWindow.times`; None where only sessions bound the rows (futures
-        trades, quotes, and session bars named by date, kept by each row's own session).
+        The range of `HistoryWindow.times`, from `HistoryWindow.evening_start` where it is set,
+        since the reader sees Massive's stamps and `row_times.whole` then keeps each bar by its
+        day; None where only sessions bound the rows (futures trades, quotes, and session bars
+        named by date, kept by each row's own session).
     """
     times = window.times
-    return None if times is None else (times.start_ns, times.end_ns)
+    if times is None:
+        return None
+    evening = window.evening_start
+    return (times.start_ns if evening is None else epoch_ns(evening), times.end_ns)
 
 
 def _tiles(spec: DatasetSpec, request: Request, window: HistoryWindow) -> bool:

@@ -36,9 +36,13 @@ def test_a_channel_s_hosts_are_its_generated_channel_s() -> None:
 
 @pytest.mark.parametrize("spec", STREAMS, ids=lambda s: s.name)
 def test_every_channel_of_a_dataset_lists_the_same_hosts(spec: DatasetSpec) -> None:
-    lists = {channel_hosts(spec.single_class, c) for c in spec.channels.values()}
-    assert len(lists) == 1
-    (hosts,) = lists
+    lists = {c: channel_hosts(spec.single_class, c) for c in spec.channels.values()}
+    if spec.name == "indices.bars":
+        # Massive documents the index second bars only in real time, the minute bars delayed too.
+        assert [h.feed for h in lists.pop("A")] == [Feed.REAL_TIME]
+        assert {h.feed for h in lists["AM"]} == {Feed.REAL_TIME, Feed.DELAYED}
+    assert len(set(lists.values())) == 1
+    hosts = next(iter(lists.values()))
     assert hosts
     assert dataset_hosts(spec) == hosts
 

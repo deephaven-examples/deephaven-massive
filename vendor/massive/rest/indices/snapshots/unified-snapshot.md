@@ -41,7 +41,7 @@ Use Cases: Cross-market analysis, diversified portfolio monitoring, global marke
 | `results[].market_status` | string | The market status for the market that trades this ticker.  Possible values for Stocks are overnight_trading, open, closed, early_trading, and late_trading. Note that the overnight_trading session is new as of 2026-12-07 for SIP 23/5 extended hours.  Possible values for options, crypto, and forex snapshots are open, closed, early_trading, or late_trading.  Possible values for indices snapshots are regular_trading, closed, early_trading, and late_trading. |
 | `results[].message` | string | The error message while looking for this ticker. |
 | `results[].name` | string | The name of this contract. |
-| `results[].session` | object | Comprehensive trading session metrics, detailing price changes, trading volume, and key price points (open, close, high, low) for the asset within the current trading day. Includes specific changes during early, regular, and late trading periods to enable detailed performance analysis and trend tracking.  Values describe the current trading session only; nothing carries over from the previous session apart from `previous_close`. For stocks snapshots, an asset that has not traded yet this session reports `volume: 0` with the price and change fields omitted rather than reported as 0.  During early trading on stocks snapshots, `volume` and `price` track the session as it happens, but `open`, `high`, `low`, `close` and `vwap` are omitted until the regular session opens, as those report official session prices. They appear from the open and remain through late trading.  For options snapshots, the early, regular and late trading changes use these sessions: early trading from 7:30 to 9:30 AM ET, the regular session from 9:30 AM to 4:00 PM ET (4:15 PM ET for some products, such as SPY and SPX options), and late trading from the end of the regular session to 5:00 PM ET. Only trades marked with the extended hours condition (EXHT, 248) count as early or late trading. Cboe's extended trading hours program covers selected equity options, so other contracts do not get an early or late trading change. Index options, such as SPX, SPXW and XSP, get the regular trading change only. A change field is omitted when the contract has no trade in that session on the current trading day, or when the price it is measured against is missing. A change of 0 is returned as 0. |
+| `results[].session` | object | Comprehensive trading session metrics, detailing price changes, trading volume, and key price points (open, close, high, low) for the asset within the current trading day. Includes specific changes during early, regular, and late trading periods to enable detailed performance analysis and trend tracking.  Values describe the current trading session only; nothing carries over from the previous session apart from `previous_close`. For stocks and options snapshots, an asset that has not traded yet this session reports `volume: 0` with the price and change fields omitted rather than reported as 0. On a weekend or market holiday, options snapshots return the values from the last trading session.  During early trading on stocks snapshots, `volume` and `price` track the session as it happens, but `open`, `high`, `low`, `close` and `vwap` are omitted until the regular session opens, as those report official session prices. They appear from the open and remain through late trading.  For options snapshots, the early, regular and late trading changes use these sessions: early trading from 7:30 to 9:30 AM ET, the regular session from 9:30 AM to 4:00 PM ET (4:15 PM ET for some products, such as SPY and SPX options), and late trading from the end of the regular session to 5:00 PM ET. Only trades marked with the extended hours condition (EXHT, 248) count as early or late trading. Cboe's extended trading hours program covers selected equity options, so other contracts do not get an early or late trading change. Index options, such as SPX, SPXW and XSP, get the regular trading change only. A change field is omitted when the contract has no trade in that session on the current trading day, or when the price it is measured against is missing. A change of 0 is returned as 0. |
 | `results[].ticker` | string | The ticker symbol for the asset. |
 | `results[].timeframe` | enum: DELAYED, REAL-TIME | The time relevance of the data. |
 | `results[].type` | enum: stocks, options, fx, crypto, indices | The asset class for this ticker. |
@@ -206,7 +206,21 @@ Use Cases: Cross-market analysis, diversified portfolio monitoring, global marke
 
 | Plan | Access |
 | --- | --- |
-| Indices Business | Included |
+| Cboe Main Feed (Real-Time) | Included |
+| Cboe FTSE Feed (Real-Time) | Included |
+| Cboe MSCI Feed (Real-Time) | Included |
+| Cboe CCCY Feed (Real-Time) | Included |
+| Cboe iNAV Feed (Real-Time) | Included |
+| Cboe All Channels Feed (Real-Time) | Included |
+| Cboe Morningstar Feed (Real-Time) | Included |
+| Nasdaq GIDS Feed (Real-Time) | Included |
+| CME Dow Jones Feed (Real-Time) | Included |
+| Cboe FTSE Feed (Delayed) | Included |
+| Cboe MSCI Feed (Delayed) | Included |
+| Cboe CCCY Feed (Delayed) | Included |
+| Cboe iNAV Feed (Delayed) | Included |
+| Cboe All Channels Feed (Delayed) | Included |
+| Cboe Morningstar Feed (Delayed) | Included |
 
 ## Plan Recency
 
@@ -224,7 +238,21 @@ Use Cases: Cross-market analysis, diversified portfolio monitoring, global marke
 
 | Plan | Recency |
 | --- | --- |
-| Indices Business | Real-time |
+| Cboe Main Feed (Real-Time) | Real-time |
+| Cboe FTSE Feed (Real-Time) | Real-time |
+| Cboe MSCI Feed (Real-Time) | Real-time |
+| Cboe CCCY Feed (Real-Time) | Real-time |
+| Cboe iNAV Feed (Real-Time) | Real-time |
+| Cboe All Channels Feed (Real-Time) | Real-time |
+| Cboe Morningstar Feed (Real-Time) | Real-time |
+| Nasdaq GIDS Feed (Real-Time) | Real-time |
+| CME Dow Jones Feed (Real-Time) | Real-time |
+| Cboe FTSE Feed (Delayed) | 15-minute delayed |
+| Cboe MSCI Feed (Delayed) | 15-minute delayed |
+| Cboe CCCY Feed (Delayed) | 15-minute delayed |
+| Cboe iNAV Feed (Delayed) | 15-minute delayed |
+| Cboe All Channels Feed (Delayed) | 15-minute delayed |
+| Cboe Morningstar Feed (Delayed) | 15-minute delayed |
 
 ## Plan History
 

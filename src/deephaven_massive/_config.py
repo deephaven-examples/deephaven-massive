@@ -251,12 +251,11 @@ class MassiveConfig:
             Every session in this server that uses your key shares one limit per subscription.
             When sessions list different limits, the lowest applies.
         websocket_hosts: Streams an asset class from a WebSocket host you name instead of the one
-            the library picks, such as `business.massive.com` for index values. Defaults to an empty
-            mapping.
+            the library picks. Defaults to an empty mapping.
 
-            Set `indices` to `business.massive.com` to stream index values. Massive's
-            documentation lists no other host for them, delayed or real-time. Set nothing
-            else unless Massive tells you to.
+            Set nothing unless Massive tells you to use another host. The library already picks
+            the host Massive documents: `delayed.massive.com` for a subscription that
+            `delayed_subscriptions` lists, else `socket.massive.com`.
 
             A host you set moves every stream of its asset class. Fair market value streams
             are the exception: they always use `business.massive.com`.
@@ -271,8 +270,8 @@ class MassiveConfig:
             - `REALTIME`: Massive labels the data `REAL-TIME`.
             - `UNKNOWN`: Massive gave no label the library knows.
 
-            Write the lower-case hostname alone: `business.massive.com`, not
-            `wss://business.massive.com/indices` or `Business.massive.com`. A host whose name
+            Write the lower-case hostname alone: `socket.massive.com`, not
+            `wss://socket.massive.com/indices` or `Socket.massive.com`. A host whose name
             starts with `delayed.`, such as `delayed.massive.com`, is refused for forex and
             crypto, and for any other class whose subscription `delayed_subscriptions` doesn't
             list.
@@ -1738,8 +1737,8 @@ _EXAMPLE: Final[Mapping[str, _Example]] = {
         "What each kind of problem does: raise, log, or ignore.",
     ),
     "websocket_hosts": _Example(
-        {AssetClass.INDICES: "business.massive.com"},
-        "The WebSocket host per asset class: index values stream only from business.massive.com.",
+        {AssetClass.INDICES: "socket.massive.com"},
+        "The WebSocket host per asset class, where Massive told you to use one.",
     ),
     "subscription_confirmation_timeout": _Example(
         5.0, "Seconds Massive has to confirm a stream's channel before the library asks again."
@@ -1990,13 +1989,12 @@ def _value_forms() -> dict[str, str]:
     }
     for asset_class in AssetClass:
         subscription = subscription_of(asset_class)
-        example = "business.massive.com" if asset_class is AssetClass.INDICES else REALTIME_HOST
         rule = (
             "never a `delayed.` host"
             if subscription is Subscription.CURRENCIES
             else f"a `delayed.` host only when `delayed_subscriptions` lists `{subscription.value}`"
         )
-        forms[_host_path(asset_class)] = f"A lower-case hostname, such as `{example}`; {rule}"
+        forms[_host_path(asset_class)] = f"A lower-case hostname, such as `{REALTIME_HOST}`; {rule}"
     return forms
 
 

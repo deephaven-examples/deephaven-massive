@@ -118,7 +118,24 @@ Use Cases: Company research, data integration, application enhancement, due dili
 
 | Plan | Access |
 | --- | --- |
-| Indices Business | Included |
+| Cboe Main Feed (Real-Time) | Included |
+| Cboe FTSE Feed (Real-Time) | Included |
+| Cboe MSCI Feed (Real-Time) | Included |
+| Cboe CCCY Feed (Real-Time) | Included |
+| Cboe iNAV Feed (Real-Time) | Included |
+| Cboe All Channels Feed (Real-Time) | Included |
+| Cboe Morningstar Feed (Real-Time) | Included |
+| Nasdaq GIDS Feed (Real-Time) | Included |
+| CME Dow Jones Feed (Real-Time) | Included |
+| Cboe Main Feed (Delayed) | Included |
+| Cboe FTSE Feed (Delayed) | Included |
+| Cboe MSCI Feed (Delayed) | Included |
+| Cboe CCCY Feed (Delayed) | Included |
+| Cboe iNAV Feed (Delayed) | Included |
+| Cboe All Channels Feed (Delayed) | Included |
+| Cboe Morningstar Feed (Delayed) | Included |
+| Nasdaq GIDS Feed (Delayed) | Included |
+| CME Dow Jones Feed (Delayed) | Included |
 
 ## Plan Recency
 
@@ -136,7 +153,24 @@ Use Cases: Company research, data integration, application enhancement, due dili
 
 | Plan | Recency |
 | --- | --- |
-| Indices Business | Updated hourly |
+| Cboe Main Feed (Real-Time) | Updated hourly |
+| Cboe FTSE Feed (Real-Time) | Updated hourly |
+| Cboe MSCI Feed (Real-Time) | Updated hourly |
+| Cboe CCCY Feed (Real-Time) | Updated hourly |
+| Cboe iNAV Feed (Real-Time) | Updated hourly |
+| Cboe All Channels Feed (Real-Time) | Updated hourly |
+| Cboe Morningstar Feed (Real-Time) | Updated hourly |
+| Nasdaq GIDS Feed (Real-Time) | Updated hourly |
+| CME Dow Jones Feed (Real-Time) | Updated hourly |
+| Cboe Main Feed (Delayed) | Updated hourly |
+| Cboe FTSE Feed (Delayed) | Updated hourly |
+| Cboe MSCI Feed (Delayed) | Updated hourly |
+| Cboe CCCY Feed (Delayed) | Updated hourly |
+| Cboe iNAV Feed (Delayed) | Updated hourly |
+| Cboe All Channels Feed (Delayed) | Updated hourly |
+| Cboe Morningstar Feed (Delayed) | Updated hourly |
+| Nasdaq GIDS Feed (Delayed) | Updated hourly |
+| CME Dow Jones Feed (Delayed) | Updated hourly |
 
 ## Plan History
 
@@ -154,4 +188,21 @@ Use Cases: Company research, data integration, application enhancement, due dili
 
 | Plan | History |
 | --- | --- |
-| Indices Business | All history |
+| Cboe Main Feed (Real-Time) | All history |
+| Cboe FTSE Feed (Real-Time) | All history |
+| Cboe MSCI Feed (Real-Time) | All history |
+| Cboe CCCY Feed (Real-Time) | All history |
+| Cboe iNAV Feed (Real-Time) | All history |
+| Cboe All Channels Feed (Real-Time) | All history |
+| Cboe Morningstar Feed (Real-Time) | All history |
+| Nasdaq GIDS Feed (Real-Time) | All history |
+| CME Dow Jones Feed (Real-Time) | All history |
+| Cboe Main Feed (Delayed) | All history |
+| Cboe FTSE Feed (Delayed) | All history |
+| Cboe MSCI Feed (Delayed) | All history |
+| Cboe CCCY Feed (Delayed) | All history |
+| Cboe iNAV Feed (Delayed) | All history |
+| Cboe All Channels Feed (Delayed) | All history |
+| Cboe Morningstar Feed (Delayed) | All history |
+| Nasdaq GIDS Feed (Delayed) | All history |
+| CME Dow Jones Feed (Delayed) | All history |

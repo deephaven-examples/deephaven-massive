@@ -27,7 +27,7 @@ settings from it and leaves every other setting at its default:
 |---|---|---|
 | `delayed_subscriptions` | Each subscription Massive serves your key delayed | Every stream and snapshot test of those subscriptions skips, `not listed as delayed` |
 | `rest_requests_per_minute` | Each subscription Massive limits by the minute, and its limit | The rate-limit tests skip, and other tests run slower |
-| `websocket_hosts` | `indices: business.massive.com`, when Massive serves your index values from that host | The library picks the host, which may not serve your index values |
+| `websocket_hosts` | The host of an asset class, such as `indices: socket.massive.com`, only when Massive told you to use one | The library picks the host Massive documents |
 
 Keep only the settings your key needs. A file that sets all three looks like this:
 
@@ -36,7 +36,7 @@ delayed_subscriptions: [stocks]   # Massive serves your stocks delayed
 rest_requests_per_minute:
   options: 5                      # Massive limits your options requests to 5 a minute
 websocket_hosts:
-  indices: business.massive.com   # Massive serves your index values from this host
+  indices: socket.massive.com     # only when Massive told you to use this host
 ```
 
 Point the run at the file. Add this line to your shell's startup file, beside your keys, and
@@ -255,7 +255,7 @@ contradicts:
 
 | Where | What to record |
 |---|---|
-| [`m.indices.bars`](datasets/indices.bars.md) and [`m.indices.values`](datasets/indices.values.md) of `I:SPX`: `m.indices.bars("I:SPX", dm.Timespan.MINUTE).last_by()` and `m.indices.values("I:SPX").last_by()` | Massive documents `delayed.massive.com` and `socket.massive.com` for index bars, but only `business.massive.com` for index values, and a host set in `websocket_hosts` is used as given, whatever `delayed_subscriptions` lists. On a key Massive serves index data delayed, set `delayed_subscriptions={dm.Subscription.INDICES}`, and expect a bar each minute in market hours. Then add `websocket_hosts={dm.AssetClass.INDICES: "business.massive.com"}`: expect the session to open, and both tables to stream from that host. Record the `indices` rows of `m.connections()` (their `Host`, `Recency`, and `LastError`), the rows each table gets, and any error with Massive's text. On a key Massive serves index data in real time, set nothing for indices and expect bars; then set that host and expect values. Open an issue for any table that stays empty in market hours. |
+| [`m.indices.bars`](datasets/indices.bars.md) and [`m.indices.values`](datasets/indices.values.md) of `I:SPX`: `m.indices.bars("I:SPX", dm.Timespan.MINUTE).last_by()` and `m.indices.values("I:SPX").last_by()` | Massive documents `delayed.massive.com` and `socket.massive.com` for index values and minute bars. On a key Massive serves index data delayed, set `delayed_subscriptions={dm.Subscription.INDICES}`. On a key Massive serves index data in real time, set nothing for indices. Expect values and a bar each minute in market hours, both from the host the library picks. Record the `indices` rows of `m.connections()` (their `Host`, `Recency`, and `LastError`), the rows each table gets, and any error with Massive's text. Open an issue for any table that stays empty in market hours. |
 
 <a id="live-run-program"></a>
 

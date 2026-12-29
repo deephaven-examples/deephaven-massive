@@ -3,13 +3,13 @@
 # FLAT-FILES
 ## Indices
 
-### Minute Aggregates
+### Day Aggregates - All Feeds
 
-**Endpoint:** `S3 /indices/minute-aggregates`
+**Endpoint:** `S3 /indices/day-aggregates/all-feeds`
 
 **Description:**
 
-Candlestick data for a diverse set indices with minute-by-minute open, high, low, and close values aggregated from all ticks throughout the day.
+Candlestick data for every indices feed in one file, with daily open, high, low, and close values aggregated from all ticks throughout the day.
 
 
 ## Columns
@@ -28,16 +28,16 @@ Candlestick data for a diverse set indices with minute-by-minute open, high, low
 
 | ticker | open | close | high | low | window_start |
 | --- | --- | --- | --- | --- | --- |
-| I:AAVE100 | 69.86160000000000 | 69.83720000000000 | 69.88340000000000 | 69.83720000000000 | 1679988600000000000 |
-| I:AAVE100 | 69.8381 | 69.8507 | 69.8632 | 69.8255 | 1679988660000000000 |
-| I:AAVE100 | 69.852 | 69.884 | 69.884 | 69.8507 | 1679988720000000000 |
-| I:AAVE100 | 69.884 | 69.84140000000000 | 69.884 | 69.8401 | 1679988780000000000 |
-| I:AAVE100 | 69.8421 | 69.8544 | 69.86070000000000 | 69.83460000000000 | 1679988840000000000 |
-| I:AAVE100 | 69.8545 | 69.86840000000000 | 69.8786 | 69.84740000000000 | 1679988900000000000 |
-| I:AAVE100 | 69.8647 | 69.90050000000000 | 69.90050000000000 | 69.8595 | 1679988960000000000 |
-| I:AAVE100 | 69.90050000000000 | 69.8604 | 69.90050000000000 | 69.839 | 1679989020000000000 |
-| I:AAVE100 | 69.86 | 69.88510000000000 | 69.88510000000000 | 69.8422 | 1679989080000000000 |
-| I:HX50PI | 1536.22197367325 | 1536.22197367325 | 1536.22197367325 | 1536.22197367325 | 1679996400000000000 |
+| I:AAVE100 | 96.76700000000000 | 99.2175 | 100.40650000000000 | 95.52170000000000 | 1701756000000000000 |
+| I:AAVE10RP | 96.76520000000000 | 99.2205 | 100.3647 | 95.5207 | 1701756000000000000 |
+| I:AAVE25RP | 96.7651 | 99.2142 | 100.3729 | 95.5057 | 1701756000000000000 |
+| I:AAVE400 | 96.7723 | 99.2201 | 100.4225 | 95.522 | 1701756000000000000 |
+| I:AAVE50RP | 96.76820000000000 | 99.2121 | 100.393 | 95.5032 | 1701756000000000000 |
+| I:ADA100K | 0.39980000000000000 | 0.4239 | 0.4294 | 0.39740000000000000 | 1701756000000000000 |
+| I:ADA10KRP | 0.39980000000000000 | 0.4239 | 0.4294 | 0.39740000000000000 | 1701756000000000000 |
+| I:ADA25KRP | 0.39980000000000000 | 0.4239 | 0.4294 | 0.39740000000000000 | 1701756000000000000 |
+| I:ADA50KRP | 0.39980000000000000 | 0.4239 | 0.4294 | 0.39740000000000000 | 1701756000000000000 |
+| I:XNDXTRND | 2755.6953 | 2759.323 | 2763.9738 | 2748.6122 | 1701756000000000000 |
 
 
 ## Plan Access
@@ -52,12 +52,6 @@ Candlestick data for a diverse set indices with minute-by-minute open, high, low
 | Indices Starter | Included |
 | Indices Advanced | Included |
 
-#### Business Plans
-
-| Plan | Access |
-| --- | --- |
-| Indices Business | Included |
-
 ## Plan Recency
 
 **Plan Recency:** Updated at 11a ET to include the previous day
@@ -70,12 +64,6 @@ Candlestick data for a diverse set indices with minute-by-minute open, high, low
 | Indices Starter | End-of-day |
 | Indices Advanced | End-of-day |
 
-#### Business Plans
-
-| Plan | Recency |
-| --- | --- |
-| Indices Business | End-of-day |
-
 ## Plan History
 
 **Plan History:** Records date back to February 14, 2023
@@ -87,9 +75,3 @@ Candlestick data for a diverse set indices with minute-by-minute open, high, low
 | Indices Basic | Not included |
 | Indices Starter | All history |
 | Indices Advanced | All history |
-
-#### Business Plans
-
-| Plan | History |
-| --- | --- |
-| Indices Business | All history |

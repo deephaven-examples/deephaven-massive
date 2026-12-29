@@ -177,9 +177,9 @@ def test_a_reworded_description_changes_only_the_descriptions_file(tmp_path: Pat
 
 
 def test_every_channel_is_accounted_for_exactly_once(real: generate.Generated) -> None:
-    # The specification's 38 channels: generated, excluded (Launchpad), or deprecated (`XL2`).
+    # The specification's 39 channels: generated, excluded (Launchpad), or deprecated (`XL2`).
     coverage = real.ws_coverage
-    assert len(coverage.specified) == 38
+    assert len(coverage.specified) == 39
     generated = {f"/{key}" for key in coverage.generated} | {
         f"/business/{key}" for key in coverage.generated if key.endswith("/FMV")
     }
@@ -187,7 +187,7 @@ def test_every_channel_is_accounted_for_exactly_once(real: generate.Generated) -
     assert sum(len(part) for part in parts) == len(coverage.specified)
     assert frozenset().union(*parts) == coverage.specified
     assert coverage.deprecated == {"/crypto/XL2"}
-    assert len(coverage.generated) == 29
+    assert len(coverage.generated) == 30
 
 
 def test_every_documented_prefix_is_accounted_for_exactly_once(
@@ -196,7 +196,7 @@ def test_every_documented_prefix_is_accounted_for_exactly_once(
     coverage = real.flat_file_coverage
     assert coverage.generated | coverage.excluded == coverage.specified
     assert coverage.generated.isdisjoint(coverage.excluded)
-    assert len(coverage.specified) == 21
+    assert len(coverage.specified) == 48
     # The four venues' prefixes of each futures dataset fold into one template.
     assert {key for key in coverage.specified if "{venue}" in key} == {
         "us_futures_{venue}/trades_v1",
@@ -208,9 +208,13 @@ def test_every_documented_prefix_is_accounted_for_exactly_once(
 
 def test_every_generated_channel_and_prefix_belongs_to_a_kind(real: generate.Generated) -> None:
     # Every streamed or filed dataset of the namespace tree has a kind, so a channel or prefix
-    # in no kind would be documented yet neither used nor excluded.
-    for source in (*real.ws, *real.flat_files):
-        assert source.memberships, source.key
+    # in no kind would be documented yet neither used nor excluded. The exceptions wait for the
+    # dataset that will read them (`DEFERRED` of the catalog's coverage test): the FLEX trades,
+    # and the index files of one feed each. The pull request that adds the dataset removes them.
+    waiting = {s.key for s in (*real.ws, *real.flat_files) if not s.memberships}
+    feeds = {s.key for s in real.flat_files if s.key.startswith("us_indices_")}
+    assert len(feeds) == 27
+    assert waiting == {"options/FT"} | feeds
 
 
 # --- The dataset kinds ---------------------------------------------------------------------

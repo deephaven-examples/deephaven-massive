@@ -3,13 +3,13 @@
 # FLAT-FILES
 ## Indices
 
-### Day Aggregates
+### Day Aggregates - Cboe FTSE
 
-**Endpoint:** `S3 /indices/day-aggregates`
+**Endpoint:** `S3 /indices/day-aggregates/cboe-ftse`
 
 **Description:**
 
-Candlestick data for a diverse set indices with daily open, high, low, and close values aggregated from all ticks throughout the day.
+Candlestick data for Cboe FTSE indices with daily open, high, low, and close values aggregated from all ticks throughout the day.
 
 
 ## Columns
@@ -56,7 +56,10 @@ Candlestick data for a diverse set indices with daily open, high, low, and close
 
 | Plan | Access |
 | --- | --- |
-| Indices Business | Included |
+| Cboe FTSE Feed (Real-Time) | Included |
+| Cboe All Channels Feed (Real-Time) | Included |
+| Cboe FTSE Feed (Delayed) | Included |
+| Cboe All Channels Feed (Delayed) | Included |
 
 ## Plan Recency
 
@@ -74,7 +77,10 @@ Candlestick data for a diverse set indices with daily open, high, low, and close
 
 | Plan | Recency |
 | --- | --- |
-| Indices Business | End-of-day |
+| Cboe FTSE Feed (Real-Time) | End-of-day |
+| Cboe All Channels Feed (Real-Time) | End-of-day |
+| Cboe FTSE Feed (Delayed) | End-of-day |
+| Cboe All Channels Feed (Delayed) | End-of-day |
 
 ## Plan History
 
@@ -92,4 +98,7 @@ Candlestick data for a diverse set indices with daily open, high, low, and close
 
 | Plan | History |
 | --- | --- |
-| Indices Business | All history |
+| Cboe FTSE Feed (Real-Time) | All history |
+| Cboe All Channels Feed (Real-Time) | All history |
+| Cboe FTSE Feed (Delayed) | All history |
+| Cboe All Channels Feed (Delayed) | All history |

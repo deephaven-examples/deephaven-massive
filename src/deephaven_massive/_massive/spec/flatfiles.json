@@ -184,6 +184,114 @@
    ]
   },
   {
+   "key": "us_indices_cboe_main/day_aggs_v1",
+   "fields": [
+    {"column": "Ticker", "conversion": null, "required": false, "type": "string", "unit": null, "wire_key": "ticker"},
+    {"column": "Open", "conversion": null, "required": false, "type": "double", "unit": null, "wire_key": "open"},
+    {"column": "Close", "conversion": null, "required": false, "type": "double", "unit": null, "wire_key": "close"},
+    {"column": "High", "conversion": null, "required": false, "type": "double", "unit": null, "wire_key": "high"},
+    {"column": "Low", "conversion": null, "required": false, "type": "double", "unit": null, "wire_key": "low"},
+    {"column": "WindowStart", "conversion": null, "required": false, "type": "epoch", "unit": "ns", "wire_key": "window_start"}
+   ],
+   "memberships": []
+  },
+  {
+   "key": "us_indices_cboe_cgi/day_aggs_v1",
+   "fields": [
+    {"column": "Ticker", "conversion": null, "required": false, "type": "string", "unit": null, "wire_key": "ticker"},
+    {"column": "Open", "conversion": null, "required": false, "type": "double", "unit": null, "wire_key": "open"},
+    {"column": "Close", "conversion": null, "required": false, "type": "double", "unit": null, "wire_key": "close"},
+    {"column": "High", "conversion": null, "required": false, "type": "double", "unit": null, "wire_key": "high"},
+    {"column": "Low", "conversion": null, "required": false, "type": "double", "unit": null, "wire_key": "low"},
+    {"column": "WindowStart", "conversion": null, "required": false, "type": "epoch", "unit": "ns", "wire_key": "window_start"}
+   ],
+   "memberships": []
+  },
+  {
+   "key": "us_indices_cboe_ftse/day_aggs_v1",
+   "fields": [
+    {"column": "Ticker", "conversion": null, "required": false, "type": "string", "unit": null, "wire_key": "ticker"},
+    {"column": "Open", "conversion": null, "required": false, "type": "double", "unit": null, "wire_key": "open"},
+    {"column": "Close", "conversion": null, "required": false, "type": "double", "unit": null, "wire_key": "close"},
+    {"column": "High", "conversion": null, "required": false, "type": "double", "unit": null, "wire_key": "high"},
+    {"column": "Low", "conversion": null, "required": false, "type": "double", "unit": null, "wire_key": "low"},
+    {"column": "WindowStart", "conversion": null, "required": false, "type": "epoch", "unit": "ns", "wire_key": "window_start"}
+   ],
+   "memberships": []
+  },
+  {
+   "key": "us_indices_cboe_msci/day_aggs_v1",
+   "fields": [
+    {"column": "Ticker", "conversion": null, "required": false, "type": "string", "unit": null, "wire_key": "ticker"},
+    {"column": "Open", "conversion": null, "required": false, "type": "double", "unit": null, "wire_key": "open"},
+    {"column": "Close", "conversion": null, "required": false, "type": "double", "unit": null, "wire_key": "close"},
+    {"column": "High", "conversion": null, "required": false, "type": "double", "unit": null, "wire_key": "high"},
+    {"column": "Low", "conversion": null, "required": false, "type": "double", "unit": null, "wire_key": "low"},
+    {"column": "WindowStart", "conversion": null, "required": false, "type": "epoch", "unit": "ns", "wire_key": "window_start"}
+   ],
+   "memberships": []
+  },
+  {
+   "key": "us_indices_cboe_cccy/day_aggs_v1",
+   "fields": [
+    {"column": "Ticker", "conversion": null, "required": false, "type": "string", "unit": null, "wire_key": "ticker"},
+    {"column": "Open", "conversion": null, "required": false, "type": "double", "unit": null, "wire_key": "open"},
+    {"column": "Close", "conversion": null, "required": false, "type": "double", "unit": null, "wire_key": "close"},
+    {"column": "High", "conversion": null, "required": false, "type": "double", "unit": null, "wire_key": "high"},
+    {"column": "Low", "conversion": null, "required": false, "type": "double", "unit": null, "wire_key": "low"},
+    {"column": "WindowStart", "conversion": null, "required": false, "type": "epoch", "unit": "ns", "wire_key": "window_start"}
+   ],
+   "memberships": []
+  },
+  {
+   "key": "us_indices_cboe_inav/day_aggs_v1",
+   "fields": [
+    {"column": "Ticker", "conversion": null, "required": false, "type": "string", "unit": null, "wire_key": "ticker"},
+    {"column": "Open", "conversion": null, "required": false, "type": "double", "unit": null, "wire_key": "open"},
+    {"column": "Close", "conversion": null, "required": false, "type": "double", "unit": null, "wire_key": "close"},
+    {"column": "High", "conversion": null, "required": false, "type": "double", "unit": null, "wire_key": "high"},
+    {"column": "Low", "conversion": null, "required": false, "type": "double", "unit": null, "wire_key": "low"},
+    {"column": "WindowStart", "conversion": null, "required": false, "type": "epoch", "unit": "ns", "wire_key": "window_start"}
+   ],
+   "memberships": []
+  },
+  {
+   "key": "us_indices_cboe_mstar/day_aggs_v1",
+   "fields": [
+    {"column": "Ticker", "conversion": null, "required": false, "type": "string", "unit": null, "wire_key": "ticker"},
+    {"column": "Open", "conversion": null, "required": false, "type": "double", "unit": null, "wire_key": "open"},
+    {"column": "Close", "conversion": null, "required": false, "type": "double", "unit": null, "wire_key": "close"},
+    {"column": "High", "conversion": null, "required": false, "type": "double", "unit": null, "wire_key": "high"},
+    {"column": "Low", "conversion": null, "required": false, "type": "double", "unit": null, "wire_key": "low"},
+    {"column": "WindowStart", "conversion": null, "required": false, "type": "epoch", "unit": "ns", "wire_key": "window_start"}
+   ],
+   "memberships": []
+  },
+  {
+   "key": "us_indices_nasdaq_gids/day_aggs_v1",
+   "fields": [
+    {"column": "Ticker", "conversion": null, "required": false, "type": "string", "unit": null, "wire_key": "ticker"},
+    {"column": "Open", "conversion": null, "required": false, "type": "double", "unit": null, "wire_key": "open"},
+    {"column": "Close", "conversion": null, "required": false, "type": "double", "unit": null, "wire_key": "close"},
+    {"column": "High", "conversion": null, "required": false, "type": "double", "unit": null, "wire_key": "high"},
+    {"column": "Low", "conversion": null, "required": false, "type": "double", "unit": null, "wire_key": "low"},
+    {"column": "WindowStart", "conversion": null, "required": false, "type": "epoch", "unit": "ns", "wire_key": "window_start"}
+   ],
+   "memberships": []
+  },
+  {
+   "key": "us_indices_cme_dow_jones/day_aggs_v1",
+   "fields": [
+    {"column": "Ticker", "conversion": null, "required": false, "type": "string", "unit": null, "wire_key": "ticker"},
+    {"column": "Open", "conversion": null, "required": false, "type": "double", "unit": null, "wire_key": "open"},
+    {"column": "Close", "conversion": null, "required": false, "type": "double", "unit": null, "wire_key": "close"},
+    {"column": "High", "conversion": null, "required": false, "type": "double", "unit": null, "wire_key": "high"},
+    {"column": "Low", "conversion": null, "required": false, "type": "double", "unit": null, "wire_key": "low"},
+    {"column": "WindowStart", "conversion": null, "required": false, "type": "epoch", "unit": "ns", "wire_key": "window_start"}
+   ],
+   "memberships": []
+  },
+  {
    "key": "us_indices/minute_aggs_v1",
    "fields": [
     {"column": "Open", "conversion": null, "required": false, "type": "double", "unit": null, "wire_key": "open"},
@@ -198,6 +306,114 @@
    ]
   },
   {
+   "key": "us_indices_cboe_main/minute_aggs_v1",
+   "fields": [
+    {"column": "Ticker", "conversion": null, "required": false, "type": "string", "unit": null, "wire_key": "ticker"},
+    {"column": "Open", "conversion": null, "required": false, "type": "double", "unit": null, "wire_key": "open"},
+    {"column": "Close", "conversion": null, "required": false, "type": "double", "unit": null, "wire_key": "close"},
+    {"column": "High", "conversion": null, "required": false, "type": "double", "unit": null, "wire_key": "high"},
+    {"column": "Low", "conversion": null, "required": false, "type": "double", "unit": null, "wire_key": "low"},
+    {"column": "WindowStart", "conversion": null, "required": false, "type": "epoch", "unit": "ns", "wire_key": "window_start"}
+   ],
+   "memberships": []
+  },
+  {
+   "key": "us_indices_cboe_cgi/minute_aggs_v1",
+   "fields": [
+    {"column": "Ticker", "conversion": null, "required": false, "type": "string", "unit": null, "wire_key": "ticker"},
+    {"column": "Open", "conversion": null, "required": false, "type": "double", "unit": null, "wire_key": "open"},
+    {"column": "Close", "conversion": null, "required": false, "type": "double", "unit": null, "wire_key": "close"},
+    {"column": "High", "conversion": null, "required": false, "type": "double", "unit": null, "wire_key": "high"},
+    {"column": "Low", "conversion": null, "required": false, "type": "double", "unit": null, "wire_key": "low"},
+    {"column": "WindowStart", "conversion": null, "required": false, "type": "epoch", "unit": "ns", "wire_key": "window_start"}
+   ],
+   "memberships": []
+  },
+  {
+   "key": "us_indices_cboe_ftse/minute_aggs_v1",
+   "fields": [
+    {"column": "Ticker", "conversion": null, "required": false, "type": "string", "unit": null, "wire_key": "ticker"},
+    {"column": "Open", "conversion": null, "required": false, "type": "double", "unit": null, "wire_key": "open"},
+    {"column": "Close", "conversion": null, "required": false, "type": "double", "unit": null, "wire_key": "close"},
+    {"column": "High", "conversion": null, "required": false, "type": "double", "unit": null, "wire_key": "high"},
+    {"column": "Low", "conversion": null, "required": false, "type": "double", "unit": null, "wire_key": "low"},
+    {"column": "WindowStart", "conversion": null, "required": false, "type": "epoch", "unit": "ns", "wire_key": "window_start"}
+   ],
+   "memberships": []
+  },
+  {
+   "key": "us_indices_cboe_msci/minute_aggs_v1",
+   "fields": [
+    {"column": "Ticker", "conversion": null, "required": false, "type": "string", "unit": null, "wire_key": "ticker"},
+    {"column": "Open", "conversion": null, "required": false, "type": "double", "unit": null, "wire_key": "open"},
+    {"column": "Close", "conversion": null, "required": false, "type": "double", "unit": null, "wire_key": "close"},
+    {"column": "High", "conversion": null, "required": false, "type": "double", "unit": null, "wire_key": "high"},
+    {"column": "Low", "conversion": null, "required": false, "type": "double", "unit": null, "wire_key": "low"},
+    {"column": "WindowStart", "conversion": null, "required": false, "type": "epoch", "unit": "ns", "wire_key": "window_start"}
+   ],
+   "memberships": []
+  },
+  {
+   "key": "us_indices_cboe_cccy/minute_aggs_v1",
+   "fields": [
+    {"column": "Ticker", "conversion": null, "required": false, "type": "string", "unit": null, "wire_key": "ticker"},
+    {"column": "Open", "conversion": null, "required": false, "type": "double", "unit": null, "wire_key": "open"},
+    {"column": "Close", "conversion": null, "required": false, "type": "double", "unit": null, "wire_key": "close"},
+    {"column": "High", "conversion": null, "required": false, "type": "double", "unit": null, "wire_key": "high"},
+    {"column": "Low", "conversion": null, "required": false, "type": "double", "unit": null, "wire_key": "low"},
+    {"column": "WindowStart", "conversion": null, "required": false, "type": "epoch", "unit": "ns", "wire_key": "window_start"}
+   ],
+   "memberships": []
+  },
+  {
+   "key": "us_indices_cboe_inav/minute_aggs_v1",
+   "fields": [
+    {"column": "Ticker", "conversion": null, "required": false, "type": "string", "unit": null, "wire_key": "ticker"},
+    {"column": "Open", "conversion": null, "required": false, "type": "double", "unit": null, "wire_key": "open"},
+    {"column": "Close", "conversion": null, "required": false, "type": "double", "unit": null, "wire_key": "close"},
+    {"column": "High", "conversion": null, "required": false, "type": "double", "unit": null, "wire_key": "high"},
+    {"column": "Low", "conversion": null, "required": false, "type": "double", "unit": null, "wire_key": "low"},
+    {"column": "WindowStart", "conversion": null, "required": false, "type": "epoch", "unit": "ns", "wire_key": "window_start"}
+   ],
+   "memberships": []
+  },
+  {
+   "key": "us_indices_cboe_mstar/minute_aggs_v1",
+   "fields": [
+    {"column": "Ticker", "conversion": null, "required": false, "type": "string", "unit": null, "wire_key": "ticker"},
+    {"column": "Open", "conversion": null, "required": false, "type": "double", "unit": null, "wire_key": "open"},
+    {"column": "Close", "conversion": null, "required": false, "type": "double", "unit": null, "wire_key": "close"},
+    {"column": "High", "conversion": null, "required": false, "type": "double", "unit": null, "wire_key": "high"},
+    {"column": "Low", "conversion": null, "required": false, "type": "double", "unit": null, "wire_key": "low"},
+    {"column": "WindowStart", "conversion": null, "required": false, "type": "epoch", "unit": "ns", "wire_key": "window_start"}
+   ],
+   "memberships": []
+  },
+  {
+   "key": "us_indices_nasdaq_gids/minute_aggs_v1",
+   "fields": [
+    {"column": "Ticker", "conversion": null, "required": false, "type": "string", "unit": null, "wire_key": "ticker"},
+    {"column": "Open", "conversion": null, "required": false, "type": "double", "unit": null, "wire_key": "open"},
+    {"column": "Close", "conversion": null, "required": false, "type": "double", "unit": null, "wire_key": "close"},
+    {"column": "High", "conversion": null, "required": false, "type": "double", "unit": null, "wire_key": "high"},
+    {"column": "Low", "conversion": null, "required": false, "type": "double", "unit": null, "wire_key": "low"},
+    {"column": "WindowStart", "conversion": null, "required": false, "type": "epoch", "unit": "ns", "wire_key": "window_start"}
+   ],
+   "memberships": []
+  },
+  {
+   "key": "us_indices_cme_dow_jones/minute_aggs_v1",
+   "fields": [
+    {"column": "Ticker", "conversion": null, "required": false, "type": "string", "unit": null, "wire_key": "ticker"},
+    {"column": "Open", "conversion": null, "required": false, "type": "double", "unit": null, "wire_key": "open"},
+    {"column": "Close", "conversion": null, "required": false, "type": "double", "unit": null, "wire_key": "close"},
+    {"column": "High", "conversion": null, "required": false, "type": "double", "unit": null, "wire_key": "high"},
+    {"column": "Low", "conversion": null, "required": false, "type": "double", "unit": null, "wire_key": "low"},
+    {"column": "WindowStart", "conversion": null, "required": false, "type": "epoch", "unit": "ns", "wire_key": "window_start"}
+   ],
+   "memberships": []
+  },
+  {
    "key": "us_indices/values_v1",
    "fields": [
     {"column": "Value", "conversion": null, "required": false, "type": "double", "unit": null, "wire_key": "value"},
@@ -207,6 +423,87 @@
    "memberships": [
     {"group": "indices", "kind": "values", "position": 1, "projection": null}
    ]
+  },
+  {
+   "key": "us_indices_cboe_main/values_v1",
+   "fields": [
+    {"column": "Ticker", "conversion": null, "required": false, "type": "string", "unit": null, "wire_key": "ticker"},
+    {"column": "Value", "conversion": null, "required": false, "type": "double", "unit": null, "wire_key": "value"},
+    {"column": "Timestamp", "conversion": null, "required": false, "type": "epoch", "unit": "ms|ns", "wire_key": "timestamp"}
+   ],
+   "memberships": []
+  },
+  {
+   "key": "us_indices_cboe_cgi/values_v1",
+   "fields": [
+    {"column": "Ticker", "conversion": null, "required": false, "type": "string", "unit": null, "wire_key": "ticker"},
+    {"column": "Value", "conversion": null, "required": false, "type": "double", "unit": null, "wire_key": "value"},
+    {"column": "Timestamp", "conversion": null, "required": false, "type": "epoch", "unit": "ms|ns", "wire_key": "timestamp"}
+   ],
+   "memberships": []
+  },
+  {
+   "key": "us_indices_cboe_ftse/values_v1",
+   "fields": [
+    {"column": "Ticker", "conversion": null, "required": false, "type": "string", "unit": null, "wire_key": "ticker"},
+    {"column": "Value", "conversion": null, "required": false, "type": "double", "unit": null, "wire_key": "value"},
+    {"column": "Timestamp", "conversion": null, "required": false, "type": "epoch", "unit": "ms|ns", "wire_key": "timestamp"}
+   ],
+   "memberships": []
+  },
+  {
+   "key": "us_indices_cboe_msci/values_v1",
+   "fields": [
+    {"column": "Ticker", "conversion": null, "required": false, "type": "string", "unit": null, "wire_key": "ticker"},
+    {"column": "Value", "conversion": null, "required": false, "type": "double", "unit": null, "wire_key": "value"},
+    {"column": "Timestamp", "conversion": null, "required": false, "type": "epoch", "unit": "ms|ns", "wire_key": "timestamp"}
+   ],
+   "memberships": []
+  },
+  {
+   "key": "us_indices_cboe_cccy/values_v1",
+   "fields": [
+    {"column": "Ticker", "conversion": null, "required": false, "type": "string", "unit": null, "wire_key": "ticker"},
+    {"column": "Value", "conversion": null, "required": false, "type": "double", "unit": null, "wire_key": "value"},
+    {"column": "Timestamp", "conversion": null, "required": false, "type": "epoch", "unit": "ms|ns", "wire_key": "timestamp"}
+   ],
+   "memberships": []
+  },
+  {
+   "key": "us_indices_cboe_inav/values_v1",
+   "fields": [
+    {"column": "Ticker", "conversion": null, "required": false, "type": "string", "unit": null, "wire_key": "ticker"},
+    {"column": "Value", "conversion": null, "required": false, "type": "double", "unit": null, "wire_key": "value"},
+    {"column": "Timestamp", "conversion": null, "required": false, "type": "epoch", "unit": "ms|ns", "wire_key": "timestamp"}
+   ],
+   "memberships": []
+  },
+  {
+   "key": "us_indices_cboe_mstar/values_v1",
+   "fields": [
+    {"column": "Ticker", "conversion": null, "required": false, "type": "string", "unit": null, "wire_key": "ticker"},
+    {"column": "Value", "conversion": null, "required": false, "type": "double", "unit": null, "wire_key": "value"},
+    {"column": "Timestamp", "conversion": null, "required": false, "type": "epoch", "unit": "ms|ns", "wire_key": "timestamp"}
+   ],
+   "memberships": []
+  },
+  {
+   "key": "us_indices_nasdaq_gids/values_v1",
+   "fields": [
+    {"column": "Ticker", "conversion": null, "required": false, "type": "string", "unit": null, "wire_key": "ticker"},
+    {"column": "Value", "conversion": null, "required": false, "type": "double", "unit": null, "wire_key": "value"},
+    {"column": "Timestamp", "conversion": null, "required": false, "type": "epoch", "unit": "ms|ns", "wire_key": "timestamp"}
+   ],
+   "memberships": []
+  },
+  {
+   "key": "us_indices_cme_dow_jones/values_v1",
+   "fields": [
+    {"column": "Ticker", "conversion": null, "required": false, "type": "string", "unit": null, "wire_key": "ticker"},
+    {"column": "Value", "conversion": null, "required": false, "type": "double", "unit": null, "wire_key": "value"},
+    {"column": "Timestamp", "conversion": null, "required": false, "type": "epoch", "unit": "ms|ns", "wire_key": "timestamp"}
+   ],
+   "memberships": []
   },
   {
    "key": "us_options_opra/day_aggs_v1",

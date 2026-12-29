@@ -49,7 +49,24 @@ How recent the data is on each of Massive's plans, and how far back its history 
 | Indices Basic | Updated hourly, All history |
 | Indices Starter | Updated hourly, All history |
 | Indices Advanced | Updated hourly, All history |
-| Indices Business | Updated hourly, All history |
+| Cboe Main Feed (Real-Time) | Updated hourly, All history |
+| Cboe FTSE Feed (Real-Time) | Updated hourly, All history |
+| Cboe MSCI Feed (Real-Time) | Updated hourly, All history |
+| Cboe CCCY Feed (Real-Time) | Updated hourly, All history |
+| Cboe iNAV Feed (Real-Time) | Updated hourly, All history |
+| Cboe All Channels Feed (Real-Time) | Updated hourly, All history |
+| Cboe Morningstar Feed (Real-Time) | Updated hourly, All history |
+| Nasdaq GIDS Feed (Real-Time) | Updated hourly, All history |
+| CME Dow Jones Feed (Real-Time) | Updated hourly, All history |
+| Cboe Main Feed (Delayed) | Updated hourly, All history |
+| Cboe FTSE Feed (Delayed) | Updated hourly, All history |
+| Cboe MSCI Feed (Delayed) | Updated hourly, All history |
+| Cboe CCCY Feed (Delayed) | Updated hourly, All history |
+| Cboe iNAV Feed (Delayed) | Updated hourly, All history |
+| Cboe All Channels Feed (Delayed) | Updated hourly, All history |
+| Cboe Morningstar Feed (Delayed) | Updated hourly, All history |
+| Nasdaq GIDS Feed (Delayed) | Updated hourly, All history |
+| CME Dow Jones Feed (Delayed) | Updated hourly, All history |
 | Stocks Basic | Updated daily, 2 years |
 | Stocks Starter | Updated daily, All history |
 | Stocks Developer | Updated daily, All history |
@@ -115,4 +132,4 @@ The Massive field behind each column, by source. An empty cell means the source 
 
 ---
 
-The plan tables and most column descriptions are Massive's, from its documentation as fetched on 2026-12-01, with a few corrected where Massive's are wrong. The library writes its own descriptions of the columns it names or computes, such as `Symbol` and `TimestampInsert`.
+The plan tables and most column descriptions are Massive's, from its documentation as fetched on 2026-12-29, with a few corrected where Massive's are wrong. The library writes its own descriptions of the columns it names or computes, such as `Symbol` and `TimestampInsert`.

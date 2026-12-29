@@ -17,7 +17,7 @@ import pytest
 import deephaven_massive as dm
 from deephaven_massive import _config, _session
 from deephaven_massive._config import CONFIG_FILE_VARIABLE, MassiveConfig, delayed_fix
-from deephaven_massive._datasets.feeds import channel_only_host, fmv_host
+from deephaven_massive._datasets.feeds import FMV_CHANNEL, fmv_host
 from deephaven_massive._enums import AssetClass, OnError, Subscription
 from deephaven_massive._massive import Transport, sources
 from deephaven_massive.queries import _call, _choice, _fetch, _history, _query, _stream
@@ -1571,7 +1571,7 @@ def test_the_example_file_comments_each_setting_and_marks_its_defaults() -> None
     )
     assert "\nmax_outage: 600\n" in text
     assert "\nmax_concurrency: 8  # the default\n" in text
-    assert "\nwebsocket_hosts:\n  indices: business.massive.com\n" in text
+    assert "\nwebsocket_hosts:\n  indices: socket.massive.com\n" in text
     settings = re.findall(r"^\w+:", text, re.MULTILINE)
     assert len(re.findall(r"^# ", text, re.MULTILINE)) == len(settings)
     assert all(len(line) <= 100 for line in text.splitlines())
@@ -1609,7 +1609,7 @@ def test_each_websocket_hosts_row_gives_its_rule_and_the_host_used_without_a_pin
     ) in reference
     assert (
         "| `websocket_hosts.indices` | Sets the WebSocket host indices streams come from. | A "
-        "lower-case hostname, such as `business.massive.com`;"
+        "lower-case hostname, such as `socket.massive.com`;"
     ) in reference
 
 
@@ -1778,14 +1778,17 @@ def test_the_hosts_the_settings_name_are_the_ones_massive_s_pages_document() -> 
     fmv = re.search(
         r"Fair market value streams are the exception: they always use `([a-z.]+)`", doc
     )
-    index_values = re.search(r"Set `indices` to `([a-z.]+)` to stream index values", doc)
+    picked = re.search(r"documents: `([a-z.]+)` for a subscription .*?, else `([a-z.]+)`", doc)
     assert fmv is not None
-    assert index_values is not None
+    assert picked is not None
     classes = (AssetClass.STOCKS, AssetClass.OPTIONS, AssetClass.FOREX, AssetClass.CRYPTO)
     assert {fmv_host(asset_class) for asset_class in classes} == {fmv[1]}
-    assert channel_only_host(AssetClass.INDICES, "V") == index_values[1]
+    # Every other channel is documented on a host the library picks, so none needs a setting.
+    for key, channel in sources(Transport.WS).items():
+        if not key.endswith(f"/{FMV_CHANNEL}"):
+            assert {host.host for host in channel.hosts} <= set(picked.groups()), key
     page = (Path(__file__).parents[1] / "docs" / "configuration.md").read_text(encoding="utf-8")
-    assert set(re.findall(r"^ *indices: ([a-z.]+)$", page, re.MULTILINE)) == {index_values[1]}
+    assert set(re.findall(r"^ *indices: ([a-z.]+)$", page, re.MULTILINE)) == {picked[2]}
     named = set(re.findall(r"\b[a-z]+\.massive\.com\b", f"{doc} {page}"))
     documented = {h.host for channel in sources(Transport.WS).values() for h in channel.hosts}
     assert named - {"api.massive.com", "files.massive.com"} <= documented

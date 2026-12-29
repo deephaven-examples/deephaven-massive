@@ -235,6 +235,44 @@
    ]
   },
   {
+   "key": "options/FT",
+   "hosts": [{"feed": "Real-Time", "host": "socket.massive.com"}],
+   "fields": [
+    {"column": "Id", "conversion": null, "required": false, "type": "string", "unit": null, "wire_key": "i"},
+    {"column": "SipTimestamp", "conversion": null, "required": false, "type": "epoch", "unit": "ns", "wire_key": "t"},
+    {"column": "SequenceNumber", "conversion": null, "required": false, "type": "long", "unit": null, "wire_key": "q"},
+    {"column": "Exchange", "conversion": null, "required": false, "type": "long", "unit": null, "wire_key": "x"},
+    {"column": "UnderlyingTicker", "conversion": null, "required": false, "type": "string", "unit": null, "wire_key": "sym"},
+    {"column": "MessageType", "conversion": null, "required": false, "type": "string", "unit": null, "wire_key": "mt"},
+    {"column": "RecordType", "conversion": null, "required": false, "type": "string", "unit": null, "wire_key": "rec"},
+    {"column": "StrikePrice", "conversion": null, "required": false, "type": "double", "unit": null, "wire_key": "k"},
+    {"column": "ContractType", "conversion": null, "required": false, "type": "string", "unit": null, "wire_key": "ct"},
+    {"column": "ExpirationDate", "conversion": null, "required": false, "type": "string", "unit": null, "wire_key": "exp"},
+    {"column": "Settlement", "conversion": null, "required": false, "type": "string", "unit": null, "wire_key": "st"},
+    {"column": "ExerciseStyle", "conversion": null, "required": false, "type": "string", "unit": null, "wire_key": "es"},
+    {"column": "Size", "conversion": null, "required": false, "type": "long", "unit": null, "wire_key": "s"},
+    {"column": "Price", "conversion": null, "required": false, "type": "double", "unit": null, "wire_key": "p"},
+    {"column": "PriceFormat", "conversion": null, "required": false, "type": "string", "unit": null, "wire_key": "pf"},
+    {"column": "ClearingSymbol", "conversion": null, "required": false, "type": "string", "unit": null, "wire_key": "cs"},
+    {"column": "PriceType", "conversion": null, "required": false, "type": "string", "unit": null, "wire_key": "pty"},
+    {"column": "Delta", "conversion": null, "required": false, "type": "double", "unit": null, "wire_key": "d"},
+    {"column": "ReferencePrice", "conversion": null, "required": false, "type": "double", "unit": null, "wire_key": "rp"},
+    {"column": "ClosingPrice", "conversion": null, "required": false, "type": "double", "unit": null, "wire_key": "cp"},
+    {"column": "FinalPrice", "conversion": null, "required": false, "type": "double", "unit": null, "wire_key": "fp"},
+    {"column": "DollarStrikePrice", "conversion": null, "required": false, "type": "double", "unit": null, "wire_key": "dk"},
+    {"column": "LegCount", "conversion": null, "required": false, "type": "long", "unit": null, "wire_key": "lc"},
+    {"column": "StandardLegCount", "conversion": null, "required": false, "type": "long", "unit": null, "wire_key": "slc"},
+    {"column": "EquityLegCount", "conversion": null, "required": false, "type": "long", "unit": null, "wire_key": "elc"},
+    {"column": "PackageId", "conversion": null, "required": false, "type": "string", "unit": null, "wire_key": "pid"},
+    {"column": "LegNumber", "conversion": null, "required": false, "type": "long", "unit": null, "wire_key": "ln"},
+    {"column": "AdjustsId", "conversion": null, "required": false, "type": "string", "unit": null, "wire_key": "aid"},
+    {"column": "CancelsId", "conversion": null, "required": false, "type": "string", "unit": null, "wire_key": "cid"},
+    {"column": "Message", "conversion": null, "required": false, "type": "string", "unit": null, "wire_key": "m"},
+    {"column": "Retransmission", "conversion": null, "required": false, "type": "bool", "unit": null, "wire_key": "rt"}
+   ],
+   "memberships": []
+  },
+  {
    "key": "options/FMV",
    "hosts": [{"feed": "Business", "host": "business.massive.com"}],
    "fields": [
@@ -392,7 +430,7 @@
   },
   {
    "key": "indices/A",
-   "hosts": [{"feed": "Delayed", "host": "delayed.massive.com"}, {"feed": "Real-Time", "host": "socket.massive.com"}],
+   "hosts": [{"feed": "Real-Time", "host": "socket.massive.com"}],
    "fields": [
     {"column": "Open", "conversion": null, "required": false, "type": "double", "unit": null, "wire_key": "o"},
     {"column": "High", "conversion": null, "required": false, "type": "double", "unit": null, "wire_key": "h"},
@@ -426,7 +464,7 @@
   },
   {
    "key": "indices/V",
-   "hosts": [{"feed": "Business", "host": "business.massive.com"}],
+   "hosts": [{"feed": "Delayed", "host": "delayed.massive.com"}, {"feed": "Real-Time", "host": "socket.massive.com"}],
    "fields": [
     {"column": "Value", "conversion": null, "required": false, "type": "double", "unit": null, "wire_key": "val"},
     {"column": "Ticker", "conversion": null, "required": false, "type": "string", "unit": null, "wire_key": "T"},

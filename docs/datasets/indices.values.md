@@ -28,12 +28,29 @@ A linked argument follows its rule under [shared arguments](README.md#shared-arg
 
 How recent the data is on each of Massive's plans, and how far back its history goes, as Massive's pages state them.
 
-| Plan | Values (flat files) | Value (WebSocket) |
+| Plan | Values - All Feeds (flat files) | Value (WebSocket) |
 | --- | --- | --- |
 | Indices Basic | Not included | Not included |
 | Indices Starter | End-of-day, All history | 15-minute delayed |
 | Indices Advanced | End-of-day, All history | Real-time |
-| Indices Business | End-of-day, All history | Real-time |
+| Cboe Main Feed (Real-Time) |  | Real-time |
+| Cboe FTSE Feed (Real-Time) |  | Real-time |
+| Cboe MSCI Feed (Real-Time) |  | Real-time |
+| Cboe CCCY Feed (Real-Time) |  | Real-time |
+| Cboe iNAV Feed (Real-Time) |  | Real-time |
+| Cboe All Channels Feed (Real-Time) |  | Real-time |
+| Cboe Morningstar Feed (Real-Time) |  | Real-time |
+| Nasdaq GIDS Feed (Real-Time) |  | Real-time |
+| CME Dow Jones Feed (Real-Time) |  | Real-time |
+| Cboe Main Feed (Delayed) |  | 15-minute delayed |
+| Cboe FTSE Feed (Delayed) |  | 15-minute delayed |
+| Cboe MSCI Feed (Delayed) |  | 15-minute delayed |
+| Cboe CCCY Feed (Delayed) |  | 15-minute delayed |
+| Cboe iNAV Feed (Delayed) |  | 15-minute delayed |
+| Cboe All Channels Feed (Delayed) |  | 15-minute delayed |
+| Cboe Morningstar Feed (Delayed) |  | 15-minute delayed |
+| Nasdaq GIDS Feed (Delayed) |  | 15-minute delayed |
+| CME Dow Jones Feed (Delayed) |  | 15-minute delayed |
 
 ## Columns
 
@@ -63,9 +80,9 @@ The Massive field behind each column, by source. An empty cell means the source 
 
 ## Massive's documentation
 
-- [Values (flat files)](https://massive.com/docs/flat-files/indices/values)
+- [Values - All Feeds (flat files)](https://massive.com/docs/flat-files/indices/values/all-feeds)
 - [Value (WebSocket)](https://massive.com/docs/websocket/indices/value)
 
 ---
 
-The plan tables and most column descriptions are Massive's, from its documentation as fetched on 2026-12-01, with a few corrected where Massive's are wrong. The library writes its own descriptions of the columns it names or computes, such as `Symbol` and `TimestampInsert`.
+The plan tables and most column descriptions are Massive's, from its documentation as fetched on 2026-12-29, with a few corrected where Massive's are wrong. The library writes its own descriptions of the columns it names or computes, such as `Symbol` and `TimestampInsert`.

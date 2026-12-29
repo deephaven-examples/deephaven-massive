@@ -78,7 +78,24 @@ Use Cases: Real-time monitoring, algorithm scheduling, UI updates, and operation
 
 | Plan | Access |
 | --- | --- |
-| Indices Business | Included |
+| Cboe Main Feed (Real-Time) | Included |
+| Cboe FTSE Feed (Real-Time) | Included |
+| Cboe MSCI Feed (Real-Time) | Included |
+| Cboe CCCY Feed (Real-Time) | Included |
+| Cboe iNAV Feed (Real-Time) | Included |
+| Cboe All Channels Feed (Real-Time) | Included |
+| Cboe Morningstar Feed (Real-Time) | Included |
+| Nasdaq GIDS Feed (Real-Time) | Included |
+| CME Dow Jones Feed (Real-Time) | Included |
+| Cboe Main Feed (Delayed) | Included |
+| Cboe FTSE Feed (Delayed) | Included |
+| Cboe MSCI Feed (Delayed) | Included |
+| Cboe CCCY Feed (Delayed) | Included |
+| Cboe iNAV Feed (Delayed) | Included |
+| Cboe All Channels Feed (Delayed) | Included |
+| Cboe Morningstar Feed (Delayed) | Included |
+| Nasdaq GIDS Feed (Delayed) | Included |
+| CME Dow Jones Feed (Delayed) | Included |
 
 ## Plan Recency
 
@@ -96,7 +113,24 @@ Use Cases: Real-time monitoring, algorithm scheduling, UI updates, and operation
 
 | Plan | Recency |
 | --- | --- |
-| Indices Business | Updated in real time |
+| Cboe Main Feed (Real-Time) | Updated in real time |
+| Cboe FTSE Feed (Real-Time) | Updated in real time |
+| Cboe MSCI Feed (Real-Time) | Updated in real time |
+| Cboe CCCY Feed (Real-Time) | Updated in real time |
+| Cboe iNAV Feed (Real-Time) | Updated in real time |
+| Cboe All Channels Feed (Real-Time) | Updated in real time |
+| Cboe Morningstar Feed (Real-Time) | Updated in real time |
+| Nasdaq GIDS Feed (Real-Time) | Updated in real time |
+| CME Dow Jones Feed (Real-Time) | Updated in real time |
+| Cboe Main Feed (Delayed) | Updated in real time |
+| Cboe FTSE Feed (Delayed) | Updated in real time |
+| Cboe MSCI Feed (Delayed) | Updated in real time |
+| Cboe CCCY Feed (Delayed) | Updated in real time |
+| Cboe iNAV Feed (Delayed) | Updated in real time |
+| Cboe All Channels Feed (Delayed) | Updated in real time |
+| Cboe Morningstar Feed (Delayed) | Updated in real time |
+| Nasdaq GIDS Feed (Delayed) | Updated in real time |
+| CME Dow Jones Feed (Delayed) | Updated in real time |
 
 ## Plan History
 

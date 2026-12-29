@@ -11,6 +11,8 @@
 
 Candlesticks with open, high, low, close, and volume at per-day granularity across all U.S. equities, made available as a daily downloadable S3 file.
 
+From 2026-12-07, a row's window_start is 9:00 PM ET on the evening before the file's date, when that day's overnight session opens.
+
 
 ## Columns
 

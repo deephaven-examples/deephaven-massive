@@ -49,7 +49,7 @@ How recent the data is on each of Massive's plans, and how far back its history 
 | Column | Type | Description |
 | --- | --- | --- |
 | `Symbol` | String | The row's instrument, as Massive's ticker. From REST `underlying_ticker`: "The ticker of the underlying (e.g., SPX). Totals cover every root on the underlying, so weekly roots (SPXW) and roots adjusted after a corporate action (AMCR1) are included." The underlying, with its `I:` prefix for an index (`I:SPX`), as in `m.options.contracts()`. If Massive's [All Contracts](https://massive.com/docs/rest/options/contracts/all-contracts) list can't say whether a ticker is an index, the library leaves its rows out and lists them in `m.problems()` as `unreadable_symbols`. A ticker that names both a stock and an index (`DJT`) is classified by the first contract Massive lists for it, and the library can't tell whether Massive's row counts the stock's options, the index's, or both. A watchlist gets a row only under the spelling the library gives it: its row under the other spelling is left out, as an `unrequested_symbols` problem. |
-| `Date` | String | The trading date the open interest applies to (formatted as YYYY-MM-DD). |
+| `Date` | String | The trading day on which OPRA published this open interest figure, in YYYY-MM-DD format (America/New_York). Open interest is calculated after the close and published the next morning, so the figure dated D reflects positions as of the close of the previous trading session. |
 | `OpenInterest` | long | Total open interest across every contract on the underlying. |
 | `OpenInterestCalls` | long | Total open interest across the underlying's call contracts. |
 | `OpenInterestPuts` | long | Total open interest across the underlying's put contracts. |
@@ -78,4 +78,4 @@ The Massive field behind each column, by source. An empty cell means the source 
 
 ---
 
-The plan tables and most column descriptions are Massive's, from its documentation as fetched on 2026-12-01, with a few corrected where Massive's are wrong. The library writes its own descriptions of the columns it names or computes, such as `Symbol` and `TimestampInsert`.
+The plan tables and most column descriptions are Massive's, from its documentation as fetched on 2026-12-29, with a few corrected where Massive's are wrong. The library writes its own descriptions of the columns it names or computes, such as `Symbol` and `TimestampInsert`.

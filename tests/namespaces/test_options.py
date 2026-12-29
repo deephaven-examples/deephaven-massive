@@ -372,6 +372,7 @@ def test_bar_prices_say_how_they_are_adjusted() -> None:
         c.name: c.description for c in CATALOG.dataset_schema(options.DAILY_OPEN_CLOSE).columns
     }
     assert "Split-adjusted" in opened["PreMarket"]
+    assert "Split-adjusted" in opened["OvernightTrading"]
     assert "Split-adjusted" in opened["Volume"]
 
 

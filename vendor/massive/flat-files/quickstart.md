@@ -175,7 +175,8 @@ Here's how to get started:
   # Choose the appropriate prefix depending on the data you need:
   # - 'global_crypto' for global cryptocurrency data
   # - 'global_forex' for global forex data
-  # - 'us_indices' for US indices data
+  # - 'us_indices' for US indices data from all feeds (individual plans)
+  # - 'us_indices_cboe_main' for one US indices feed (see the Indices Overview for each feed's prefix)
   # - 'us_options_opra' for US options (OPRA) data
   # - 'us_stocks_sip' for US stocks (SIP) data
   prefix = 'us_stocks_sip'  # Example: Change this prefix to match your data need

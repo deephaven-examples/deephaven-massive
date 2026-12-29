@@ -76,8 +76,8 @@ def test_index_values_stream_on_the_resolved_host(
 ) -> None:
     """Whether index values (`V.I:NDX`) stream on the host the session resolves for indices.
 
-    The documentation names `business.massive.com` for `V` while Massive's table of feeds names
-    `socket.` or `delayed.`; the library uses the indices class's own host. Any index serves the
+    The documentation names `socket.massive.com` and `delayed.massive.com` for `V`, and the
+    library uses the one the settings choose for the indices class. Any index serves the
     question, so the test reads the Nasdaq-100. Records the session's connection and stream
     (host, state, acknowledgement, error) and asserts that Massive acknowledged the topic,
     whatever the hour; a refused stream skips, quoting Massive. Values are due from 09:30 New

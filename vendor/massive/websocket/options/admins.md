@@ -3,7 +3,7 @@
 # WEBSOCKET
 ## Options
 
-### Admin & FLEX Options
+### Admin Messages
 
 ## Connection
 

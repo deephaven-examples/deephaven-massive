@@ -56,6 +56,7 @@ How recent the data is on each of Massive's plans, and how far back its history 
 | `Volume` | double | The trading volume of the symbol in the given time period. Split-adjusted like the prices when the query's adjusted is True, the default, served only by REST: a volume from before a split is restated in the split's terms (multiplied by its ratio). With adjusted=False, from the flat files, and on the WebSocket it is as traded. |
 | `AfterHours` | double | The close price of the ticker symbol in after hours trading. Split-adjusted when the query's adjusted is True, the default, served only by REST: a price from before a split is restated in the split's terms (divided by its ratio), so it is not the price that traded. With adjusted=False, from the flat files, and on the WebSocket it is as traded. One history() never mixes the two, and Massive never adjusts for cash dividends. |
 | `Otc` | Boolean | Whether or not this aggregate is for an OTC ticker. This field will be left off if false. |
+| `OvernightTrading` | double | The first price of the ticker symbol in overnight trading. Split-adjusted when the query's adjusted is True, the default, served only by REST: a price from before a split is restated in the split's terms (divided by its ratio), so it is not the price that traded. With adjusted=False, from the flat files, and on the WebSocket it is as traded. One history() never mixes the two, and Massive never adjusts for cash dividends. |
 | `PreMarket` | double | The open price of the ticker symbol in pre-market trading. Split-adjusted when the query's adjusted is True, the default, served only by REST: a price from before a split is restated in the split's terms (divided by its ratio), so it is not the price that traded. With adjusted=False, from the flat files, and on the WebSocket it is as traded. One history() never mixes the two, and Massive never adjusts for cash dividends. |
 | `TimestampInsert` | Instant | When the library received the row, by the local clock. Rows that arrive together share it. It isn't Massive's time, and later rows can carry earlier times. In a `poll()` table, it's the time of the poll the row's values came from. |
 
@@ -79,6 +80,7 @@ The Massive field behind each column, by source. An empty cell means the source 
 | `Volume` | `volume` |
 | `AfterHours` | `afterHours` |
 | `Otc` | `otc` |
+| `OvernightTrading` | `overnightTrading` |
 | `PreMarket` | `preMarket` |
 | `TimestampInsert` |  |
 
@@ -90,4 +92,4 @@ The Massive field behind each column, by source. An empty cell means the source 
 
 ---
 
-The plan tables and most column descriptions are Massive's, from its documentation as fetched on 2026-12-01, with a few corrected where Massive's are wrong. The library writes its own descriptions of the columns it names or computes, such as `Symbol` and `TimestampInsert`.
+The plan tables and most column descriptions are Massive's, from its documentation as fetched on 2026-12-29, with a few corrected where Massive's are wrong. The library writes its own descriptions of the columns it names or computes, such as `Symbol` and `TimestampInsert`.

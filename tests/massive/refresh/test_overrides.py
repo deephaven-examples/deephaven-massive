@@ -67,24 +67,19 @@ def test_the_unified_snapshot_trade_texts_are_corrected_for_options_only() -> No
 
 def test_the_known_wrong_texts_are_corrected() -> None:
     fixes = overrides.DESCRIPTION_FIXES
-    crypto = ("/v1/last/crypto/{from}/{to}", "/v3/trades/{cryptoTicker}", "global_crypto/trades_v1")
+    crypto = ("/v1/last/crypto/{from}/{to}", "/v3/trades/{cryptoTicker}")
     for source in crypto:
         assert fixes[source, "price"].text == fixes[crypto[0], "price"].text
         assert "share" not in (fixes[source, "price"].text or "share")
     for path in CRYPTO_SNAPSHOTS:
-        assert fixes[path, "lastTrade.p"] is fixes["global_crypto/trades_v1", "price"]
+        assert fixes[path, "lastTrade.p"] is fixes[crypto[0], "price"]
     participant = fixes["/v2/last/trade/{stocksTicker}", "y"]
     assert "quote" in participant.vendor
     assert "quote" not in (participant.text or "quote")
     # A futures price is per unit of the underlying, and a bar's dollar volume applies no
-    # contract multiplier, on every transport.
-    for source in ("/futures/v1/trades/{ticker}", "us_futures_{venue}/trades_v1"):
-        assert "multiplier" in (fixes[source, "price"].text or "")
-    bars = {
-        fixes[source, "dollar_volume"].text
-        for source in ("us_futures_{venue}/session_aggs_v1", "us_futures_{venue}/minute_aggs_v1")
-    }
-    assert bars == {fixes["futures/AM", "dv"].text}
+    # contract multiplier.
+    assert "multiplier" in (fixes["/futures/v1/trades/{ticker}", "price"].text or "")
+    assert "multiplier" in (fixes["futures/AM", "dv"].text or "")
 
 
 def test_every_tag_conflict_has_a_unit() -> None:
@@ -144,6 +139,24 @@ def test_the_indicator_timestamps_are_milliseconds_despite_their_tags() -> None:
     assert key in overrides.TAG_CONFLICTS
 
 
+INDEX_VALUES = {
+    (f"us_indices{feed}/values_v1", "timestamp")
+    for feed in (
+        "",
+        "_cboe_cccy",
+        "_cboe_cgi",
+        "_cboe_ftse",
+        "_cboe_inav",
+        "_cboe_main",
+        "_cboe_msci",
+        "_cboe_mstar",
+        "_cme_dow_jones",
+        "_nasdaq_gids",
+    )
+}
+"""The index values files' time: the combined file's, and each feed's."""
+
+
 def test_the_unverified_units_are_the_open_verification_items() -> None:
     unverified = {key for key, entry in overrides.UNITS.items() if not entry.verified}
     assert unverified == {
@@ -155,16 +168,15 @@ def test_the_unverified_units_are_the_open_verification_items() -> None:
         ("options/FMV", "t"),
         ("forex/FMV", "t"),
         ("crypto/FMV", "t"),
-        ("us_indices/values_v1", "timestamp"),
+        *INDEX_VALUES,
     }
 
 
 def test_every_flat_file_time_is_nanoseconds_but_the_index_values() -> None:
-    # The index values file is documented in milliseconds while its example rows are
-    # nanoseconds, so it is read by magnitude until live data settles it.
+    # The index values files are documented in milliseconds while their example rows are
+    # nanoseconds, so they are read by magnitude until live data settles it.
     files = {key: entry.unit for key, entry in overrides.UNITS.items() if "_v1" in key[0]}
-    values = ("us_indices/values_v1", "timestamp")
-    assert files.pop(values) is WireUnit.MS_OR_NS
+    assert {files.pop(values) for values in INDEX_VALUES} == {WireUnit.MS_OR_NS}
     assert set(files.values()) == {WireUnit.NS}
 
 

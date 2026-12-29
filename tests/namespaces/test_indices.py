@@ -1266,6 +1266,60 @@ def test_a_weekend_from_before_massive_wrote_its_files_is_skipped_silently(
         assert f"No flat file exists for {noted}, though" in described
 
 
+@pytest.mark.parametrize(
+    ("friday", "noted"),
+    [
+        ("2024-08-16", None),  # neither weekend day has a file
+        ("2024-08-23", "2024-08-25"),  # the first Sunday that has one
+        ("2025-06-06", "2025-06-07, 2025-06-08"),
+    ],
+)
+@pytest.mark.parametrize(
+    ("timespan", "folder"),
+    [(dm.Timespan.MINUTE, "minute_aggs_v1"), (dm.Timespan.DAY, "day_aggs_v1")],
+)
+def test_a_missing_weekend_file_of_the_combined_bars_is_reported(
+    *,
+    s3_session: dm.MassiveSession,
+    fake_s3: FakeS3,
+    make_csv_gz: Callable[[str], bytes],
+    timespan: dm.Timespan,
+    folder: str,
+    friday: str,
+    noted: str | None,
+) -> None:
+    first = date.fromisoformat(friday)
+    monday = first + timedelta(days=3)
+    # A minute read of Friday also needs Thursday's file, for Friday's first hour in New York.
+    for day in (first - timedelta(days=1), first, monday):
+        # Midnight in Chicago.
+        stamp = int(datetime(day.year, day.month, day.day, 1, tzinfo=NEW_YORK).timestamp())
+        key = f"us_indices/{folder}/{day:%Y/%m}/{day}.csv.gz"
+        fake_s3.put(key, make_csv_gz(f"{DAY_HEADER}I:SPX,1,2,3,0.5,{stamp * 10**9}\n"))
+    q = s3_session.indices.bars("I:SPX", timespan)
+    out = q.history(first, monday, source=dm.HistorySource.FLAT_FILES, wait=True)
+    assert [r["Date"] for r in rows(out)] == [first.isoformat(), monday.isoformat()]
+    described = out.attributes()["TableDescription"]
+    if noted is None:
+        assert "without trading" not in described
+    else:
+        assert f"No flat file exists for {noted}, though" in described
+
+
+def test_a_missing_weekend_file_of_the_combined_values_is_skipped_silently(
+    s3_session: dm.MassiveSession, fake_s3: FakeS3, make_csv_gz: Callable[[str], bytes]
+) -> None:
+    # Massive writes no combined values file for a weekend, so its absence says nothing.
+    for day in (6, 9):
+        stamp = int(datetime(2025, 6, day, 10, tzinfo=NEW_YORK).timestamp()) * 10**9
+        text = f"ticker,value,timestamp\nI:SPX,1,{stamp}\n"
+        fake_s3.put(f"us_indices/values_v1/2025/06/2025-06-{day:02}.csv.gz", make_csv_gz(text))
+    q = s3_session.indices.values("I:SPX")
+    out = q.history("2025-06-06", "2025-06-09", source=dm.HistorySource.FLAT_FILES, wait=True)
+    assert [r["Date"] for r in rows(out)] == ["2025-06-06", "2025-06-09"]
+    assert "without trading" not in out.attributes()["TableDescription"]
+
+
 def test_a_read_of_named_feeds_never_uses_rest(s3_session: dm.MassiveSession) -> None:
     q = s3_session.indices.bars("I:SPX", dm.Timespan.DAY, feeds={dm.IndexFeed.CBOE_MAIN})
     with pytest.raises(ValueError, match=r"feeds names flat files, and REST can't limit its rows"):

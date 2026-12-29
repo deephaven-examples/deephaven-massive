@@ -39,8 +39,8 @@ values, minute, and day folders of all nine feeds and in the combined minute and
 those dates only the feeds' minute folders have weekend files, all with no row. The combined values
 folder had no weekend file in December 2026. A feed's file of a day without data holds only its
 header. Weekend files do hold rows: Nasdaq GIDS had 2,877 day bars on Sunday 2026-12-20. So
-`history()` treats a missing weekend file of a named feed, since those dates, as it does a missing
-weekday file.
+`history()` treats a missing weekend file of a named feed, or of the combined minute and day bars,
+since those dates, as it does a missing weekday file.
 
 The feeds overlap little. A read of the 2026-12-16 day files found the 13,474 tickers of the combined
 file to be those of the nine feeds together, with one ticker, `I:DWCCTR`, in two of them (CME Dow

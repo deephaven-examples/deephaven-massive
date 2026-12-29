@@ -1796,6 +1796,70 @@ def test_a_daily_bar_has_one_stamp_whichever_source_serves_it(
     assert stamped == [[("BCC", "2023-03-28", start, end)]] * 4
 
 
+@pytest.mark.parametrize(
+    ("day", "grouped_hour"), [(date(2026, 12, 22), 20), (date(2026, 12, 24), 17)]
+)
+def test_a_daily_bar_of_a_day_that_opens_the_evening_before_is_its_trading_days(
+    *,
+    fake_rest: FakeRestServer,
+    fake_s3: FakeS3,
+    make_csv_gz: Callable[[str], bytes],
+    caplog: pytest.LogCaptureFixture,
+    day: date,
+    grouped_hour: int,
+) -> None:
+    # Since 2026-12-07 the range, `/prev`, and the day file stamp 21:00 on the evening before,
+    # and grouped daily the end of the after-hours session. The range request starts at that
+    # evening, and the next day's bar, which it reaches, is left out.
+    caplog.set_level(logging.WARNING)
+    start = new_york_midnight_ns(day)
+    end = new_york_midnight_ns(day + timedelta(days=1))
+    evening = (start - 3 * HOUR_NS) // 10**6
+    config = dm.MassiveConfig(
+        api_key="test-key",
+        rest_base_url=fake_rest.url,
+        s3_access_key_id="AKIDFLATFILES",
+        s3_secret_access_key="fake-secret",  # noqa: S106  # fake credential
+    )
+    bar = {"T": "BCC", "t": evening, "c": 61.99}
+    after = {"t": (end - 3 * HOUR_NS) // 10**6, "c": 70.0}
+    grouped = {**bar, "t": (start + grouped_hour * HOUR_NS) // 10**6}
+    fake_rest.reply(
+        f"/v2/aggs/ticker/BCC/range/1/day/{evening}/{end // 10**6 - 1}",
+        Reply({"status": "OK", "results": [bar, after]}),
+    )
+    fake_rest.reply("/v2/aggs/ticker/BCC/prev", Reply({"status": "OK", "results": [bar]}))
+    fake_rest.reply(
+        f"/v2/aggs/grouped/locale/us/market/stocks/{day}",
+        Reply({"status": "OK", "results": [grouped]}),
+    )
+    fake_s3.put(
+        f"us_stocks_sip/day_aggs_v1/2026/12/{day}.csv.gz",
+        make_csv_gz(
+            "ticker,volume,open,close,high,low,window_start,transactions\n"
+            f"BCC,248274,61.68,61.99,62.565,61.41,{evening * 10**6},4073\n"
+        ),
+    )
+    with dm.MassiveSession(config) as m:
+        bars = m.stocks.bars("BCC", dm.Timespan.DAY, adjusted=False)
+        every = m.stocks.bars(dm.ALL, dm.Timespan.DAY, adjusted=False)
+        tables = [
+            bars.history(day, day, source=dm.HistorySource.REST, wait=True),
+            every.history(day, day, source=dm.HistorySource.REST, wait=True),
+            bars.history(day, day, source=dm.HistorySource.FLAT_FILES, wait=True),
+            m.stocks.previous_day_bar("BCC").fetch(wait=True),
+        ]
+        rows = [
+            [
+                (r["Symbol"], r["Date"], r["TimestampStart"], r["TimestampEnd"], r["Close"])
+                for r in table_rows(t)
+            ]
+            for t in tables
+        ]
+    assert rows == [[("BCC", day.isoformat(), start, end, 61.99)]] * 4
+    assert not stamp_warnings(caplog)
+
+
 def test_longer_bars_cover_their_whole_window_and_have_no_date(
     *, rest_session: dm.MassiveSession, fake_rest: FakeRestServer
 ) -> None:

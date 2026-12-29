@@ -982,6 +982,8 @@ def test_a_stock_period_stamped_the_evening_before_starts_on_its_first_day(
         # A later bar stamped at 00:00, before the change, shows the count too: 3-day bars from
         # Friday 2026-11-27, whose bar of Saturday 12-12 to Monday 12-14 is stamped on Sunday.
         (3, (-3,), [(-3, 0), (0, 0), (3, 0), (6, 21), (8, 21), (13, 21)], [-3, 0, 3, 6, 9, 12]),
+        # So does one of a stock that did not trade on the range's first day, here 2026-11-24.
+        (3, (-6,), [(-3, 0), (0, 0), (3, 0), (6, 21), (8, 21), (13, 21)], [-3, 0, 3, 6, 9, 12]),
     ],
 )
 def test_bars_of_several_days_are_counted_from_the_day_the_first_bars_show(

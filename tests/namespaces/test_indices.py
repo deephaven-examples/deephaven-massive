@@ -30,6 +30,7 @@ from deephaven.stream import blink_to_append_only
 import deephaven_massive as dm
 from deephaven_massive._datasets import history_source
 from deephaven_massive._datasets.catalog import Catalog, DatasetSpec
+from deephaven_massive._datasets.dates import NEW_YORK
 from deephaven_massive._enums import NotBars
 from deephaven_massive._ingest.rest_rows import is_error_row
 from deephaven_massive._massive import Transport, sources
@@ -1172,6 +1173,64 @@ def test_a_day_one_named_feed_lacks_names_the_feed(
         "was taken for a day without trading (a holiday?) and has no rows of the feeds named here."
         in out.attributes()["TableDescription"]
     )
+
+
+def test_a_feed_is_left_out_only_when_the_others_have_every_file(
+    *,
+    s3_session: dm.MassiveSession,
+    fake_s3: FakeS3,
+    make_csv_gz: Callable[[str], bytes],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # On June 5, NASDAQ_GIDS has no file since June 2, and CBOE_MAIN none since June 3.
+    monkeypatch.setattr(history_source, "_now", lambda: datetime(2025, 6, 5, 12, tzinfo=NEW_YORK))
+
+    def put(feed: str, day: int) -> None:
+        stamp = (MIDNIGHT_MS + (day - 2) * DAY_MS + HOUR_MS) * MS
+        text = f"{DAY_HEADER}I:SPX,1,2,3,0.5,{stamp}\n"
+        key = f"us_indices_{feed}/day_aggs_v1/2025/06/2025-06-{day:02}.csv.gz"
+        fake_s3.put(key, make_csv_gz(text))
+
+    put("cboe_main", 2)
+    put("cboe_main", 3)
+    put("nasdaq_gids", 2)
+    both = {dm.IndexFeed.CBOE_MAIN, dm.IndexFeed.NASDAQ_GIDS}
+    q = s3_session.indices.bars("I:SPX", dm.Timespan.DAY, feeds=both)
+    unpublished = r"not published the flat file for 2025-06-03 \(NASDAQ_GIDS\) yet\. .*"
+    with pytest.raises(dm.MassiveError, match=rf"{unpublished}Call history\(\) again later\.$"):
+        q.history("2025-06-02", "2025-06-04", wait=True)
+    put("cboe_main", 4)
+    left_out = r"leave dm\.IndexFeed\.NASDAQ_GIDS out of feeds\.$"
+    with pytest.raises(dm.MassiveError, match=unpublished + left_out):
+        q.history("2025-06-02", "2025-06-04", wait=True)
+
+
+def test_a_feed_s_missing_weekend_file_is_not_skipped_silently(
+    *,
+    s3_session: dm.MassiveSession,
+    fake_s3: FakeS3,
+    make_csv_gz: Callable[[str], bytes],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Friday, June 6, has a file, and the weekend after it none. A feed has one for every day.
+    now = datetime(2025, 6, 9, 9, tzinfo=NEW_YORK)
+    monkeypatch.setattr(history_source, "_now", lambda: now)
+
+    def put(prefix: str, day: int) -> None:
+        stamp = (MIDNIGHT_MS + (day - 2) * DAY_MS + HOUR_MS) * MS
+        text = f"{DAY_HEADER}I:SPX,1,2,3,0.5,{stamp}\n"
+        fake_s3.put(f"{prefix}/day_aggs_v1/2025/06/2025-06-{day:02}.csv.gz", make_csv_gz(text))
+
+    put("us_indices_cboe_main", 6)
+    q = s3_session.indices.bars("I:SPX", dm.Timespan.DAY, feeds={dm.IndexFeed.CBOE_MAIN})
+    with pytest.raises(dm.MassiveError, match=r"file for 2025-06-07 \(CBOE_MAIN\) yet"):
+        q.history("2025-06-06", "2025-06-08", wait=True)
+    # Sunday's file shows that Saturday's will not come, so the table says what it lacks.
+    put("us_indices_cboe_main", 8)
+    out = q.history("2025-06-06", "2025-06-08", wait=True)
+    assert [r["Date"] for r in rows(out)] == ["2025-06-06", "2025-06-08"]
+    described = out.attributes()["TableDescription"]
+    assert "No flat file exists for 2025-06-07 (CBOE_MAIN)" in described
 
 
 def test_a_read_of_named_feeds_never_uses_rest(s3_session: dm.MassiveSession) -> None:

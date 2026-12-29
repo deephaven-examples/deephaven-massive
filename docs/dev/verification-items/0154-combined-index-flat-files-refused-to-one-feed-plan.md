@@ -9,8 +9,8 @@ combined `us_indices/...` files. Massive's flat-file overview says business user
 each index feed separately and download from that feed's folder", and that the combined folder "is
 deprecated for business plans, and business access to it will be removed". It does not say when.
 
-Meanwhile a `history()` of `m.indices.values()` or `m.indices.bars()` that leaves `feeds` out
-reads the combined files. When Massive refuses them and no other source can serve the call, the
+Meanwhile a `history()` that leaves `feeds` out and reads flat files (`m.indices.values()`, or the
+1-minute and 1-day bars of `m.indices.bars()`) reads the combined ones. When Massive refuses them and no other source can serve the call, the
 error carries Massive's answer and says to name the plan's feeds with `feeds`. The library never
 switches to the feeds' files by itself. If Massive refuses such keys, reading every feed the plan
 includes would serve them without the argument.

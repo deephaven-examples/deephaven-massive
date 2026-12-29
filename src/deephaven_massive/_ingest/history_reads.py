@@ -366,11 +366,13 @@ def _without_feeds(request: Request, read: FlatFileRead, days: Sequence[date]) -
         days: The days the message names.
 
     Returns:
-        A sentence with a leading space, or empty when the call named no feed, or none that
-        has every file.
+        A sentence with a leading space, or empty when the call named no feed, or when another
+        feed also lacks a file, since the read without these feeds could fail as well.
     """
     lacking = [feed for feed in request.feeds or () if any(feed in _lacking(read, d) for d in days)]
     if not lacking or len(lacking) == len(request.feeds or ()):
+        return ""
+    if any(feed not in lacking and day not in read.skipped for day, feed in read.feed_gaps):
         return ""
     named = prose_list((f"dm.IndexFeed.{feed.name}" for feed in lacking), "feeds")
     return f" To read the other feeds now, leave {named} out of feeds."

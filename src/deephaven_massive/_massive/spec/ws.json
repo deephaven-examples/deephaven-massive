@@ -238,7 +238,7 @@
    "key": "options/FT",
    "hosts": [{"feed": "Real-Time", "host": "socket.massive.com"}],
    "fields": [
-    {"column": "Id", "conversion": null, "required": false, "type": "string", "unit": null, "wire_key": "i"},
+    {"column": "MessageId", "conversion": null, "required": false, "type": "string", "unit": null, "wire_key": "i"},
     {"column": "SipTimestamp", "conversion": null, "required": false, "type": "epoch", "unit": "ns", "wire_key": "t"},
     {"column": "SequenceNumber", "conversion": null, "required": false, "type": "long", "unit": null, "wire_key": "q"},
     {"column": "Exchange", "conversion": null, "required": false, "type": "long", "unit": null, "wire_key": "x"},

@@ -1875,6 +1875,12 @@ _UNIFIED = "/v3/snapshot"
 _INDICES = "/v3/snapshot/indices"
 _FUTURES = "/futures/v1/snapshot"
 _CONVERSION = "/v1/conversion/{from}/{to}"
+_FLEX_ID = (
+    "Massive describes a FLEX trade's id, on both transports, as \"The unique identifier for this "
+    "print, composed of the SIP timestamp and the sequence number. Matches the id of the admin "
+    "message it was parsed from.\", so it is the admin message's `MessageId`, and the two "
+    "datasets join on it."
+)
 
 _OPTION_DETAILS = Spelling(
     long_name="",
@@ -2111,6 +2117,12 @@ SPELLINGS: Mapping[tuple[str, str], Spelling] = MappingProxyType(
             "sequence number, the stream's `q`. Both are nanosecond integers. The stream's `t` "
             "is already `SipTimestamp`, the name Massive spells `sip_timestamp` for an options "
             "trade's SIP time.",
+        ),
+        ("/options/v1/flex-trades", "id"): Spelling(
+            long_name="message_id", source="options/AD `i`", reason=_FLEX_ID, whole_key=True
+        ),
+        ("options/FT", "i"): Spelling(
+            long_name="message_id", source="options/AD `i`", reason=_FLEX_ID, whole_key=True
         ),
         ("/options/v1/flex-trades", "timestamp"): Spelling(
             long_name="sip_timestamp",

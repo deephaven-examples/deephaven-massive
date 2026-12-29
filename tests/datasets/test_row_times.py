@@ -977,14 +977,26 @@ def test_an_evening_stamp_of_several_days_is_withheld() -> None:
     assert odd_stamps(rule, [new_york(2026, 12, 13, 21)]) == [True]
 
 
-def test_an_evening_stamp_of_a_stock_indicator_value_is_withheld() -> None:
-    # An indicator query's bounds select by Massive's stamp, so moving the values alone could
-    # return one from outside the range asked for.
-    rule = stamp_rule(
-        indicators.SMA, Request(timespan=T.WEEK), warnings=Mock(), asset_class=A.STOCKS
-    )
+@pytest.mark.parametrize(
+    ("timespan", "first"),
+    [
+        (T.DAY, new_york(2026, 12, 14)),
+        (T.WEEK, new_york(2026, 12, 13)),
+        (T.MONTH, None),  # the 14th starts no month
+    ],
+)
+def test_an_evening_stamp_of_an_indicator_value_is_its_bars(
+    timespan: Timespan, first: datetime | None
+) -> None:
+    # The stamps of AAPL's daily and weekly moving averages, as its bars'.
+    request, stamp = Request(timespan=timespan), new_york(2026, 12, 13, 21)
+    rule = stamp_rule(indicators.SMA, request, warnings=Mock(), asset_class=A.STOCKS)
     assert rule is not None
-    assert odd_stamps(rule, [new_york(2026, 12, 13, 21)]) == [True]
+    assert odd_stamps(rule, [stamp]) == [first is None]
+    assert stamped(rule, [stamp]) == [first or stamp]
+    other = stamp_rule(indicators.SMA, request, warnings=Mock(), asset_class=A.OPTIONS)
+    assert other is not None
+    assert odd_stamps(other, [stamp]) == [True]
 
 
 def test_an_unexpected_stamp_is_returned_to_withhold_with_one_warning_per_form(

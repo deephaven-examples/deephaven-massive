@@ -52,6 +52,7 @@ from deephaven_massive._datasets.dates import (
     TimeRange,
     bar_zone,
     midnight,
+    stock_day_bar_open,
     trades_at_weekends,
 )
 from deephaven_massive._datasets.epoch import EPOCH
@@ -74,6 +75,7 @@ __all__ = [
     "bar_days",
     "bar_starts",
     "first_period_day",
+    "first_stamp",
     "futures_bar_ended",
     "futures_bar_request",
     "futures_bucket_end",
@@ -528,6 +530,35 @@ def first_period_day(
         The period's first day; `day` itself for `DAY`.
     """
     return _Periods(asset_class, timespan).anchor(day)
+
+
+def first_stamp(
+    asset_class: AssetClass | ClassFromPrefix, bound: datetime, *, timespan: Timespan
+) -> datetime:
+    """Return the earliest stamp of the first bar whose window starts at or after an instant.
+
+    Massive selects indicator values by its own stamps, which can lie before the start of the
+    window the library gives a value: a stock or option week starts on its Monday and is stamped on
+    its Sunday, and from 2026-12-07 a stock day is stamped at 21:00 New York time on the evening
+    before. Sent as a lower bound, or as an upper bound that is excluded, the stamp selects exactly
+    the values whose window starts at or after `bound`, or before it.
+
+    Args:
+        asset_class: The class (`day_class`); not futures, whose bars are sessions.
+        bound: The aware instant.
+        timespan: The bar unit: `DAY`, `WEEK`, `MONTH`, `QUARTER`, or `YEAR`.
+
+    Returns:
+        The instant, in UTC.
+    """
+    periods = _Periods(asset_class, timespan)
+    period = periods.anchor(periods.day_of(bound))
+    if periods.day_start(periods.window_start(period)) < bound:
+        period = periods.shift(period, 1)
+    stamp = periods.day_start(period)
+    if asset_class is AssetClass.STOCKS:
+        return min(stamp, stock_day_bar_open(periods.window_start(period)))
+    return stamp
 
 
 def unit_ns(timespan: Timespan) -> int:

@@ -1,12 +1,13 @@
 """Tests for the bar periods: which bars lie wholly inside a range, and the days a bar covers."""
 
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 
 import pytest
 
 from deephaven_massive._datasets.bar_periods import (
     bar_days,
     bar_starts,
+    first_stamp,
     futures_bar_ended,
     futures_bar_request,
     futures_bucket_end,
@@ -27,6 +28,48 @@ from deephaven_massive._datasets.futures_sessions import (
 from deephaven_massive._enums import AssetClass, Timespan
 
 S, W, M, Q, Y = Timespan.SESSION, Timespan.WEEK, Timespan.MONTH, Timespan.QUARTER, Timespan.YEAR
+
+
+def wall(year: int, month: int, day: int, *clock: int) -> datetime:
+    hour, minute = (*clock, 0, 0)[:2]
+    return datetime.combine(date(year, month, day), time(hour, minute), NEW_YORK)
+
+
+@pytest.mark.parametrize(
+    ("asset_class", "timespan", "bound", "stamp"),
+    [
+        # A stock day is stamped at its 00:00, and from 2026-12-07 at 21:00 the evening before.
+        (AssetClass.STOCKS, Timespan.DAY, wall(2026, 12, 4), wall(2026, 12, 4)),
+        (AssetClass.STOCKS, Timespan.DAY, wall(2026, 12, 4, 0, 1), wall(2026, 12, 5)),
+        (AssetClass.STOCKS, Timespan.DAY, wall(2026, 12, 7), wall(2026, 12, 6, 21)),
+        (AssetClass.STOCKS, Timespan.DAY, wall(2026, 12, 7, 12), wall(2026, 12, 7, 21)),
+        (
+            AssetClass.STOCKS,
+            Timespan.DAY,
+            wall(2027, 3, 15),
+            wall(2027, 3, 14, 21),
+        ),  # clocks changed on the 14th
+        (AssetClass.OPTIONS, Timespan.DAY, wall(2026, 12, 7), wall(2026, 12, 7)),
+        # A week's window starts on its Monday, and Massive stamps it on its Sunday.
+        (AssetClass.STOCKS, W, wall(2026, 11, 30), wall(2026, 11, 29)),
+        (AssetClass.STOCKS, W, wall(2026, 12, 1), wall(2026, 12, 6)),
+        (AssetClass.OPTIONS, W, wall(2026, 11, 30), wall(2026, 11, 29)),
+        # January's window starts on Friday the 1st; its first evening open is the day before.
+        (AssetClass.STOCKS, M, wall(2027, 1, 1), wall(2026, 12, 31, 21)),
+        (AssetClass.STOCKS, M, wall(2027, 1, 2), wall(2027, 1, 31, 21)),
+        (
+            AssetClass.STOCKS,
+            M,
+            wall(2027, 5, 3),
+            wall(2027, 5, 1),
+        ),  # May's window starts on Monday the 3rd
+        (AssetClass.STOCKS, Y, wall(2026, 6, 1), wall(2026, 12, 31, 21)),
+    ],
+)
+def test_first_stamp(
+    *, asset_class: AssetClass, timespan: Timespan, bound: datetime, stamp: datetime
+) -> None:
+    assert first_stamp(asset_class, bound, timespan=timespan) == stamp
 
 
 def session_request(first: date, last: date) -> TimeRange:

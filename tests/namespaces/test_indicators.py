@@ -5,7 +5,7 @@ import json
 import logging
 import re
 from collections.abc import Callable
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from enum import Enum
 from typing import TYPE_CHECKING, Any, Final
 
@@ -17,6 +17,7 @@ from deephaven.table_factory import InputTable
 
 import deephaven_massive as dm
 from deephaven_massive._datasets.catalog import DatasetSpec, KeySpec
+from deephaven_massive._datasets.dates import NEW_YORK
 from deephaven_massive._datasets.request import Request
 from deephaven_massive._datasets.schema import ColumnType
 from deephaven_massive._datasets.source_columns import required_fields
@@ -386,6 +387,76 @@ def test_a_range_of_dates_follows_each_symbols_class_days(
         "/v1/indicators/sma/AAPL": (millis(first + new_york), millis(after + new_york)),
         "/v1/indicators/sma/X:BTCUSD": (millis(first), millis(after)),
     }
+
+
+@pytest.mark.parametrize(
+    ("timespan", "days", "bounds", "stamps", "starts"),
+    [
+        # Two whole days after the change, stamped on the evenings before them.
+        (
+            dm.Timespan.DAY,
+            (date(2026, 12, 14), date(2026, 12, 15)),
+            (
+                datetime(2026, 12, 13, 21, tzinfo=NEW_YORK),
+                datetime(2026, 12, 15, 21, tzinfo=NEW_YORK),
+            ),
+            [
+                datetime(2026, 12, 13, 21, tzinfo=NEW_YORK),
+                datetime(2026, 12, 14, 21, tzinfo=NEW_YORK),
+            ],
+            [date(2026, 12, 14), date(2026, 12, 15)],
+        ),
+        # Days across it.
+        (
+            dm.Timespan.DAY,
+            (date(2026, 12, 4), date(2026, 12, 7)),
+            (datetime(2026, 12, 4, tzinfo=NEW_YORK), datetime(2026, 12, 7, 21, tzinfo=NEW_YORK)),
+            [datetime(2026, 12, 4, tzinfo=NEW_YORK), datetime(2026, 12, 6, 21, tzinfo=NEW_YORK)],
+            [date(2026, 12, 4), date(2026, 12, 7)],
+        ),
+        # Weeks across it: a week starts on its Monday, and is stamped on its Sunday.
+        (
+            dm.Timespan.WEEK,
+            (date(2026, 11, 30), date(2026, 12, 11)),
+            (datetime(2026, 11, 29, tzinfo=NEW_YORK), datetime(2026, 12, 13, tzinfo=NEW_YORK)),
+            [datetime(2026, 11, 29, tzinfo=NEW_YORK), datetime(2026, 12, 6, 21, tzinfo=NEW_YORK)],
+            [date(2026, 11, 30), date(2026, 12, 7)],
+        ),
+    ],
+    ids=["days", "days-across", "weeks-across"],
+)
+def test_a_range_selects_stock_values_stamped_the_evening_before(
+    *,
+    rest_session: dm.MassiveSession,
+    fake_rest: FakeRestServer,
+    dh_to_pylist: Callable[[Table], list[dict[str, Any]]],
+    timespan: dm.Timespan,
+    days: tuple[date, date],
+    bounds: tuple[datetime, datetime],
+    stamps: list[datetime],
+    starts: list[date],
+) -> None:
+    # Massive compares the bounds with its stamps, so each is sent as the first stamp of the
+    # first value it lets in, or out.
+    def millis(moment: datetime) -> int:
+        return round(moment.timestamp() * 1000)
+
+    values = [{"timestamp": millis(t), "value": float(n)} for n, t in enumerate(stamps)]
+    fake_rest.reply("/v1/indicators/sma/AAPL", Reply(envelope({"values": values})))
+    query = rest_session.indicators.sma(
+        "AAPL", 2, timespan=timespan, start=days[0], end=days[1], order=dm.Order.ASC
+    )
+    out = dh_to_pylist(query.fetch(wait=True))
+    [(_, sent)] = fake_rest.get_queries()
+    assert (sent["timestamp.gte"], sent["timestamp.lt"]) == tuple(
+        [str(millis(bound))] for bound in bounds
+    )
+    midnights = [datetime.combine(day, time(), NEW_YORK) for day in starts]
+    assert [(r["TimestampStart"], r["Value"]) for r in out] == [
+        (moment, float(n)) for n, moment in enumerate(midnights)
+    ]
+    daily = timespan is dm.Timespan.DAY
+    assert [r["Date"] for r in out] == [day.isoformat() if daily else None for day in starts]
 
 
 def stamp_warnings(caplog: pytest.LogCaptureFixture) -> list[str]:

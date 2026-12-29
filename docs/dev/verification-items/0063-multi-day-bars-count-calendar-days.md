@@ -19,3 +19,7 @@ date. Applied to the 641 bars of several days read that day, it places 630, and 
 whose days were all read as 1-day bars hold exactly those days' volume. It leaves out the other 11
 with a WARNING, since their ranges start on a holiday, on a day a thinly traded stock did not trade,
 or at 21:00, which the library never requests.
+
+Massive uses the market's first trading day in the bar, not the stock's own. Counted from Monday
+12-07, AAIB's 5-day bar of 12-12 to 12-16 is stamped Sunday 12-13 21:00, though AAIB first traded
+on Wednesday 12-16. ACGCW's is stamped the same way.

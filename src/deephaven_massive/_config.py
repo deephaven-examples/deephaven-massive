@@ -253,9 +253,9 @@ class MassiveConfig:
         websocket_hosts: Streams an asset class from a WebSocket host you name instead of the one
             the library picks. Defaults to an empty mapping.
 
-            Set nothing unless Massive tells you to use another host. The library already picks
-            the host Massive documents: `delayed.massive.com` for a subscription that
-            `delayed_subscriptions` lists, else `socket.massive.com`.
+            Set nothing unless Massive tells you to use another host. The library picks
+            `delayed.massive.com` for a subscription that `delayed_subscriptions` lists, else
+            `socket.massive.com`.
 
             A host you set moves every stream of its asset class. Fair market value streams
             are the exception: they always use `business.massive.com`.

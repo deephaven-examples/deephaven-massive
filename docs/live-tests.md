@@ -27,7 +27,7 @@ settings from it and leaves every other setting at its default:
 |---|---|---|
 | `delayed_subscriptions` | Each subscription Massive serves your key delayed | Every stream and snapshot test of those subscriptions skips, `not listed as delayed` |
 | `rest_requests_per_minute` | Each subscription Massive limits by the minute, and its limit | The rate-limit tests skip, and other tests run slower |
-| `websocket_hosts` | The host of an asset class, such as `indices: socket.massive.com`, only when Massive told you to use one | The library picks the host Massive documents |
+| `websocket_hosts` | The host of an asset class, such as `indices: socket.massive.com`, only when Massive told you to use one | The library picks the host from `delayed_subscriptions` |
 
 Keep only the settings your key needs. A file that sets all three looks like this:
 

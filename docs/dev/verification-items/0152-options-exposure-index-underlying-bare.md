@@ -33,8 +33,13 @@ problem reported.
 The same run dates the open interest. `AAPL`'s exposure open interest for 2026-11-27,
 5,448,917 with `ExcludedOpenInterest` 0, is the figure
 `m.options.open_interest_by_underlying("AAPL")` gives for 2026-11-27 (2026-11-25 gave
-5,416,805), and on the evening of 2026-11-30 the latest `date` of both was 2026-11-27. So the
-two date the same session's open interest alike, as Massive's pages for both endpoints say
-("The `date` field is the trading session each figure is for"), and the exposure field text
-("as published the morning of date, for the prior trading day's close") is wrong: the column
-notes and the `Date` description say so.
+5,416,805). So the two date open interest alike.
+
+Reads of 2026-12-29 at 13:23 New York time show that the date is the day of publication, as the
+exposure field text says ("as published the morning of date, for the prior trading day's close").
+`/options/v1/open-interest/underlying` already had a row for that day. `AAPL`'s total fell on the
+trading day after each monthly expiration (5,799,806 for 2026-11-20, then 5,121,169 for
+2026-11-23), where a total dated by its session would fall on the expiration day. The 2026-11-27
+figures were unchanged and no trading day from 2026-11-16 lacked a row, so the dating did not
+switch. The endpoints' page text ("The `date` field is the trading session each figure is for")
+is wrong.

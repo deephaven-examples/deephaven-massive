@@ -639,10 +639,10 @@ def test_one_acknowledgement_frame_rewrites_the_row_once(
 @pytest.mark.parametrize(
     ("asset_class", "topics", "channel", "listed"),
     [
-        (AssetClass.INDICES, ("V.I:SPX", "A.I:SPX"), "V", "A.I:SPX and V.I:SPX"),
+        (AssetClass.INDICES, ("V.I:SPX", "A.I:SPX"), "A", "A.I:SPX and V.I:SPX"),
         (AssetClass.OPTIONS, ("AD.*",), "AD", "AD.*"),
     ],
-    ids=["index values", "admin messages"],
+    ids=["index second bars", "admin messages"],
 )
 def test_a_refusal_names_the_one_host_a_channel_s_page_documents(
     ws_session: WsSession,
@@ -652,8 +652,8 @@ def test_a_refusal_names_the_one_host_a_channel_s_page_documents(
     channel: str,
     listed: str,
 ) -> None:
-    # Index values are documented only on the Business feed and the admin messages only on the
-    # real-time feed: a connection on another host names that host for the channel alone.
+    # The index second bars and the admin messages are documented only on the real-time feed: a
+    # connection on another host names that host for the channel alone.
     connection = ws_connection.Connection(
         ws_session.connections.group,
         exec_ctx=ws_session.session._core.exec_ctx,
@@ -676,7 +676,7 @@ def test_a_refusal_names_the_one_host_a_channel_s_page_documents(
         f"stream from the real-time feed, remove dm.Subscription.{subscription} from "
         "delayed_subscriptions."
     )
-    assert connection._last_error.count("Massive documents") == 1  # not for the A channel
+    assert connection._last_error.count("Massive documents") == 1  # not for the V channel
     connection.close()
     assert connection.join(TIMEOUT)
 

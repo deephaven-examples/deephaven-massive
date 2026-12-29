@@ -581,8 +581,8 @@ def test_forex_and_crypto_cannot_pin_a_delayed_feed(
 @pytest.mark.parametrize(
     ("listed", "pinned"),
     [
-        # A key Massive serves index data delayed: index values have one documented host,
-        # business.massive.com, and the key's snapshots need the listing.
+        # A key Massive serves index data delayed, pinned to the Business host: the key's
+        # snapshots need the listing.
         ({Subscription.INDICES}, {AssetClass.INDICES: "business.massive.com"}),
         # The delayed-data refusal's advice, "pass delayed_subscriptions={dm.Subscription.STOCKS}
         # to dm.MassiveConfig", followed with stocks pinned to the real-time host.
@@ -1778,7 +1778,7 @@ def test_the_hosts_the_settings_name_are_the_ones_massive_s_pages_document() -> 
     fmv = re.search(
         r"Fair market value streams are the exception: they always use `([a-z.]+)`", doc
     )
-    picked = re.search(r"documents: `([a-z.]+)` for a subscription .*?, else `([a-z.]+)`", doc)
+    picked = re.search(r"library picks `([a-z.]+)` for a subscription .*?, else `([a-z.]+)`", doc)
     assert fmv is not None
     assert picked is not None
     classes = (AssetClass.STOCKS, AssetClass.OPTIONS, AssetClass.FOREX, AssetClass.CRYPTO)

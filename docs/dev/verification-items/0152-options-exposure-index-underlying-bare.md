@@ -30,10 +30,10 @@ no row for `underlying_ticker=I:SPX`. The library's `exposure_by_underlying(["I:
 for 2026-11-27 gave rows of `I:SPX` (open interest 25,384,121) and `AAPL` (5,448,917), with no
 problem reported.
 
-The same run dates the open interest. `AAPL`'s exposure open interest for 2026-11-27,
+The same run shows that both datasets date open interest alike. `AAPL`'s exposure open interest for 2026-11-27,
 5,448,917 with `ExcludedOpenInterest` 0, is the figure
 `m.options.open_interest_by_underlying("AAPL")` gives for 2026-11-27 (2026-11-25 gave
-5,416,805). So the two date open interest alike.
+5,416,805).
 
 Reads of 2026-12-29 at 13:23 New York time show that the date is the day of publication, as the
 exposure field text says ("as published the morning of date, for the prior trading day's close").
@@ -41,5 +41,7 @@ exposure field text says ("as published the morning of date, for the prior tradi
 trading day after each monthly expiration (5,799,806 for 2026-11-20, then 5,121,169 for
 2026-11-23), where a total dated by its session would fall on the expiration day. The 2026-11-27
 figures were unchanged and no trading day from 2026-11-16 lacked a row, so the dating did not
-switch. The endpoints' page text ("The `date` field is the trading session each figure is for")
+switch. One read doesn't fit: on the evening of 2026-11-30 the latest `date` of both datasets
+was 2026-11-27, where a row dated 2026-11-30 was due that morning. The cause is unknown; Massive
+may have loaded that day late. The endpoints' page text ("The `date` field is the trading session each figure is for")
 is wrong.

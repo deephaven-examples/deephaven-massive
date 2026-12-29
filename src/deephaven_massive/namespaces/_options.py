@@ -425,8 +425,7 @@ _UNDERLYING_SYMBOL_NOTE: Final = (
 
 OPEN_INTEREST_BY_UNDERLYING: Final = DatasetSpec(
     name="options.open_interest_by_underlying",
-    summary="Each underlying's open interest, published each trading morning, with calls and "
-    "puts.",
+    summary="Each underlying's open interest, published each trading morning, with calls and puts.",
     # Options data, charged to the options subscription; the symbols are the underlyings,
     # stocks and indices, whose grammar `index_prefix` selects (`DatasetSpec.symbols_class`).
     asset_class=AssetClass.OPTIONS,
@@ -1666,9 +1665,8 @@ class OptionsNamespace(Namespace):
         expiration, so `SPX` includes `SPXW`. Massive counts only standard contracts that
         deliver 100 shares. `ExcludedOpenInterest` holds the open interest of the rest. Open
         interest is the figure published the morning of `Date`, for the previous trading day's
-        close.
-        The gamma and delta values are from 15 minutes before the close on `Date`. Massive
-        updates the data once a day.
+        close. The gamma and delta values are from 15 minutes before the close on `Date`.
+        Massive updates the data once a day.
 
         `Symbol` is the underlying's ticker, with `I:` for an index, such as `I:SPX`. If the
         library can't tell whether a ticker is a stock's or an index's, it leaves that ticker's

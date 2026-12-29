@@ -23,6 +23,8 @@ from urllib.parse import quote
 import pyarrow as pa
 import pytest
 from deephaven import arrow as dh_arrow
+from deephaven import new_table
+from deephaven.column import string_col
 from deephaven.stream import blink_to_append_only
 
 import deephaven_massive as dm
@@ -1090,6 +1092,64 @@ def test_a_feed_s_minute_file_covers_a_chicago_day(
     ]
 
 
+def test_a_watchlist_reads_the_named_feeds(
+    *, s3_session: dm.MassiveSession, fake_s3: FakeS3, make_csv_gz: Callable[[str], bytes]
+) -> None:
+    stamp = (MIDNIGHT_MS + HOUR_MS) * MS
+    for key, close in (
+        ("us_indices/day_aggs_v1/2025/06/2025-06-02.csv.gz", 1.0),
+        (FEED_DAY.format("cboe_main"), 3.0),
+    ):
+        fake_s3.put(key, make_csv_gz(f"{DAY_HEADER}I:SPX,1,{close},9,0.5,{stamp}\n"))
+    watchlist = new_table([string_col("Symbol", ["I:SPX"])])
+    q = s3_session.indices.bars(watchlist, dm.Timespan.DAY, feeds={dm.IndexFeed.CBOE_MAIN})
+    out = rows(q.history("2025-06-02", "2025-06-02", wait=True))
+    assert [(r["Symbol"], r["Close"]) for r in out] == [("I:SPX", 3.0)]
+
+
+def test_a_day_one_named_feed_lacks_names_the_feed(
+    *,
+    s3_session: dm.MassiveSession,
+    fake_s3: FakeS3,
+    make_csv_gz: Callable[[str], bytes],
+) -> None:
+    # CBOE_MAIN has all three days; NASDAQ_GIDS lacks the middle one, and the last.
+    def put(feed: str, day: int) -> None:
+        stamp = (MIDNIGHT_MS + (day - 2) * DAY_MS + HOUR_MS) * MS
+        text = f"{DAY_HEADER}I:SPX,1,2,3,0.5,{stamp}\n"
+        key = f"us_indices_{feed}/day_aggs_v1/2025/06/2025-06-{day:02}.csv.gz"
+        fake_s3.put(key, make_csv_gz(text))
+
+    for day in (2, 3, 4):
+        put("cboe_main", day)
+    put("nasdaq_gids", 2)
+    both = {dm.IndexFeed.CBOE_MAIN, dm.IndexFeed.NASDAQ_GIDS}
+    q = s3_session.indices.bars("I:SPX", dm.Timespan.DAY, feeds=both)
+    with pytest.raises(dm.MassiveError) as info:
+        q.history("2025-06-02", "2025-06-04", wait=True)
+    assert str(info.value) == (
+        "indices.bars: Massive has no flat file for 2025-06-03 (NASDAQ_GIDS) and 2025-06-04 "
+        "(NASDAQ_GIDS), nor for any later day up to a week after the range. Massive publishes a "
+        "day's file the next day, so these files will not appear. REST cannot serve this read, "
+        "since feeds names flat files, and REST can't limit its rows to a feed. End the range "
+        "before them. To read the other feeds now, leave dm.IndexFeed.NASDAQ_GIDS out of feeds."
+    )
+    put("nasdaq_gids", 4)
+    out = q.history("2025-06-02", "2025-06-04", wait=True)
+    assert [r["Date"] for r in rows(out)] == [
+        "2025-06-02",
+        "2025-06-02",
+        "2025-06-03",
+        "2025-06-04",
+        "2025-06-04",
+    ]
+    assert (
+        "No flat file exists for 2025-06-03 (NASDAQ_GIDS), though a later day's does, so that day "
+        "was taken for a day without trading (a holiday?) and has no rows of the feeds named here."
+        in out.attributes()["TableDescription"]
+    )
+
+
 def test_a_read_of_named_feeds_never_uses_rest(s3_session: dm.MassiveSession) -> None:
     q = s3_session.indices.bars("I:SPX", dm.Timespan.DAY, feeds={dm.IndexFeed.CBOE_MAIN})
     with pytest.raises(ValueError, match=r"feeds names flat files, and REST can't limit its rows"):
@@ -1103,6 +1163,11 @@ def test_a_read_of_named_feeds_never_uses_rest(s3_session: dm.MassiveSession) ->
         "files, and REST can't limit its rows to a feed. Leave feeds out to read other bars from "
         "REST."
     )
+    with pytest.raises(ValueError, match=r"to a feed\. Leave feeds out to read other"):
+        hourly.history("2025-06-02", "2025-06-02", source=dm.HistorySource.REST)
+    every = s3_session.indices.bars(dm.ALL, dm.Timespan.HOUR, feeds={dm.IndexFeed.CBOE_MAIN})
+    with pytest.raises(ValueError, match=r"Leave feeds out and name the symbols to read other"):
+        every.history("2025-06-02", "2025-06-02")
 
 
 @pytest.mark.parametrize(
@@ -1113,8 +1178,8 @@ def test_a_read_of_named_feeds_never_uses_rest(s3_session: dm.MassiveSession) ->
             "us_indices/",
             (
                 r"^indices\.values: Massive refused its flat files\. Massive answered .*"
-                r'"AccessDenied: Access Denied"\. If your plan covers only some index feeds, name '
-                r"them to read their own files, such as feeds=\{dm\.IndexFeed\.CBOE_MAIN\}\.$"
+                r'"AccessDenied: Access Denied"\. If your plan includes only some index feeds, '
+                r"name them to read their own files, such as feeds=\{dm\.IndexFeed\.CBOE_MAIN\}\.$"
             ),
         ),
         (
@@ -1122,7 +1187,8 @@ def test_a_read_of_named_feeds_never_uses_rest(s3_session: dm.MassiveSession) ->
             "us_indices_cboe_ftse/",
             (
                 r"^indices\.values: Massive refused the flat files of CBOE_FTSE\. Massive answered "
-                r'.*"AccessDenied: Access Denied"\. Leave dm\.IndexFeed\.CBOE_FTSE out of feeds\.$'
+                r'.*"AccessDenied: Access Denied"\. Name in feeds only the feeds your plan '
+                r"includes\.$"
             ),
         ),
     ],

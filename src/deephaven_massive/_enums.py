@@ -246,8 +246,9 @@ class IndexFeed(StrEnum):
     """A provider's feed of indices, which picks the flat files an index `history()` reads.
 
     The `feeds` argument of `m.indices.values()` and `m.indices.bars()` takes a set of members.
-    Left out, a read takes Massive's combined files, which hold every feed. It applies only to
-    flat files: streams and REST take no feed. Massive's flat-file overview lists the feeds:
+    Left out, a flat-file read takes Massive's combined files, which hold every feed. With it,
+    `history()` reads only those feeds' files, never REST. Streams cover every feed.
+    Massive's flat-file overview lists the feeds:
     https://massive.com/docs/flat-files/indices/overview.
 
     Example:

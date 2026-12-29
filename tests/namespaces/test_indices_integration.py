@@ -598,7 +598,7 @@ def test_an_index_minute_file_holds_its_chicago_day(
 
 @pytest.mark.timeout(300)
 @pytest.mark.verifies("155")
-@pytest.mark.parametrize("files", ["day_aggs_v1", "minute_aggs_v1"])
+@pytest.mark.parametrize("files", ["day_aggs_v1", "minute_aggs_v1", "values_v1"])
 def test_an_index_feed_s_file_holds_the_combined_file_s_rows(
     *,
     recent_monday: date,
@@ -612,8 +612,9 @@ def test_an_index_feed_s_file_holds_the_combined_file_s_rows(
     `history()` reads the file of one feed (`feeds=`) as it reads the combined file: as its
     date's Chicago day. Takes the first two tickers of each feed's file of the most recent
     published Monday, reads every row of them from that feed's file and from the combined file,
-    and records the count and the first and last stamps of each. Passes when both files hold the
-    same `(ticker, window_start, close)` rows of every such ticker, so the feeds' files are cut
+    and records the count and the first and last stamps of each. Passes when every feed has a
+    file and both files hold the same rows of every such ticker, by ticker, time, and close or
+    value, so the feeds' files are cut
     at the combined file's midnight. An index in two feeds may differ between them, so
     `I:DWCCTR` is left out. A refusal skips the test, quoting Massive.
     """
@@ -628,30 +629,34 @@ def test_an_index_feed_s_file_holds_the_combined_file_s_rows(
         wanted = [t for t in tickers if t != "I:DWCCTR"][:2]
         read = flat_file_tickers(prefix, recent_monday, wanted, part=feed.value)
         assert read is not None
-        own[feed.value] = _bar_rows(read)
+        own[feed.value] = _feed_rows(read)
         stamps = sorted(int(stamp) // 1_000_000 for _, stamp, _ in own[feed.value])
         evidence(
             f"{feed.value} {wanted}: {len(stamps)} rows, first {_wall_clock(stamps[0])}, last "
             f"{_wall_clock(stamps[-1])}"
         )
-    assert own, f"no feed has a {files} file for {recent_monday}"
+    lacking = [feed.value for feed in dm.IndexFeed if feed.value not in own]
+    assert not lacking, f"feeds with no {files} rows for {recent_monday}: {lacking}"
     every = {ticker for rows in own.values() for ticker, _, _ in rows}
     combined = flat_file_tickers(f"us_indices/{files}", recent_monday, every)
     assert combined is not None, f"us_indices/{files} has no file for {recent_monday}"
-    theirs = _bar_rows(combined)
+    theirs = _feed_rows(combined)
     for feed_name, rows in own.items():
         named = {ticker for ticker, _, _ in rows}
         shared = {row for row in theirs if row[0] in named}
         assert rows == shared, f"{feed_name}: {sorted(rows ^ shared)[:5]} in one file only"
 
 
-def _bar_rows(read: FlatFileRows) -> set[tuple[str, str, str]]:
-    """Return a bars file's rows as `(ticker, window_start, close)`, each as the file's text.
+def _feed_rows(read: FlatFileRows) -> set[tuple[str, str, str]]:
+    """Return an index file's rows as `(ticker, time, price)`, each as the file's text.
 
     Returns:
-        The rows.
+        The rows: the window's start and the close of a bar, or the time and level of a value.
     """
-    return {(str(r["ticker"]), str(r["window_start"]), str(r["close"])) for r in read[0]}
+    time, price = (
+        ("window_start", "close") if "window_start" in read[0][0] else ("timestamp", "value")
+    )
+    return {(str(r["ticker"]), str(r[time]), str(r[price])) for r in read[0]}
 
 
 @pytest.mark.timeout(100)
@@ -675,13 +680,14 @@ def test_which_index_files_the_key_may_read(
         prefix = "us_indices/day_aggs_v1" if part is None else "us_indices_{feed}/day_aggs_v1"
         name = part or "combined"
         try:
-            flat_file_head(prefix, recent_monday, part)
+            found = flat_file_head(prefix, recent_monday, part)
         except WireEntitlementError as error:
             refused.append(name)
             evidence(f"{name}: refused: {refusals.refusal_line(error)}")
         else:
-            served.append(name)
-            evidence(f"{name}: served")
+            if found is not None:
+                served.append(name)
+            evidence(f"{name}: {'no file' if found is None else 'served'}")
     if not set(served) - {"combined"} or not set(refused) - {"combined"}:
         pytest.skip(f"the key's plan does not single out feeds: served {served}, refused {refused}")
 

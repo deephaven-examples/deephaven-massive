@@ -42,6 +42,7 @@ if TYPE_CHECKING:
         AssetClass,
         ChannelFamily,
         FuturesVenue,
+        IndexFeed,
         PollMode,
         Recency,
     )
@@ -612,7 +613,7 @@ class FlatFileRead:
 
     Attributes:
         parts: Each kept file's static tables with the file's day (for futures, its session),
-            in date order and, within a day, venue and file order.
+            in date order and, within a day, venue or feed order, then file order.
         empty: A static table with every column of the dataset and no row, which the merge
             starts from so a read without rows keeps every column.
         unread: The trading days whose rows the parts leave out, oldest first: every day
@@ -634,6 +635,9 @@ class FlatFileRead:
         refused: The futures venues whose files S3 refused and the read skipped, every file of
             each over the whole range, in `FuturesVenue` order (`Request.refused_venues`);
             empty for none. The table's description names them.
+        feed_gaps: For a read of named index feeds, each trading day and feed whose file is
+            missing, oldest first; empty for none. Another feed's rows of that day are kept
+            when the day is in `skipped`, so the description and the errors name the feed.
     """
 
     parts: tuple[tuple[date, Table], ...]
@@ -643,6 +647,7 @@ class FlatFileRead:
     absent: tuple[date, ...] = ()
     skipped: tuple[date, ...] = ()
     refused: tuple[FuturesVenue, ...] = ()
+    feed_gaps: tuple[tuple[date, IndexFeed], ...] = ()
 
 
 class FlatFileTransport(Protocol):

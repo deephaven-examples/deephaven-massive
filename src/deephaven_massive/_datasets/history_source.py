@@ -119,6 +119,7 @@ __all__ = [
     "file_days",
     "flat_file_prefix",
     "history_window",
+    "leave_feeds_out",
     "partition_dates",
     "rest_history_problem",
     "session_date_param",
@@ -574,6 +575,20 @@ def rest_history_problem(spec: DatasetSpec, request: Request) -> str | None:
     return None
 
 
+def leave_feeds_out(request: Request) -> str:
+    """Say how to read bars no feed's files hold, which REST serves for named symbols alone.
+
+    Args:
+        request: A request that names index feeds.
+
+    Returns:
+        The sentence that tells the caller what to do.
+    """
+    if isinstance(request.symbols, AllSymbols):
+        return "Leave feeds out and name the symbols to read other bars from REST."
+    return "Leave feeds out to read other bars from REST."
+
+
 class _FlatFileProblem(NamedTuple):
     """One lasting reason flat files cannot serve a request, and what the caller can do."""
 
@@ -621,7 +636,7 @@ def _flat_file_problems(
             day = request.timespan is Timespan.DAY and Timespan.SESSION in spec.flat_file_prefixes
             fix = "Pass timespan=dm.Timespan.SESSION for each contract's daily bars." if day else ""
             if request.feeds is not None:
-                fix = "Leave feeds out to read other bars from REST."
+                fix = leave_feeds_out(request)
             problems.append(_FlatFileProblem(f"{spec.name} flat files hold only {spans} bars", fix))
         else:
             problems.append(_FlatFileProblem(f"{spec.name} has no flat files", ""))

@@ -325,11 +325,12 @@ Massive refuses the files of an exchange your plan doesn't include. `history()` 
 
 ### feeds
 
-The index providers' feeds whose own flat files `history()` reads, as a set of `dm.IndexFeed` members, such as `{dm.IndexFeed.CBOE_MAIN}`. Massive publishes one file of each day for each feed, and one combined file that holds every feed. A plan for one feed includes that feed's files, and a feed's file is smaller.
+The index providers' feeds whose own flat files `history()` reads, as a set of `dm.IndexFeed` members, such as `{dm.IndexFeed.CBOE_MAIN}`. Massive publishes one file per feed per day, and one combined file per day that holds every feed. A plan for one feed includes that feed's files, and a feed's file is smaller.
 
 - Left out, a flat-file read takes the combined files.
-- If you name feeds, `history()` reads only their files, never REST, and leaves out an index that is in none of them. A feed Massive refuses fails the read.
-- An index that is in two of the feeds you name has rows from each. On 2026-12-16 that was one index, `I:DWCCTR`, in `CME_DOW_JONES` and `NASDAQ_GIDS`.
+- If you name feeds, `history()` reads only their files, never REST. An index in none of them gets no rows.
+- A feed Massive refuses fails the read.
+- An index in two of the feeds you name has rows from each. Such indices are rare: `I:DWCCTR` is in `CME_DOW_JONES` and `NASDAQ_GIDS`.
 - Streams cover every feed your plan includes, whatever you name.
 
 <a id="on_error"></a>

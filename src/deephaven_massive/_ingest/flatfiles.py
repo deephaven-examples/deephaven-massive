@@ -36,10 +36,11 @@ to keep.
   holds about `PARSE_THREADS + 1` chunks of decompressed text and their rows, plus at most
   `_TABLE_BLOCKS` blocks of surviving rows, whatever the file's length.
 
-Rows come in partition-date order, then (for futures) venue order (CME, CBOT, NYMEX, COMEX),
-then file order: this module never sorts them by time, so a futures read's rows are not in time
-order across venues. A `history()` whose missing days REST serves sorts the joined rows by time
-(`_ingest/history_reads.py`), so that read comes back in time order. Only an empty CSV field is
+Rows come in partition-date order, then (for futures) venue order (CME, CBOT, NYMEX, COMEX) or
+(for a call that names index feeds) `IndexFeed` order, then file order: this module never sorts
+them by time, so a futures read's rows are not in time order across venues. A `history()` whose
+missing days REST serves sorts the joined rows by time (`_ingest/history_reads.py`), so that read
+comes back in time order. Only an empty CSV field is
 null: text such as `NA` or `NULL` is data (both are valid tickers).
 
 A missing file is judged by what exists, never by the clock, since Massive's publication time
@@ -1326,6 +1327,7 @@ class FlatFileHistory:
             absent,
             tuple(holidays),
             refused,
+            _feed_gaps(missing),
         )
 
     def _empty(self, transform: _Transform) -> Table:
@@ -2011,6 +2013,22 @@ def _malformed_message(dataset: str, file: FlatFile) -> str:
     )
 
 
+def _feed_gaps(missing: Sequence[_Key]) -> tuple[tuple[date, IndexFeed], ...]:
+    """Return the days and named index feeds whose files are missing (`FlatFileRead.feed_gaps`).
+
+    Args:
+        missing: The files S3 reported as missing, in date order.
+
+    Returns:
+        Each trading day and feed; empty for a read that named no feed.
+    """
+    return tuple(
+        (key.day, key.part)
+        for key in missing
+        if isinstance(key.part, IndexFeed) and is_trading_day(AssetClass.INDICES, key.day)
+    )
+
+
 def _warn_if_none_exist(spec: DatasetSpec, keys: Sequence[_Key], missing: Sequence[_Key]) -> None:
     """Warn when not one of several trading days' files exists: the address may be wrong.
 
@@ -2090,15 +2108,15 @@ def _public(error: WireError, key: _Key, dataset: str) -> MassiveError:
         if isinstance(key.part, IndexFeed):
             feed = key.part.name
             return EntitlementError(
-                f"{dataset}: Massive refused the flat files of {feed}. {error.message} Leave "
-                f"dm.IndexFeed.{feed} out of feeds.",
+                f"{dataset}: Massive refused the flat files of {feed}. {error.message} Name in "
+                "feeds only the feeds your plan includes.",
                 status=error.status,
                 request_id=error.request_id,
             )
         if key.part is None:
             hint = (
-                " If your plan covers only some index feeds, name them to read their own files, "
-                "such as feeds={dm.IndexFeed.CBOE_MAIN}."
+                " If your plan includes only some index feeds, name them to read their own "
+                "files, such as feeds={dm.IndexFeed.CBOE_MAIN}."
                 if key.by_feed
                 else ""
             )

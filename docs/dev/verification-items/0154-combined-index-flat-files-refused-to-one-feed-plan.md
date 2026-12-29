@@ -4,10 +4,10 @@ Date: 2026-12-29
 
 Status: open
 
-Unknown: whether a key whose plan includes one index feed, such as Cboe Main, may read the
-combined `us_indices/...` files. Massive's flat-file overview calls them "All Feeds (Deprecated
-for Business)", and the plan tables of their pages list no single-feed plan, while the pages of
-`us_indices_cboe_main/...` list the plans that include that feed.
+Unknown: whether a key whose plan includes one index feed, such as Cboe Main, may still read the
+combined `us_indices/...` files. Massive's flat-file overview says business users "subscribe to
+each index feed separately and download from that feed's folder", and that the combined folder "is
+deprecated for business plans, and business access to it will be removed". It does not say when.
 
 Meanwhile a `history()` of `m.indices.values()` or `m.indices.bars()` that leaves `feeds` out
 reads the combined files. When Massive refuses them and no other source can serve the call, the

@@ -1859,7 +1859,7 @@
     {"column": "ExerciseStyle", "conversion": null, "required": false, "type": "string", "unit": null, "wire_key": "exercise_style"},
     {"column": "ExpirationDate", "conversion": null, "required": false, "type": "date", "unit": null, "wire_key": "expiration_date"},
     {"column": "FinalPrice", "conversion": null, "required": false, "type": "double", "unit": null, "wire_key": "final_price"},
-    {"column": "Id", "conversion": null, "required": true, "type": "string", "unit": null, "wire_key": "id"},
+    {"column": "MessageId", "conversion": null, "required": true, "type": "string", "unit": null, "wire_key": "id"},
     {"column": "LegCount", "conversion": null, "required": false, "type": "long", "unit": null, "wire_key": "leg_count"},
     {"column": "LegNumber", "conversion": null, "required": false, "type": "long", "unit": null, "wire_key": "leg_number"},
     {"column": "Message", "conversion": null, "required": true, "type": "string", "unit": null, "wire_key": "message"},

@@ -86,6 +86,7 @@ Create a session with `m = dm.MassiveSession()`. A dataset method, such as `m.st
 | [`m.options.previous_day_bar`](options.previous_day_bar.md) | The previous trading day's open, high, low, close, and volume of options contracts. | `fetch()`, `poll()` |
 | [`m.options.fmv`](options.fmv.md) | Massive's fair market value of US-listed options contracts, streamed in real time. | `blink()`, `append_only()`, `ring()`, `last_by()` |
 | [`m.options.admin_messages`](options.admin_messages.md) | OPRA's administrative messages, including FLEX trade notices, live and past. | `blink()`, `append_only()`, `ring()`, `history()` |
+| [`m.options.flex_trades`](options.flex_trades.md) | FLEX options trades, with the legs of each package linked, live and past. | `blink()`, `append_only()`, `ring()`, `history()` |
 | [`m.options.chain`](options.chain.md) | The snapshot of every contract in one underlying's option chain. | `fetch()`, `poll()` |
 | [`m.options.snapshots`](options.snapshots.md) | The current snapshot of each requested options contract, with its greeks. | `fetch()`, `poll()` |
 | [`m.options.contracts`](options.contracts.md) | Options contracts by underlying: call or put, exercise style, expiration, and strike. | `fetch()`, `poll()` |

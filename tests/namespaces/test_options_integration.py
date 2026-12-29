@@ -1675,6 +1675,54 @@ def test_admin_message_history_reads_a_day_of_every_exchange(
     assert all(r["Date"] == previous_trading_day.isoformat() for r in found)
 
 
+@pytest.mark.verifies("158")
+@pytest.mark.requests(1)
+def test_flex_trade_history_links_every_leg_and_adjustment(
+    live_session: dm.MassiveSession,
+    *,
+    previous_trading_day: date,
+    table_rows: TableRows,
+    evidence: Evidence,
+) -> None:
+    """Whether a day of FLEX trades reads whole, with links that find their rows.
+
+    Reads the last trading day before the run and records the rows of each `RecordType` and
+    `PriceType`, the exchanges, the underlyings, the rows whose `Date` is not the New York date
+    of their `Timestamp`, and the package legs and adjustments whose `PackageId` or `AdjustsId`
+    is no row's `MessageId` that day. Passes when every leg's package is among the day's rows, no
+    two headers share an ID, the library withheld no row, and every `Date` is the New York date.
+    A day with no package leg skips, since it can't answer. An adjustment of an earlier day's trade
+    is recorded only. A refusal skips the test, quoting Massive.
+    """
+    query = live_session.options.flex_trades()
+    table = query.history(previous_trading_day, previous_trading_day, wait=True)
+    found = table_rows(table)
+    headers = Counter(r["MessageId"] for r in found if r["RecordType"] == "package")
+    ids = {r["MessageId"] for r in found}
+    for column in ("RecordType", "PriceType", "MessageType", "Settlement", "Exchange"):
+        evidence(f"{column}: {dict(Counter(str(r[column]) for r in found))}")
+    evidence(f"underlyings: {sorted({str(r['UnderlyingTicker']) for r in found})}")
+    dates = Counter(str(r["Date"]) for r in found)
+    evidence(f"{previous_trading_day}: {len(found)} rows, {len(ids)} ids, dates {dict(dates)}")
+    lone = [
+        r["MessageId"] for r in found if r["PackageId"] is not None and r["PackageId"] not in ids
+    ]
+    unmatched = [
+        r["MessageId"] for r in found if r["AdjustsId"] is not None and r["AdjustsId"] not in ids
+    ]
+    evidence(f"legs without their package {len(lone)}: {lone[:5]}")
+    evidence(f"adjustments without their trade {len(unmatched)}: {unmatched[:5]}")
+    assert list(table.column_names) == [str(r["Name"]) for r in table_rows(query.columns())]
+    problems = [(r["Cause"], r["Detail"]) for r in table_rows(live_session.problems())]
+    evidence(f"problems: {problems}")
+    assert not problems
+    assert set(dates) <= {previous_trading_day.isoformat()}
+    assert not lone
+    assert not [i for i, count in headers.items() if count > 1]
+    if not any(r["RecordType"] == "package_leg" for r in found):
+        pytest.skip(f"no FLEX package traded on {previous_trading_day}")
+
+
 def _tickers(client: RestClient, request: option_requests.Request) -> tuple[set[str], int]:
     """Read every page of a ticker list.
 

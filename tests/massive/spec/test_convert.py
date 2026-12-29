@@ -166,6 +166,7 @@ def test_a_field_without_a_conversion_converts_by_its_wire_type() -> None:
 
 _CONVERSIONS = [
     (Conversion.ISO_TEXT_INSTANT, "1970-01-01T00:00:01Z", 1_000_000_000),
+    (Conversion.TEXT_DATE, "2028-10-18", date(2028, 10, 18)),
     (Conversion.ISO_DATE_TEXT, "2025-02-22", date(2025, 2, 22)),
     (Conversion.QUOTED_INTEGER, "48", 48),
     (Conversion.QUOTED_INTEGER, 48, 48),  # the declared form, which the stream may send
@@ -233,6 +234,7 @@ _DECIMAL_REFUSED: tuple[object, ...] = (
     ("conversion", "value"),
     [
         (Conversion.ISO_TEXT_INSTANT, "2025-02-22"),  # a date is not an instant
+        (Conversion.TEXT_DATE, "10/18/2028"),  # as the exchange prints it
         (Conversion.ISO_DATE_TEXT, "2025-02-22T00:00:00Z"),  # nor an instant a date
         (Conversion.QUOTED_INTEGER, "4.8"),
         (Conversion.QUOTED_INTEGER, "-1"),
@@ -284,6 +286,7 @@ def test_a_value_the_conversion_cannot_read_fails(conversion: Conversion, value:
 # one that only retypes values its declared type accepts, the plain converter accepts it too.
 _SAMPLES = {
     (Conversion.ISO_TEXT_INSTANT, WireType.STRING): "1970-01-01T00:00:01Z",
+    (Conversion.TEXT_DATE, WireType.STRING): "2028-10-18",
     (Conversion.ISO_DATE_TEXT, WireType.ISO_INSTANT): "2025-02-22",
     (Conversion.QUOTED_INTEGER, WireType.LONG): "48",
     (Conversion.TEXT_OR_INTEGER_ID, WireType.STRING): 413131,

@@ -907,6 +907,12 @@ TYPE_FIXES: Mapping[tuple[str, str], TypeFix] = MappingProxyType(
             "integer, so the example's form also converts; text that is not decimal digits is "
             "refused.",
         ),
+        ("options/FT", "exp"): TypeFix(
+            conversion=Conversion.TEXT_DATE,
+            reason="The specification gives the expiration date no format, but describes it as "
+            'formatted as YYYY-MM-DD, and its example is "2028-10-18". The REST archive of the '
+            "same prints declares `expiration_date` a date, so both sources fill one date column.",
+        ),
         ("crypto/XT", "i"): _CRYPTO_TRADE_ID,
         **_for(
             ("crypto/XA", "crypto/XAS"),
@@ -1622,6 +1628,8 @@ KINDS: Mapping[str, Mapping[str, Sequence[str]]] = MappingProxyType(
         # OPRA's administrative messages, read by `options.admin_messages` alone: the REST
         # archive and the stream carry the same messages, so their columns merge as one kind.
         "admin_messages": {"options": ["/options/v1/admin-messages", "options/AD"]},
+        # The FLEX trades Massive parses from those messages, read by `options.flex_trades` alone.
+        "flex_trades": {"options": ["/options/v1/flex-trades", "options/FT"]},
         "fmv": {
             "stocks": ["stocks/FMV"],
             "options": ["options/FMV"],
@@ -1694,6 +1702,8 @@ def _only(kind: str, column: str, reason: str, *groups: str) -> dict[tuple[str, 
 
 TRANSPORT_ONLY: Mapping[tuple[str, str, str], str] = MappingProxyType(
     {
+        ("flex_trades", "options", "Date"): "The FLEX archive alone sends the trade date; the "
+        "stream's message has only the SIP timestamp.",
         **_only("bars", "AccumulatedVolume", _RUNNING, "stocks", "options"),
         **_only("bars", "AccumulatedDecimalVolume", _RUNNING, "stocks"),
         **_only("bars", "AverageTradeSize", _RUNNING, "stocks", "options", "crypto"),

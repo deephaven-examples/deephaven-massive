@@ -181,6 +181,7 @@ _RARE: Final = {
         "OPRA sends admin messages only with FLEX activity or an exchange's notice, "
         "not on a schedule"
     ),
+    "options.flex_trades": "FLEX trades are negotiated, and none may print while the test waits",
 }
 """The streams whose rows no test can wait for, with why: they pass only by skipping after
 the acknowledgement."""

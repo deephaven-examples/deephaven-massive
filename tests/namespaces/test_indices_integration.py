@@ -596,7 +596,7 @@ def test_an_index_minute_file_holds_its_chicago_day(
     assert not adds, f"the file holds {len(adds)} minutes REST does not"
 
 
-@pytest.mark.timeout(300)
+@pytest.mark.timeout(1800)
 @pytest.mark.verifies("155")
 @pytest.mark.parametrize("files", ["day_aggs_v1", "minute_aggs_v1", "values_v1"])
 def test_an_index_feed_s_file_holds_the_combined_file_s_rows(
@@ -614,9 +614,9 @@ def test_an_index_feed_s_file_holds_the_combined_file_s_rows(
     published Monday, reads every row of them from that feed's file and from the combined file,
     and records the count and the first and last stamps of each. Passes when every feed has a
     file and both files hold the same rows of every such ticker, by ticker, time, and close or
-    value, so the feeds' files are cut
-    at the combined file's midnight. An index in two feeds may differ between them, so
-    `I:DWCCTR` is left out. A refusal skips the test, quoting Massive.
+    value, so the feeds' files are cut at the combined file's midnight. An index in two feeds may
+    differ between them, so `I:DWCCTR` is left out. The combined values file is near 3 GB, so its
+    case takes minutes. A refusal skips the test, quoting Massive.
     """
     own: dict[str, set[tuple[str, str, str]]] = {}
     for feed in dm.IndexFeed:

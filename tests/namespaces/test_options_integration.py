@@ -1688,9 +1688,10 @@ def test_flex_trade_history_links_every_leg_and_adjustment(
 
     Reads the last trading day before the run and records the rows of each `RecordType` and
     `PriceType`, the exchanges, the underlyings, the rows whose `Date` is not the New York date
-    of their `Timestamp`, and the package legs and adjustments whose `PackageId` or `AdjustsId`
-    is no row's `MessageId` that day. Passes when every leg's package is among the day's rows, no
-    two headers share an ID, the library withheld no row, and every `Date` is the New York date.
+    of their `Timestamp`, the package legs whose `PackageId` is no package row's `MessageId` that
+    day, and the adjustments whose `AdjustsId` is no row's. Passes when every leg's package is
+    among the day's rows, no two headers share an ID, the library withheld no row, and every
+    `Date` is the New York date.
     A day with no package leg skips, since it can't answer. An adjustment of an earlier day's trade
     is recorded only. A refusal skips the test, quoting Massive.
     """
@@ -1705,11 +1706,19 @@ def test_flex_trade_history_links_every_leg_and_adjustment(
     dates = Counter(str(r["Date"]) for r in found)
     evidence(f"{previous_trading_day}: {len(found)} rows, {len(ids)} ids, dates {dict(dates)}")
     lone = [
-        r["MessageId"] for r in found if r["PackageId"] is not None and r["PackageId"] not in ids
+        r["MessageId"]
+        for r in found
+        if r["PackageId"] is not None and r["PackageId"] not in headers
     ]
     unmatched = [
         r["MessageId"] for r in found if r["AdjustsId"] is not None and r["AdjustsId"] not in ids
     ]
+    redated = [
+        (r["MessageId"], str(r["Date"]), r["Timestamp"])
+        for r in found
+        if datetime.fromtimestamp(r["Timestamp"] / 1e9, _NEW_YORK).date() != previous_trading_day
+    ]
+    evidence(f"rows not dated by their New York day {len(redated)}: {redated[:5]}")
     evidence(f"legs without their package {len(lone)}: {lone[:5]}")
     evidence(f"adjustments without their trade {len(unmatched)}: {unmatched[:5]}")
     assert list(table.column_names) == [str(r["Name"]) for r in table_rows(query.columns())]
@@ -1717,6 +1726,7 @@ def test_flex_trade_history_links_every_leg_and_adjustment(
     evidence(f"problems: {problems}")
     assert not problems
     assert set(dates) <= {previous_trading_day.isoformat()}
+    assert not redated
     assert not lone
     assert not [i for i, count in headers.items() if count > 1]
     if not any(r["RecordType"] == "package_leg" for r in found):

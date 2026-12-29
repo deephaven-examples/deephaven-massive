@@ -1235,7 +1235,8 @@ class StampRule:
         in `zone`, with its weekday for week bars and its day of the month for month, quarter,
         and year bars: each distinct odd stamp warns once, and a form Massive repeats every day
         does not warn again. A bar of several days whose first day no bar shows (`_uncounted`)
-        warns once per symbol instead, and says how to choose the range.
+        warns once per first day requested instead, however many symbols the read names, and says
+        how to choose the range.
 
         Args:
             label: The dataset, such as `"stocks.bars"`.
@@ -1248,18 +1249,17 @@ class StampRule:
         local_stamp = stamp.astimezone(zone)
         if self._uncounted(stamp):
             self.warnings.log(
-                f"uncounted bar {label} {self.multiplier} {symbol}",
+                f"uncounted bar {label} {self.multiplier} {self.requested_from}",
                 "%s: Massive sent a bar of %s stamped %s (%s in %s). Massive counts bars of %d "
                 "days from the first trading day of the range, and no bar shows which day that "
                 "was, so the library cannot tell which days this one covers and withholds it. "
-                "Start the range on a day %s traded.",
+                "Start the range on a day when every symbol read traded.",
                 label,
                 symbol,
                 stamp.isoformat(),
                 local_stamp.isoformat(),
                 zone,
                 self.multiplier,
-                symbol,
             )
             return
         form = local_stamp.time().isoformat("milliseconds")

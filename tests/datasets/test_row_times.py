@@ -1028,14 +1028,26 @@ def test_bars_of_several_days_are_withheld_when_no_bar_shows_the_first_day(
             f"stocks.bars: Massive sent a bar of AAPL stamped {utc} ({stamp.isoformat()} in "
             "America/New_York). Massive counts bars of 5 days from the first trading day of the "
             "range, and no bar shows which day that was, so the library cannot tell which days "
-            "this one covers and withholds it. Start the range on a day AAPL traded."
+            "this one covers and withholds it. Start the range on a day when every symbol read "
+            "traded."
         )
         assert rule.reason(instant_ns(stamp)) == (
             f"stamped at {utc}, which does not show the days a 5-day bar covers, since no bar "
             "shows the first trading day of the range"
         )
-    # Another time of day is no stamp Massive is known to use, whatever the range.
+    # A watchlist's other symbols and stamps add no WARNING for the same range.
     assert rule is not None
+    others = pa.RecordBatch.from_pydict(
+        {
+            "Symbol": ["AAIB", "ACGCW"],
+            START: pa.array(
+                [new_york(2026, 12, 13, 21), new_york(2026, 12, 16, 21)], pa.timestamp("ns", "UTC")
+            ),
+        }
+    )
+    assert rule.stamp("stocks.bars", others, source="s")[1].to_pylist() == [True, True]
+    assert len(stamp_warnings(caplog)) == 1
+    # Another time of day is no stamp Massive is known to use, whatever the range.
     odd = new_york(2026, 12, 14, 14, 30)
     assert "is not known to use" in rule.reason(instant_ns(odd))
     # Without the range's first day, no evening stamp of such a bar can be placed.

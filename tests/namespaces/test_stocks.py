@@ -2052,7 +2052,7 @@ def test_bars_of_several_days_stamped_the_evening_before_keep_their_days(
     reply(holiday, date(2026, 12, 31), 27, 29)
     with pytest.raises(dm.MassiveError, match="no bar shows the first trading day"):
         windows(holiday, date(2026, 12, 31))
-    assert "Start the range on a day AAPL traded." in caplog.text
+    assert "Start the range on a day when every symbol read traded." in caplog.text
     # The advice: from Monday the 28th, the same bars load.
     reply(monday, date(2026, 12, 31), 27, 29)
     assert windows(monday, date(2026, 12, 31)) == [

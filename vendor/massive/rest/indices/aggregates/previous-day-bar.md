@@ -75,7 +75,24 @@ Use Cases: Baseline comparison, technical analysis, market research, and daily r
 
 | Plan | Access |
 | --- | --- |
-| Indices Business | Included |
+| Cboe Main Feed (Real-Time) | Included |
+| Cboe FTSE Feed (Real-Time) | Included |
+| Cboe MSCI Feed (Real-Time) | Included |
+| Cboe CCCY Feed (Real-Time) | Included |
+| Cboe iNAV Feed (Real-Time) | Included |
+| Cboe All Channels Feed (Real-Time) | Included |
+| Cboe Morningstar Feed (Real-Time) | Included |
+| Nasdaq GIDS Feed (Real-Time) | Included |
+| CME Dow Jones Feed (Real-Time) | Included |
+| Cboe Main Feed (Delayed) | Included |
+| Cboe FTSE Feed (Delayed) | Included |
+| Cboe MSCI Feed (Delayed) | Included |
+| Cboe CCCY Feed (Delayed) | Included |
+| Cboe iNAV Feed (Delayed) | Included |
+| Cboe All Channels Feed (Delayed) | Included |
+| Cboe Morningstar Feed (Delayed) | Included |
+| Nasdaq GIDS Feed (Delayed) | Included |
+| CME Dow Jones Feed (Delayed) | Included |
 
 ## Plan Recency
 
@@ -93,7 +110,24 @@ Use Cases: Baseline comparison, technical analysis, market research, and daily r
 
 | Plan | Recency |
 | --- | --- |
-| Indices Business | Real-time |
+| Cboe Main Feed (Real-Time) | Real-time |
+| Cboe FTSE Feed (Real-Time) | Real-time |
+| Cboe MSCI Feed (Real-Time) | Real-time |
+| Cboe CCCY Feed (Real-Time) | Real-time |
+| Cboe iNAV Feed (Real-Time) | Real-time |
+| Cboe All Channels Feed (Real-Time) | Real-time |
+| Cboe Morningstar Feed (Real-Time) | Real-time |
+| Nasdaq GIDS Feed (Real-Time) | Real-time |
+| CME Dow Jones Feed (Real-Time) | Real-time |
+| Cboe Main Feed (Delayed) | 15-minute delayed |
+| Cboe FTSE Feed (Delayed) | 15-minute delayed |
+| Cboe MSCI Feed (Delayed) | 15-minute delayed |
+| Cboe CCCY Feed (Delayed) | 15-minute delayed |
+| Cboe iNAV Feed (Delayed) | 15-minute delayed |
+| Cboe All Channels Feed (Delayed) | 15-minute delayed |
+| Cboe Morningstar Feed (Delayed) | 15-minute delayed |
+| Nasdaq GIDS Feed (Delayed) | 15-minute delayed |
+| CME Dow Jones Feed (Delayed) | 15-minute delayed |
 
 ## Plan History
 

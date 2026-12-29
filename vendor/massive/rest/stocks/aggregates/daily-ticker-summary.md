@@ -9,7 +9,8 @@
 
 **Description:**
 
-Retrieve the opening and closing prices for a specific stock ticker on a given date, along with any pre-market and after-hours trade prices. This endpoint provides essential daily pricing details, enabling users to evaluate performance, conduct historical analysis, and gain insights into trading activity outside regular market sessions.
+Retrieve the opening and closing prices for a specific stock ticker on a given date, along with any overnight, pre-market, and after-hours trade prices. This endpoint provides essential daily pricing details, enabling users to evaluate performance, conduct historical analysis, and gain insights into trading activity outside regular market sessions.
+
 
 Use Cases: Daily performance analysis, historical data collection, after-hours insights, portfolio tracking.
 
@@ -32,6 +33,7 @@ Use Cases: Daily performance analysis, historical data collection, after-hours i
 | `low` | number | The lowest price for the symbol in the given time period. |
 | `open` | number | The open price for the symbol in the given time period. |
 | `otc` | boolean | Whether or not this aggregate is for an OTC ticker. This field will be left off if false. |
+| `overnightTrading` | number | The first price of the ticker symbol in overnight trading. |
 | `preMarket` | number | The open price of the ticker symbol in pre-market trading. |
 | `status` | string | The status of this request's response. |
 | `symbol` | string | The exchange symbol that this item is traded under. |

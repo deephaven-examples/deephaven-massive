@@ -33,7 +33,7 @@ This file uses all three forms:
 delayed_subscriptions: [stocks, options]
 max_outage: 600
 websocket_hosts:
-  indices: business.massive.com
+  indices: socket.massive.com
 ```
 
 Save the file anywhere, such as `~/massive/settings.yaml`. A setting name or value the library
@@ -93,7 +93,7 @@ write the values shown here. In code, pass the matching Python value:
 |---|---|
 | `delayed_subscriptions: [stocks]` | `delayed_subscriptions={dm.Subscription.STOCKS}`, a set |
 | `on_error: {malformed_rows: raise}` | `on_error=dm.ErrorPolicy(malformed_rows=dm.OnError.RAISE)` |
-| `websocket_hosts: {indices: business.massive.com}` | `websocket_hosts={dm.AssetClass.INDICES: "business.massive.com"}` |
+| `websocket_hosts: {indices: socket.massive.com}` | `websocket_hosts={dm.AssetClass.INDICES: "socket.massive.com"}` |
 
 <!-- The settings below are generated from MassiveConfig by scripts/render_reference.py. Edit the class's docstring, not this part of the page. -->
 
@@ -151,9 +151,9 @@ on_error:
   # A futures exchange you name that the plan lacks.
   refused_venues: raise  # the default
 
-# The WebSocket host per asset class: index values stream only from business.massive.com.
+# The WebSocket host per asset class, where Massive told you to use one.
 websocket_hosts:
-  indices: business.massive.com
+  indices: socket.massive.com
 
 # Seconds Massive has to confirm a stream's channel before the library asks again.
 subscription_confirmation_timeout: 5  # the default
@@ -206,7 +206,7 @@ A key inside the `websocket_hosts` or `on_error` mapping is named by its full pa
 | `websocket_hosts.stocks` | Sets the WebSocket host stocks streams come from. | A lower-case hostname, such as `socket.massive.com`; a `delayed.` host only when `delayed_subscriptions` lists `stocks` | `delayed.massive.com` when `delayed_subscriptions` lists `stocks`, else `socket.massive.com` |
 | `websocket_hosts.options` | Sets the WebSocket host options streams come from. | A lower-case hostname, such as `socket.massive.com`; a `delayed.` host only when `delayed_subscriptions` lists `options` | `delayed.massive.com` when `delayed_subscriptions` lists `options`, else `socket.massive.com` |
 | `websocket_hosts.futures` | Sets the WebSocket host futures streams come from. | A lower-case hostname, such as `socket.massive.com`; a `delayed.` host only when `delayed_subscriptions` lists `futures` | `delayed.massive.com` when `delayed_subscriptions` lists `futures`, else `socket.massive.com` |
-| `websocket_hosts.indices` | Sets the WebSocket host indices streams come from. | A lower-case hostname, such as `business.massive.com`; a `delayed.` host only when `delayed_subscriptions` lists `indices` | `delayed.massive.com` when `delayed_subscriptions` lists `indices`, else `socket.massive.com` |
+| `websocket_hosts.indices` | Sets the WebSocket host indices streams come from. | A lower-case hostname, such as `socket.massive.com`; a `delayed.` host only when `delayed_subscriptions` lists `indices` | `delayed.massive.com` when `delayed_subscriptions` lists `indices`, else `socket.massive.com` |
 | `websocket_hosts.forex` | Sets the WebSocket host forex streams come from. | A lower-case hostname, such as `socket.massive.com`; never a `delayed.` host | `socket.massive.com` |
 | `websocket_hosts.crypto` | Sets the WebSocket host crypto streams come from. | A lower-case hostname, such as `socket.massive.com`; never a `delayed.` host | `socket.massive.com` |
 | `subscription_confirmation_timeout` | Sets how many seconds Massive has to confirm a stream's channel before the library asks again. | A positive number of seconds below 60, such as `10` | `5` |
@@ -555,11 +555,11 @@ raises `EntitlementError`.
 
 #### websocket_hosts
 
-Streams an asset class from a WebSocket host you name instead of the one the library picks, such as `business.massive.com` for index values.
+Streams an asset class from a WebSocket host you name instead of the one the library picks.
 
-Set `indices` to `business.massive.com` to stream index values. Massive's
-documentation lists no other host for them, delayed or real-time. Set nothing
-else unless Massive tells you to.
+Set nothing unless Massive tells you to use another host. The library picks
+`delayed.massive.com` for a subscription that `delayed_subscriptions` lists, else
+`socket.massive.com`.
 
 A host you set moves every stream of its asset class. Fair market value streams
 are the exception: they always use `business.massive.com`.
@@ -574,8 +574,8 @@ there:
 - `REALTIME`: Massive labels the data `REAL-TIME`.
 - `UNKNOWN`: Massive gave no label the library knows.
 
-Write the lower-case hostname alone: `business.massive.com`, not
-`wss://business.massive.com/indices` or `Business.massive.com`. A host whose name
+Write the lower-case hostname alone: `socket.massive.com`, not
+`wss://socket.massive.com/indices` or `Socket.massive.com`. A host whose name
 starts with `delayed.`, such as `delayed.massive.com`, is refused for forex and
 crypto, and for any other class whose subscription `delayed_subscriptions` doesn't
 list.

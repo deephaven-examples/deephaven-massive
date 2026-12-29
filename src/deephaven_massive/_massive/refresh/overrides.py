@@ -570,6 +570,18 @@ _NS_FILES_SAMPLE = Unit(
     reason="The description names no unit; the example rows have 19 digits, as do the "
     "file's other times.",
 )
+# The prefixes of the index files Massive publishes per feed, beside the combined `us_indices`.
+_INDEX_FEEDS: tuple[str, ...] = (
+    "us_indices_cboe_cccy",
+    "us_indices_cboe_cgi",
+    "us_indices_cboe_ftse",
+    "us_indices_cboe_inav",
+    "us_indices_cboe_main",
+    "us_indices_cboe_msci",
+    "us_indices_cboe_mstar",
+    "us_indices_cme_dow_jones",
+    "us_indices_nasdaq_gids",
+)
 # Every flat file of tick or aggregate rows, and the timestamps each carries.
 _FILE_TIMES: tuple[tuple[str, tuple[str, ...]], ...] = (
     *(
@@ -578,6 +590,7 @@ _FILE_TIMES: tuple[tuple[str, tuple[str, ...]], ...] = (
             "us_stocks_sip",
             "us_options_opra",
             "us_indices",
+            *_INDEX_FEEDS,
             "global_forex",
             "global_crypto",
         )
@@ -597,7 +610,9 @@ _FILE_TIMES: tuple[tuple[str, tuple[str, ...]], ...] = (
 
 UNITS: Mapping[tuple[str, str], Unit] = MappingProxyType(
     {
-        **_for(("/options/v1/admin-messages",), ("timestamp",), _NS_TICKS),
+        **_for(
+            ("/options/v1/admin-messages", "/options/v1/flex-trades"), ("timestamp",), _NS_TICKS
+        ),
         **_for(("/options/v1/analytics",), ("quote_timestamp", "underlying_timestamp"), _NS_TICKS),
         **_for(("/options/v1/unusual-trades",), ("sip_timestamp",), _NS_TICKS),
         **_for(BAR_PATHS, ("t",), _MS_BARS),
@@ -738,7 +753,7 @@ UNITS: Mapping[tuple[str, str], Unit] = MappingProxyType(
             "unit would drop every row of the other, and fail the stream.",
             verified=False,
         ),
-        ("options/AD", "t"): _NS_TICKS,
+        **_for(("options/AD", "options/FT"), ("t",), _NS_TICKS),
         ("stocks/NOI", "t"): Unit(
             unit=WireUnit.NS,
             reason="Documented as Unix nanoseconds; the documentation sample has 19 digits.",
@@ -764,13 +779,17 @@ UNITS: Mapping[tuple[str, str], Unit] = MappingProxyType(
         **_for(
             ("us_futures_{venue}/quotes_v1",), ("ask_timestamp", "bid_timestamp"), _NS_FILES_SAMPLE
         ),
-        ("us_indices/values_v1", "timestamp"): Unit(
-            unit=WireUnit.MS_OR_NS,
-            reason="Documented as Unix milliseconds, but every example row has 19 digits, "
-            "nanoseconds, as do the other index files' times. Each value is read by its "
-            "magnitude until live data shows which unit the files hold: a guess of either unit "
-            "would drop every row of the other.",
-            verified=False,
+        **_for(
+            tuple(f"{prefix}/values_v1" for prefix in ("us_indices", *_INDEX_FEEDS)),
+            ("timestamp",),
+            Unit(
+                unit=WireUnit.MS_OR_NS,
+                reason="Documented as Unix milliseconds, but every example row has 19 digits, "
+                "nanoseconds, as do the other index files' times. Each value is read by its "
+                "magnitude until live data shows which unit the files hold: a guess of either "
+                "unit would drop every row of the other.",
+                verified=False,
+            ),
         ),
     }
 )
@@ -1016,28 +1035,12 @@ OPTIONAL_FIELDS: Mapping[tuple[str, str], str] = MappingProxyType(
             (
                 "break_even_price",
                 "underlying_asset.change_to_break_even",
-                *(
-                    f"day.{key}"
-                    for key in (
-                        "open",
-                        "high",
-                        "low",
-                        "close",
-                        "previous_close",
-                        "volume",
-                        "vwap",
-                        "change",
-                        "change_percent",
-                    )
-                ),
             ),
-            "The specification marks the contract's day bar and break-even price required, but "
-            "the live run of 2026-11-03 received chain rows without them at about 10:52 New York "
-            "time: rows among the first three SPX contracts (`limit=3`) lacked every `day` "
-            "price, change, and volume field, `break_even_price`, and "
-            "`underlying_asset.change_to_break_even`, and rows among the first twenty SPY calls "
-            "(`contract_type=call&limit=20`) lacked the same `day` fields. They are kept as "
-            "optional columns, so their absence is not reported as drift.",
+            "The specification marks the contract's break-even price required, but the live run "
+            "of 2026-11-03 received chain rows without it at about 10:52 New York time: rows "
+            "among the first three SPX contracts (`limit=3`) lacked `break_even_price` and "
+            "`underlying_asset.change_to_break_even`. They are kept as optional columns, so "
+            "their absence is not reported as drift.",
         ),
     }
 )
@@ -1167,7 +1170,7 @@ _TRADE_PARTICIPANT_TIME = DescriptionFix(
     "participant timestamp; its trades (`/v3/trades/{optionsTicker}`, the stocks trades flat "
     "file) describe the same field of a trade as here.",
 )
-# Massive's futures bar dollar volume, which the WebSocket and flat-file bars misdescribe.
+# Massive's futures bar dollar volume, which the WebSocket bars misdescribe.
 _FUTURES_DOLLAR_VOLUME_TEXT = (
     "The sum of price \u00d7 size across all trades in the window, expressed in the contract's "
     "quoted price units, which are the same units as the bar's open, high, low, and close. "
@@ -1187,12 +1190,6 @@ _FUTURES_WS_DOLLAR_VOLUME = DescriptionFix(
     reason="Massive's stock text: a futures bar trades contracts, not shares, and its dollar "
     f"volume is not in US dollars. {_FUTURES_DOLLAR_VOLUME_SOURCE}",
 )
-_FUTURES_FILE_DOLLAR_VOLUME = DescriptionFix(
-    vendor="The total dollar volume of the transactions that occurred within the timeframe.",
-    text=_FUTURES_DOLLAR_VOLUME_TEXT,
-    reason="Massive's own futures bars say this sum applies no contract multiplier and is not "
-    f"a notional dollar value. {_FUTURES_DOLLAR_VOLUME_SOURCE}",
-)
 _FUTURES_PRICE = DescriptionFix(
     vendor="The price of the trade. This is the actual dollar value per whole contract of this "
     "trade. A trade of 100 contracts with a price of $2.00 would be worth a total dollar value "
@@ -1204,7 +1201,6 @@ _FUTURES_PRICE = DescriptionFix(
     "Massive's own futures bars say their prices do not include. The text is Massive's own for "
     "the futures trade price (the `futures/T` channel's `p`).",
 )
-_FUTURES_FILES = "us_futures_{venue}"
 # The unified snapshot serves every asset class, and its trade texts are the stock ones.
 _UNIFIED_SNAPSHOT = "/v3/snapshot"
 
@@ -1241,7 +1237,6 @@ DESCRIPTION_FIXES: Mapping[tuple[str, str], DescriptionFix] = MappingProxyType(
     {
         ("/v1/last/crypto/{from}/{to}", "price"): _CRYPTO_PRICE,
         **_for(CRYPTO_SNAPSHOTS, ("lastTrade.p",), _CRYPTO_PRICE),
-        ("global_crypto/trades_v1", "price"): _CRYPTO_PRICE,
         ("/v3/trades/{cryptoTicker}", "price"): DescriptionFix(
             vendor="The price of the trade in the base currency of the crypto pair.",
             text=_CRYPTO_PRICE_TEXT,
@@ -1255,7 +1250,6 @@ DESCRIPTION_FIXES: Mapping[tuple[str, str], DescriptionFix] = MappingProxyType(
         ("/v2/last/trade/{optionsTicker}", "y"): _TRADE_PARTICIPANT_TIME,
         ("/v2/last/trade/{optionsTicker}", "p"): _OPTIONS_PRICE,
         ("/v3/snapshot/options/{underlyingAsset}", "last_trade.price"): _OPTIONS_PRICE,
-        ("us_options_opra/trades_v1", "price"): _OPTIONS_PRICE,
         ("/options/v1/unusual-trades", "price"): DescriptionFix(
             vendor="The price of the trade. This is the actual dollar value per whole contract of "
             "this trade.",
@@ -1349,16 +1343,7 @@ DESCRIPTION_FIXES: Mapping[tuple[str, str], DescriptionFix] = MappingProxyType(
             ),
         ),
         **_for(("futures/A", "futures/AM"), ("dv",), _FUTURES_WS_DOLLAR_VOLUME),
-        **_for(
-            (f"{_FUTURES_FILES}/session_aggs_v1", f"{_FUTURES_FILES}/minute_aggs_v1"),
-            ("dollar_volume",),
-            _FUTURES_FILE_DOLLAR_VOLUME,
-        ),
-        **_for(
-            ("/futures/v1/trades/{ticker}", f"{_FUTURES_FILES}/trades_v1"),
-            ("price",),
-            _FUTURES_PRICE,
-        ),
+        ("/futures/v1/trades/{ticker}", "price"): _FUTURES_PRICE,
         ("/futures/v1/snapshot", "last_trade.price"): _FUTURES_PRICE,
         ("/futures/v1/snapshot", "details.product_code"): DescriptionFix(
             vendor="",
@@ -1400,29 +1385,6 @@ DESCRIPTION_FIXES: Mapping[tuple[str, str], DescriptionFix] = MappingProxyType(
             reason="An analyst rating is not an earnings event. The text is Massive's own for "
             "the same field of corporate guidance and earnings (`/benzinga/v1/guidance` and "
             "`/benzinga/v1/earnings` `importance`), which names no kind of event.",
-        ),
-        **_for(
-            (
-                "/options/v1/analytics/underlying",
-                "/options/v1/analytics/strike",
-                "/options/v1/analytics/expiration",
-            ),
-            ("date",),
-            DescriptionFix(
-                vendor="The trading date the values apply to (formatted as YYYY-MM-DD). Open "
-                "interest is as published the morning of date, for the prior trading day's "
-                "close. Greeks are from 15 minutes before the close on date.",
-                text="The trading session the values apply to (formatted as YYYY-MM-DD). Open "
-                "interest is for this session, published the next morning. Greeks are from 15 "
-                "minutes before the close on date.",
-                reason="Massive's own page for each endpoint contradicts it: 'The `date` field "
-                "is the trading session each figure is for. Open interest is published each "
-                "morning for the prior session'. A live read agrees with the page: on the "
-                "evening of 2026-11-30 the latest `date` was 2026-11-27, and AAPL's exposure "
-                "open interest for 2026-11-27, 5,448,917, is the figure "
-                "`/options/v1/open-interest/underlying` gives for 2026-11-27, not for an "
-                "earlier day.",
-            ),
         ),
     }
 )
@@ -1477,9 +1439,18 @@ _NS_FILTER = Unit(
     reason="Documented as 'a YYYY-MM-DD date or a nanosecond Unix timestamp'.",
 )
 
+_BENZINGA_CALL_TIME = Unit(
+    unit=None,
+    reason="Accepts 'yyyy-mm-dd' or ISO 8601 text; its integer form is documented as "
+    "microseconds for the calls and transcripts and milliseconds for the live transcripts, so "
+    "it is sent as text, as the other Benzinga times are.",
+)
+
 PARAM_UNITS: Mapping[tuple[str, str], Unit] = MappingProxyType(
     {
-        **_for(("/options/v1/admin-messages",), ("timestamp",), _NS_FILTER),
+        **_for(
+            ("/options/v1/admin-messages", "/options/v1/flex-trades"), ("timestamp",), _NS_FILTER
+        ),
         **_for(("/options/v1/unusual-trades",), ("sip_timestamp",), _NS_FILTER),
         **_for(
             (
@@ -1529,6 +1500,12 @@ PARAM_UNITS: Mapping[tuple[str, str], Unit] = MappingProxyType(
                 "as seconds on some paths and nanoseconds on others, so it is sent as text.",
             ),
         ),
+        **_for(
+            ("/benzinga/v1/calls", "/benzinga/v1/transcripts"),
+            ("last_updated", "start_time"),
+            _BENZINGA_CALL_TIME,
+        ),
+        ("/benzinga/v1/live-transcripts", "last_updated"): _BENZINGA_CALL_TIME,
     }
 )
 """`(path, base parameter)` to the unit of a timestamp-like string parameter."""
@@ -1887,6 +1864,12 @@ _UNIFIED = "/v3/snapshot"
 _INDICES = "/v3/snapshot/indices"
 _FUTURES = "/futures/v1/snapshot"
 _CONVERSION = "/v1/conversion/{from}/{to}"
+_FLEX_ID = (
+    "Massive describes a FLEX trade's id, on both transports, as \"The unique identifier for this "
+    "print, composed of the SIP timestamp and the sequence number. Matches the id of the admin "
+    "message it was parsed from.\", so it is the admin message's `MessageId`, and the two "
+    "datasets join on it."
+)
 
 _OPTION_DETAILS = Spelling(
     long_name="",
@@ -2122,6 +2105,21 @@ SPELLINGS: Mapping[tuple[str, str], Spelling] = MappingProxyType(
             "message: the REST `id` is documented as composed of the SIP timestamp and the "
             "sequence number, the stream's `q`. Both are nanosecond integers. The stream's `t` "
             "is already `SipTimestamp`, the name Massive spells `sip_timestamp` for an options "
+            "trade's SIP time.",
+        ),
+        ("/options/v1/flex-trades", "id"): Spelling(
+            long_name="message_id", source="options/AD `i`", reason=_FLEX_ID, whole_key=True
+        ),
+        ("options/FT", "i"): Spelling(
+            long_name="message_id", source="options/AD `i`", reason=_FLEX_ID, whole_key=True
+        ),
+        ("/options/v1/flex-trades", "timestamp"): Spelling(
+            long_name="sip_timestamp",
+            source="/v3/trades/{optionsTicker} `sip_timestamp`",
+            reason="The FLEX trades' `timestamp` carries the admin messages' text, \"The SIP "
+            'timestamp in Unix nanoseconds.", and each print is parsed from one admin message, '
+            "whose `id`, composed of that time and the sequence number, it shares. It takes the "
+            "admin messages' column, the name Massive spells `sip_timestamp` for an options "
             "trade's SIP time.",
         ),
         **{

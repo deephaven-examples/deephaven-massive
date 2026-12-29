@@ -1883,6 +1883,206 @@
     ]
    }
   },
+  "/options/FT": {
+   "get": {
+    "summary": "Flex Trades",
+    "description": "Stream real-time Flex (Flexible Exchange) option trades, parsed from the OPRA administrative feed into structured records. Subscribe with `FT.*` to receive Flex trades for all underlyings, or `FT.{underlying_ticker}` for a single underlying (e.g., `FT.SPY`).\n\nFlex options are customized, exchange-traded options contracts that let counterparties negotiate non-standard terms — such as the strike price, expiration date, exercise style, and settlement type — beyond what standard listed options offer. Each Flex print arrives as a single record, with the legs of a multi-leg package sharing a package header.\n\nThe feed is keyed by underlying ticker, so a package header whose legs span several underlyings reaches `FT.*` only.\n",
+    "parameters": [
+     {
+      "name": "ticker",
+      "in": "query",
+      "description": "Specify an underlying ticker or use * to subscribe to FLEX trades for all underlyings.\nTo subscribe to more than one underlying, send a comma separated list with the channel prefix on each entry, for example `FT.SPY,FT.XSP`.\nA package header whose legs span several underlyings has no single underlying key and is delivered on the * subscription only.\n",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "/^([a-zA-Z]+)$/"
+      },
+      "example": "*"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "The WebSocket message for a Flex trade event.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "ev": {
+           "enum": [
+            "FT"
+           ],
+           "description": "The event type."
+          },
+          "i": {
+           "type": "string",
+           "description": "The unique identifier for this print, composed of the SIP timestamp and the sequence number. Matches the id of the admin message it was parsed from."
+          },
+          "t": {
+           "type": "integer",
+           "description": "The SIP timestamp in Unix nanoseconds."
+          },
+          "q": {
+           "type": "integer",
+           "description": "The sequence number represents the sequence in which events happened. These are increasing and unique, but will not always be sequential (e.g., 1, 2, 6, 9, 10, 11)."
+          },
+          "x": {
+           "type": "integer",
+           "description": "The exchange ID. See <a target=\"_blank\" href=\"https://massive.com/docs/rest/options/market-operations/exchanges\" alt=\"Exchanges\">Exchanges</a> for Massive's mapping of exchange IDs."
+          },
+          "sym": {
+           "type": "string",
+           "description": "The underlying symbol as printed by the exchange."
+          },
+          "mt": {
+           "type": "string",
+           "description": "Whether the print reports a trade or cancels one. Possible values: last_sale, cancel."
+          },
+          "rec": {
+           "type": "string",
+           "description": "The record's role in a Flex print. Possible values: single_leg (a standalone Flex trade), package (the header of a multi-leg package, carrying the net package price), package_leg (one Flex leg of a package)."
+          },
+          "k": {
+           "type": "number",
+           "description": "The strike price, in dollars, or in percent of the underlying close when pf is percent. Omitted on package headers."
+          },
+          "ct": {
+           "type": "string",
+           "description": "Possible values: call, put. Omitted on package headers."
+          },
+          "exp": {
+           "type": "string",
+           "description": "The contract expiration date (formatted as YYYY-MM-DD). Omitted on package headers."
+          },
+          "st": {
+           "type": "string",
+           "description": "Possible values: am, pm. Omitted on a package header whose legs mix settlements."
+          },
+          "es": {
+           "type": "string",
+           "description": "Possible values: american, european. Omitted on a package header whose legs mix exercise styles."
+          },
+          "s": {
+           "type": "integer",
+           "description": "The number of contracts. On a package header, the package quantity; a leg's size may differ from it in ratio packages."
+          },
+          "p": {
+           "type": "number",
+           "description": "The premium as printed. On a package header, the net package price, which may be negative."
+          },
+          "pf": {
+           "type": "string",
+           "description": "How p and k are expressed. Possible values: dollars, percent (of the underlying's closing value). Omitted on package headers."
+          },
+          "cs": {
+           "type": "string",
+           "description": "The OCC clearing symbol as printed (e.g., 4SPY). Omitted on package headers."
+          },
+          "pty": {
+           "type": "string",
+           "description": "Possible values: standard, delta_adjusted_initial (an intraday DAC print), delta_adjusted_final (the after-close ADJ print of a DAC trade), percent_adjusted (the after-close ADJ% print of a percent trade). Omitted on package headers."
+          },
+          "d": {
+           "type": "number",
+           "description": "The delta of a DAC or ADJ print."
+          },
+          "rp": {
+           "type": "number",
+           "description": "The underlying reference price of a DAC or ADJ print."
+          },
+          "cp": {
+           "type": "number",
+           "description": "The underlying closing price on an ADJ or ADJ% print."
+          },
+          "fp": {
+           "type": "number",
+           "description": "The final dollar premium of an ADJ or ADJ% print: p + (cp - rp) * d for ADJ, the printed dollar price for ADJ%. Omitted when the per-leg result is not a real premium — on legs of a package that shares one delta across every leg, and when the result is negative."
+          },
+          "dk": {
+           "type": "number",
+           "description": "The strike price converted to dollars on an ADJ% print."
+          },
+          "lc": {
+           "type": "integer",
+           "description": "The total number of legs in the package, including standard (listed) option and equity legs that are not printed as Flex text. Set on package headers and legs."
+          },
+          "slc": {
+           "type": "integer",
+           "description": "The number of package legs that are standard (listed) options, reported as regular trades rather than Flex prints. Set on package headers only."
+          },
+          "elc": {
+           "type": "integer",
+           "description": "The number of package legs that are stock trades, not reported as Flex prints. Set on package headers only."
+          },
+          "pid": {
+           "type": "string",
+           "description": "The id of the package header. Set on package headers and their legs, including the after-close ADJ print of a leg. When the exchange prints the same header twice and splits the legs between the copies, only the first header is returned and all legs carry its id."
+          },
+          "ln": {
+           "type": "integer",
+           "description": "The position of the leg in its package, starting at 1. Set on package legs only."
+          },
+          "aid": {
+           "type": "string",
+           "description": "On an ADJ or ADJ% print, the id of the intraday print it adjusts."
+          },
+          "cid": {
+           "type": "string",
+           "description": "On a cancel, the id of the print it cancels."
+          },
+          "m": {
+           "type": "string",
+           "description": "The administrative message text as distributed by OPRA."
+          },
+          "rt": {
+           "type": "boolean",
+           "description": "True if this record was retransmitted. Omitted when false."
+          }
+         }
+        },
+        "example": {
+         "ev": "FT",
+         "i": "1792854000000000001-1",
+         "t": 1792854000000000000,
+         "q": 1,
+         "x": 302,
+         "sym": "XSP",
+         "mt": "last_sale",
+         "rec": "single_leg",
+         "k": 781.15,
+         "ct": "put",
+         "exp": "2028-10-18",
+         "st": "pm",
+         "es": "european",
+         "s": 8,
+         "p": 58.19,
+         "pf": "dollars",
+         "cs": "4XSP",
+         "pty": "delta_adjusted_initial",
+         "d": -0.3638,
+         "rp": 763.19,
+         "m": "TEXT CFLEX XSP LST 781.15P PM EUR 10/18/2028 8 @ 58.19 4XSP DAC -0.3638 763.19"
+        }
+       }
+      }
+     }
+    },
+    "x-polygon-entitlement-data-type": {
+     "name": "flex-trades",
+     "description": "FLEX trades and admin messages"
+    },
+    "x-polygon-entitlement-market-type": {
+     "name": "options",
+     "description": "Options data"
+    },
+    "x-polygon-entitlement-allowed-timeframes": [
+     {
+      "name": "realtime",
+      "description": "Real Time Data"
+     }
+    ]
+   }
+  },
   "/business/options/FMV": {
    "get": {
     "summary": "Fair Market Value",
@@ -5438,6 +5638,141 @@
      }
     }
    },
+   "OptionFlexTradeEvent": {
+    "type": "object",
+    "properties": {
+     "ev": {
+      "enum": [
+       "FT"
+      ],
+      "description": "The event type."
+     },
+     "i": {
+      "type": "string",
+      "description": "The unique identifier for this print, composed of the SIP timestamp and the sequence number. Matches the id of the admin message it was parsed from."
+     },
+     "t": {
+      "type": "integer",
+      "description": "The SIP timestamp in Unix nanoseconds."
+     },
+     "q": {
+      "type": "integer",
+      "description": "The sequence number represents the sequence in which events happened. These are increasing and unique, but will not always be sequential (e.g., 1, 2, 6, 9, 10, 11)."
+     },
+     "x": {
+      "type": "integer",
+      "description": "The exchange ID. See <a target=\"_blank\" href=\"https://massive.com/docs/rest/options/market-operations/exchanges\" alt=\"Exchanges\">Exchanges</a> for Massive's mapping of exchange IDs."
+     },
+     "sym": {
+      "type": "string",
+      "description": "The underlying symbol as printed by the exchange."
+     },
+     "mt": {
+      "type": "string",
+      "description": "Whether the print reports a trade or cancels one. Possible values: last_sale, cancel."
+     },
+     "rec": {
+      "type": "string",
+      "description": "The record's role in a Flex print. Possible values: single_leg (a standalone Flex trade), package (the header of a multi-leg package, carrying the net package price), package_leg (one Flex leg of a package)."
+     },
+     "k": {
+      "type": "number",
+      "description": "The strike price, in dollars, or in percent of the underlying close when pf is percent. Omitted on package headers."
+     },
+     "ct": {
+      "type": "string",
+      "description": "Possible values: call, put. Omitted on package headers."
+     },
+     "exp": {
+      "type": "string",
+      "description": "The contract expiration date (formatted as YYYY-MM-DD). Omitted on package headers."
+     },
+     "st": {
+      "type": "string",
+      "description": "Possible values: am, pm. Omitted on a package header whose legs mix settlements."
+     },
+     "es": {
+      "type": "string",
+      "description": "Possible values: american, european. Omitted on a package header whose legs mix exercise styles."
+     },
+     "s": {
+      "type": "integer",
+      "description": "The number of contracts. On a package header, the package quantity; a leg's size may differ from it in ratio packages."
+     },
+     "p": {
+      "type": "number",
+      "description": "The premium as printed. On a package header, the net package price, which may be negative."
+     },
+     "pf": {
+      "type": "string",
+      "description": "How p and k are expressed. Possible values: dollars, percent (of the underlying's closing value). Omitted on package headers."
+     },
+     "cs": {
+      "type": "string",
+      "description": "The OCC clearing symbol as printed (e.g., 4SPY). Omitted on package headers."
+     },
+     "pty": {
+      "type": "string",
+      "description": "Possible values: standard, delta_adjusted_initial (an intraday DAC print), delta_adjusted_final (the after-close ADJ print of a DAC trade), percent_adjusted (the after-close ADJ% print of a percent trade). Omitted on package headers."
+     },
+     "d": {
+      "type": "number",
+      "description": "The delta of a DAC or ADJ print."
+     },
+     "rp": {
+      "type": "number",
+      "description": "The underlying reference price of a DAC or ADJ print."
+     },
+     "cp": {
+      "type": "number",
+      "description": "The underlying closing price on an ADJ or ADJ% print."
+     },
+     "fp": {
+      "type": "number",
+      "description": "The final dollar premium of an ADJ or ADJ% print: p + (cp - rp) * d for ADJ, the printed dollar price for ADJ%. Omitted when the per-leg result is not a real premium — on legs of a package that shares one delta across every leg, and when the result is negative."
+     },
+     "dk": {
+      "type": "number",
+      "description": "The strike price converted to dollars on an ADJ% print."
+     },
+     "lc": {
+      "type": "integer",
+      "description": "The total number of legs in the package, including standard (listed) option and equity legs that are not printed as Flex text. Set on package headers and legs."
+     },
+     "slc": {
+      "type": "integer",
+      "description": "The number of package legs that are standard (listed) options, reported as regular trades rather than Flex prints. Set on package headers only."
+     },
+     "elc": {
+      "type": "integer",
+      "description": "The number of package legs that are stock trades, not reported as Flex prints. Set on package headers only."
+     },
+     "pid": {
+      "type": "string",
+      "description": "The id of the package header. Set on package headers and their legs, including the after-close ADJ print of a leg. When the exchange prints the same header twice and splits the legs between the copies, only the first header is returned and all legs carry its id."
+     },
+     "ln": {
+      "type": "integer",
+      "description": "The position of the leg in its package, starting at 1. Set on package legs only."
+     },
+     "aid": {
+      "type": "string",
+      "description": "On an ADJ or ADJ% print, the id of the intraday print it adjusts."
+     },
+     "cid": {
+      "type": "string",
+      "description": "On a cancel, the id of the print it cancels."
+     },
+     "m": {
+      "type": "string",
+      "description": "The administrative message text as distributed by OPRA."
+     },
+     "rt": {
+      "type": "boolean",
+      "description": "True if this record was retransmitted. Omitted when false."
+     }
+    }
+   },
    "OptionSymbol": {
     "type": "string",
     "description": "The ticker symbol for the given option contract."
@@ -6519,6 +6854,17 @@
     "schema": {
      "type": "string",
      "pattern": "/^([0-9]+)$/"
+    },
+    "example": "*"
+   },
+   "OptionsFlexTradesTickerParam": {
+    "name": "ticker",
+    "in": "query",
+    "description": "Specify an underlying ticker or use * to subscribe to FLEX trades for all underlyings.\nTo subscribe to more than one underlying, send a comma separated list with the channel prefix on each entry, for example `FT.SPY,FT.XSP`.\nA package header whose legs span several underlyings has no single underlying key and is delivered on the * subscription only.\n",
+    "required": true,
+    "schema": {
+     "type": "string",
+     "pattern": "/^([a-zA-Z]+)$/"
     },
     "example": "*"
    },

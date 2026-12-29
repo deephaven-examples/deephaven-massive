@@ -7,8 +7,8 @@ to do instead.
 1. I bought Stocks Starter and Options Advanced from Massive, and nothing else.
 2. When my watchlist holds a ticker that isn't spelled the way Massive spells it, fail at once
    instead of skipping it.
-3. I have Stocks Business and Indices Business, and nothing else. Stream index values from
-   `business.massive.com`.
+3. I have Stocks Business and Indices Advanced, and nothing else. Massive support told me to stream
+   index values from `business.massive.com`.
 4. My company's network sends every connection through a proxy at
    `http://proxy.example.com:8080`.
 5. Live tables should ride out up to 10 minutes of lost connection before they fail.

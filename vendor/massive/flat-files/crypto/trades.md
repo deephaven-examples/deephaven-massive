@@ -20,7 +20,7 @@ Tick-level trades with nanosecond timestamps across an expansive set of crypto p
 | `exchange` | integer | The exchange ID. See Exchanges (https://massive.com/docs/rest/crypto/market-operations/exchanges) for Massive's mapping of exchange IDs. |
 | `id` | string | The Trade ID which uniquely identifies a trade. These are unique per combination of ticker, exchange, and TRF. For example: A trade for AAPL executed on NYSE and a trade for AAPL executed on NASDAQ could potentially have the same Trade ID. |
 | `participant_timestamp` | integer | The nanosecond accuracy Participant/Exchange Unix Timestamp. This is the timestamp of when the trade was actually generated at the exchange. |
-| `price` | number | The price of the trade. This is the actual dollar value per whole share of this trade. A trade of 100 shares with a price of $2.00 would be worth a total dollar value of $200.00. |
+| `price` | number | The price of the trade, quoted in the pair's second symbol. For X:ETH-BTC the price is in BTC, not US dollars. The total value of a trade is the price multiplied by the size, with no contract multiplier. |
 | `size` | number | The size of a trade (also known as volume). |
 | `ticker` | string | The exchange symbol that this item is traded under. |
 

@@ -49,7 +49,7 @@ How recent the data is on each of Massive's plans, and how far back its history 
 | Column | Type | Description |
 | --- | --- | --- |
 | `Symbol` | String | The row's instrument, as Massive's ticker. From REST `underlying_ticker`: "The ticker of the underlying asset (e.g., AAPL). The values cover every root on the underlying asset." The underlying, with its `I:` prefix for an index (`I:SPX`), as in `m.options.contracts()`. If Massive's [All Contracts](https://massive.com/docs/rest/options/contracts/all-contracts) list can't say whether a ticker is an index, the library leaves its rows out and lists them in `m.problems()` as `unreadable_symbols`. A ticker that names both a stock and an index (`DJT`) is classified by the first contract Massive lists for it, and the library can't tell whether Massive's row counts the stock's options, the index's, or both. A watchlist gets a row only under the spelling the library gives it: its row under the other spelling is left out, as an `unrequested_symbols` problem. |
-| `Date` | String | The trading session the values apply to (formatted as YYYY-MM-DD). Open interest is for this session, published the next morning. Greeks are from 15 minutes before the close on date. |
+| `Date` | String | The trading date the values apply to (formatted as YYYY-MM-DD). Open interest is as published the morning of date, for the prior trading day's close. Greeks are from 15 minutes before the close on date. |
 | `DeltaExposure` | double | Delta exposure in dollars: the sum of open interest x 100 x delta x underlying_price. Put deltas are negative. Null if no contract has Greeks. |
 | `ExcludedOpenInterest` | long | Open interest of binary options and of the contracts that do not have a standard deliverable of 100 shares, for example contracts adjusted after a corporate action. These contracts are not in any other field. |
 | `GammaExposure` | double | Net gamma exposure in dollars per 1% move of the underlying price: the sum of open interest x 100 x gamma x underlying_price² x 0.01, with calls positive and puts negative. Null if no contract has Greeks. |
@@ -94,4 +94,4 @@ The Massive field behind each column, by source. An empty cell means the source 
 
 ---
 
-The plan tables and most column descriptions are Massive's, from its documentation as fetched on 2026-12-01, with a few corrected where Massive's are wrong. The library writes its own descriptions of the columns it names or computes, such as `Symbol` and `TimestampInsert`.
+The plan tables and most column descriptions are Massive's, from its documentation as fetched on 2026-12-29, with a few corrected where Massive's are wrong. The library writes its own descriptions of the columns it names or computes, such as `Symbol` and `TimestampInsert`.

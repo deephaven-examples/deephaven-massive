@@ -76,7 +76,24 @@ Use Cases: Trading schedule adjustments, integrated holiday calendars, operation
 
 | Plan | Access |
 | --- | --- |
-| Indices Business | Included |
+| Cboe Main Feed (Real-Time) | Included |
+| Cboe FTSE Feed (Real-Time) | Included |
+| Cboe MSCI Feed (Real-Time) | Included |
+| Cboe CCCY Feed (Real-Time) | Included |
+| Cboe iNAV Feed (Real-Time) | Included |
+| Cboe All Channels Feed (Real-Time) | Included |
+| Cboe Morningstar Feed (Real-Time) | Included |
+| Nasdaq GIDS Feed (Real-Time) | Included |
+| CME Dow Jones Feed (Real-Time) | Included |
+| Cboe Main Feed (Delayed) | Included |
+| Cboe FTSE Feed (Delayed) | Included |
+| Cboe MSCI Feed (Delayed) | Included |
+| Cboe CCCY Feed (Delayed) | Included |
+| Cboe iNAV Feed (Delayed) | Included |
+| Cboe All Channels Feed (Delayed) | Included |
+| Cboe Morningstar Feed (Delayed) | Included |
+| Nasdaq GIDS Feed (Delayed) | Included |
+| CME Dow Jones Feed (Delayed) | Included |
 
 ## Plan Recency
 
@@ -94,7 +111,24 @@ Use Cases: Trading schedule adjustments, integrated holiday calendars, operation
 
 | Plan | Recency |
 | --- | --- |
-| Indices Business | Updated as needed |
+| Cboe Main Feed (Real-Time) | Updated as needed |
+| Cboe FTSE Feed (Real-Time) | Updated as needed |
+| Cboe MSCI Feed (Real-Time) | Updated as needed |
+| Cboe CCCY Feed (Real-Time) | Updated as needed |
+| Cboe iNAV Feed (Real-Time) | Updated as needed |
+| Cboe All Channels Feed (Real-Time) | Updated as needed |
+| Cboe Morningstar Feed (Real-Time) | Updated as needed |
+| Nasdaq GIDS Feed (Real-Time) | Updated as needed |
+| CME Dow Jones Feed (Real-Time) | Updated as needed |
+| Cboe Main Feed (Delayed) | Updated as needed |
+| Cboe FTSE Feed (Delayed) | Updated as needed |
+| Cboe MSCI Feed (Delayed) | Updated as needed |
+| Cboe CCCY Feed (Delayed) | Updated as needed |
+| Cboe iNAV Feed (Delayed) | Updated as needed |
+| Cboe All Channels Feed (Delayed) | Updated as needed |
+| Cboe Morningstar Feed (Delayed) | Updated as needed |
+| Nasdaq GIDS Feed (Delayed) | Updated as needed |
+| CME Dow Jones Feed (Delayed) | Updated as needed |
 
 ## Plan History
 

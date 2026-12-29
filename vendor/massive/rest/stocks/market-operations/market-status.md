@@ -9,7 +9,7 @@
 
 **Description:**
 
-Retrieve the current trading status for various exchanges and overall financial markets. This endpoint provides real-time indicators of whether markets are open, closed, or operating in pre-market/after-hours sessions, along with timing details for the current or upcoming trading periods.
+Retrieve the current trading status for various exchanges and overall financial markets. This endpoint provides real-time indicators of whether markets are open, closed, or operating in pre-market, after-hours, or overnight sessions, along with timing details for the current or upcoming trading periods.
 
 Use Cases: Real-time monitoring, algorithm scheduling, UI updates, and operational planning.
 

@@ -36,7 +36,24 @@ How recent the data is on each of Massive's plans, and how far back its history 
 | Indices Basic | Updated as needed |
 | Indices Starter | Updated as needed |
 | Indices Advanced | Updated as needed |
-| Indices Business | Updated as needed |
+| Cboe Main Feed (Real-Time) | Updated as needed |
+| Cboe FTSE Feed (Real-Time) | Updated as needed |
+| Cboe MSCI Feed (Real-Time) | Updated as needed |
+| Cboe CCCY Feed (Real-Time) | Updated as needed |
+| Cboe iNAV Feed (Real-Time) | Updated as needed |
+| Cboe All Channels Feed (Real-Time) | Updated as needed |
+| Cboe Morningstar Feed (Real-Time) | Updated as needed |
+| Nasdaq GIDS Feed (Real-Time) | Updated as needed |
+| CME Dow Jones Feed (Real-Time) | Updated as needed |
+| Cboe Main Feed (Delayed) | Updated as needed |
+| Cboe FTSE Feed (Delayed) | Updated as needed |
+| Cboe MSCI Feed (Delayed) | Updated as needed |
+| Cboe CCCY Feed (Delayed) | Updated as needed |
+| Cboe iNAV Feed (Delayed) | Updated as needed |
+| Cboe All Channels Feed (Delayed) | Updated as needed |
+| Cboe Morningstar Feed (Delayed) | Updated as needed |
+| Nasdaq GIDS Feed (Delayed) | Updated as needed |
+| CME Dow Jones Feed (Delayed) | Updated as needed |
 | Options Basic | Updated as needed |
 | Options Starter | Updated as needed |
 | Options Developer | Updated as needed |
@@ -88,4 +105,4 @@ The Massive field behind each column, by source. An empty cell means the source 
 
 ---
 
-The plan tables and most column descriptions are Massive's, from its documentation as fetched on 2026-12-01, with a few corrected where Massive's are wrong. The library writes its own descriptions of the columns it names or computes, such as `Symbol` and `TimestampInsert`.
+The plan tables and most column descriptions are Massive's, from its documentation as fetched on 2026-12-29, with a few corrected where Massive's are wrong. The library writes its own descriptions of the columns it names or computes, such as `Symbol` and `TimestampInsert`.

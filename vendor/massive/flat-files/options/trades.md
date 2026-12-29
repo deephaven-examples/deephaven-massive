@@ -19,7 +19,7 @@ Tick-level trades with nanosecond timestamps from all U.S. options markets inclu
 | `conditions` | integer | A list of condition codes. If there are multiple conditions, they will appear in quotations, separated by commas. See Trade Conditions (https://massive.com/knowledge-base/article/stock-trade-conditions) for Massive’s definitions of each condition. |
 | `correction` | integer | The trade correction indicator. |
 | `exchange` | integer | The exchange ID. See Exchanges (https://massive.com/docs/rest/stocks/market-operations/exchanges) for Massive's mapping of exchange IDs. |
-| `price` | number | The price of the trade. This is the actual dollar value per whole share of this trade. A trade of 100 shares with a price of $2.00 would be worth a total dollar value of $200.00. |
+| `price` | number | The price of the trade. This is the price per share of the underlying, so the total dollar value of a trade is the price multiplied by the size and by the contract multiplier, which is typically 100 shares per contract. |
 | `sip_timestamp` | integer | The nanosecond accuracy SIP Unix Timestamp. This is the timestamp of when the SIP received this trade from the exchange which produced it. |
 | `size` | number | The size of a trade (also known as volume). |
 | `ticker` | string | The exchange symbol that this item is traded under. |

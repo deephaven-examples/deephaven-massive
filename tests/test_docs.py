@@ -793,7 +793,7 @@ def test_the_settings_pages_shape_example_loads_each_form(
     # A list, a single value, and the one mapping.
     assert config.delayed_subscriptions == {dm.Subscription.STOCKS, dm.Subscription.OPTIONS}
     assert config.max_outage == 600
-    assert config.websocket_hosts == {dm.AssetClass.INDICES: "business.massive.com"}
+    assert config.websocket_hosts == {dm.AssetClass.INDICES: "socket.massive.com"}
 
 
 def test_the_settings_pages_complete_example_sets_every_setting(
@@ -808,7 +808,7 @@ def test_the_settings_pages_complete_example_sets_every_setting(
     settings = {f.name for f in dataclasses.fields(dm.MassiveConfig)} - credentials
     assert set(re.findall(r"^(\w+):", text, re.MULTILINE)) == settings
     assert config.delayed_subscriptions == {dm.Subscription.STOCKS, dm.Subscription.OPTIONS}
-    assert config.websocket_hosts == {dm.AssetClass.INDICES: "business.massive.com"}
+    assert config.websocket_hosts == {dm.AssetClass.INDICES: "socket.massive.com"}
     assert config.on_error.noncanonical_symbols is dm.OnError.RAISE
 
 

@@ -9,7 +9,6 @@
 
 | Feed | URL |
 | --- | --- |
-| Delayed | `wss://delayed.massive.com/indices` |
 | Real-Time | `wss://socket.massive.com/indices` |
 
 Connect to the URL for the feed that your plan includes. See the plan table below.
@@ -94,7 +93,15 @@ Use Cases: Real-time monitoring, dynamic charting, intraday trend analysis, mark
 
 | Plan | Access |
 | --- | --- |
-| Indices Business | Included |
+| Cboe Main Feed (Real-Time) | Included |
+| Cboe FTSE Feed (Real-Time) | Included |
+| Cboe MSCI Feed (Real-Time) | Included |
+| Cboe CCCY Feed (Real-Time) | Included |
+| Cboe iNAV Feed (Real-Time) | Included |
+| Cboe All Channels Feed (Real-Time) | Included |
+| Cboe Morningstar Feed (Real-Time) | Included |
+| Nasdaq GIDS Feed (Real-Time) | Included |
+| CME Dow Jones Feed (Real-Time) | Included |
 
 ## Plan Recency
 
@@ -112,7 +119,15 @@ Use Cases: Real-time monitoring, dynamic charting, intraday trend analysis, mark
 
 | Plan | Recency |
 | --- | --- |
-| Indices Business | Real-time |
+| Cboe Main Feed (Real-Time) | Real-time |
+| Cboe FTSE Feed (Real-Time) | Real-time |
+| Cboe MSCI Feed (Real-Time) | Real-time |
+| Cboe CCCY Feed (Real-Time) | Real-time |
+| Cboe iNAV Feed (Real-Time) | Real-time |
+| Cboe All Channels Feed (Real-Time) | Real-time |
+| Cboe Morningstar Feed (Real-Time) | Real-time |
+| Nasdaq GIDS Feed (Real-Time) | Real-time |
+| CME Dow Jones Feed (Real-Time) | Real-time |
 
 ## Plan History
 

@@ -12,6 +12,22 @@ At Massive, we provide real-time streaming access to index values and aggregates
 | [Aggregates (Per Second)](https://massive.com/docs/websocket/indices/aggregates-per-second.md) | Stream second-by-second aggregated OHLC (Open, High, Low, Close) for a specified index via WebSocket. These aggregates update continuously in Eastern Time (ET) and capture changes in the index’s values. Unlike stocks or options, index aggregates are derived from index values rather than individual trades. If no new index updates occur within a given minute, no bar is emitted. By providing an ongoing feed of updated market snapshots, this endpoint enables users to track intraday index movements, refine analysis, and power real-time market visualizations. Use Cases: Real-time monitoring, dynamic charting, intraday trend analysis, market research. | `WS /indices/A` |
 | [Value](https://massive.com/docs/websocket/indices/value.md) | Stream real-time index value updates for specified index tickers via WebSocket. Each message provides the index’s current value and timestamp, allowing users to monitor fluctuations in key market benchmarks or sectors throughout the trading session. This continuous feed supports live market analysis, trend identification, and integration of index-based signals into trading strategies and research. Use Cases: Market analysis, trend detection, portfolio benchmarking, trading strategy refinement. | `WS /indices/V` |
 
+## Index feeds
+
+Indices websocket feeds include data from the following index feeds.
+
+- Cboe Main
+- Cboe Global Indices (CGI)
+- Cboe FTSE
+- Cboe MSCI
+- Cboe CCCY
+- Cboe iNAV
+- Cboe Morningstar
+- Nasdaq GIDS
+- CME Dow Jones
+
+Business users subscribe to each index feed separately, while individual plans include access to data from all feeds.
+
 ## Market Hours and Timezone
 
 Indices typically update during the primary hours of the markets they represent, most often aligned with U.S. equity trading sessions in Eastern Time (ET):

@@ -380,7 +380,7 @@ DAILY_OPEN_CLOSE: Final = DatasetSpec(
     per_symbol=True,
     row_times=RowTimes.DAY,
     column_notes=adjustment_notes(
-        ("Open", "High", "Low", "Close", "PreMarket", "AfterHours"), ("Volume",)
+        ("Open", "High", "Low", "Close", "PreMarket", "AfterHours", "OvernightTrading"), ("Volume",)
     ),
 )
 
@@ -395,7 +395,7 @@ _ROOT_UNDERLYING_NOTE: Final = (
 
 OPEN_INTEREST: Final = DatasetSpec(
     name="options.open_interest",
-    summary="The open interest of each US-listed options contract at the end of each trading day.",
+    summary="The open interest of each US-listed options contract, published each trading morning.",
     asset_class=AssetClass.OPTIONS,
     fetch_path=_OPEN_INTEREST,
     # The row's day is Massive's `date`, so a row without one is withheld, as a daily summary's.
@@ -425,8 +425,7 @@ _UNDERLYING_SYMBOL_NOTE: Final = (
 
 OPEN_INTEREST_BY_UNDERLYING: Final = DatasetSpec(
     name="options.open_interest_by_underlying",
-    summary="Each underlying's open interest at the end of each trading day, calls and puts split "
-    "out.",
+    summary="Each underlying's open interest, published each trading morning, with calls and puts.",
     # Options data, charged to the options subscription; the symbols are the underlyings,
     # stocks and indices, whose grammar `index_prefix` selects (`DatasetSpec.symbols_class`).
     asset_class=AssetClass.OPTIONS,
@@ -512,8 +511,8 @@ EXPOSURE_BY_UNDERLYING: Final = _exposure(
     # A live read of both datasets for one underlying and day gave one figure for one date.
     column_notes=dict.fromkeys(
         ("OpenInterest", "OpenInterestCalls", "OpenInterestPuts"),
-        "`m.options.open_interest_by_underlying()` gives the same session's open interest the "
-        "same `Date`, so for an underlying whose `ExcludedOpenInterest` is 0 the two match.",
+        "`m.options.open_interest_by_underlying()` gives the same figure the same "
+        "`Date`, so for an underlying whose `ExcludedOpenInterest` is 0 the two match.",
     ),
 )
 EXPOSURE_BY_STRIKE: Final = _exposure(
@@ -1407,12 +1406,13 @@ class OptionsNamespace(Namespace):
         filters: Mapping[str, FilterValue] | None = None,
         on_error: ErrorPolicy | None = None,
     ) -> FetchQuery:
-        """The open interest of each US-listed options contract at the end of each trading day.
+        """The open interest of each US-listed options contract, published each trading morning.
 
-        Each row holds one contract's open interest on one trading day, as OPRA reports it, with
-        the contract's type, expiration, strike, OCC root, and underlying. Massive publishes a
-        day's figures the next morning, so the latest `Date` is the previous trading day. Leave
-        out `symbols` and narrow by `root`, `contract_type`, or `filters` to read many contracts.
+        Each row holds one contract's open interest, as OPRA reports it, with the contract's
+        type, expiration, strike, OCC root, and underlying. `Date` is the trading day OPRA
+        published the figure, in the morning, so it counts the contracts open at the previous
+        trading day's close. Leave out `symbols` and narrow by `root`, `contract_type`, or
+        `filters` to read many contracts.
 
         `Underlying` is Massive's ticker, with `I:` for an index (`I:SPX`), as in
         `m.options.contracts()`. To tell which roots are on an index, a session reads Massive's
@@ -1489,11 +1489,12 @@ class OptionsNamespace(Namespace):
         filters: Mapping[str, FilterValue] | None = None,
         on_error: ErrorPolicy | None = None,
     ) -> FetchQuery:
-        """Each underlying's open interest at the end of each trading day, calls and puts split out.
+        """Each underlying's open interest, published each trading morning, with calls and puts.
 
-        Each row holds one underlying's open interest on one trading day. The total covers
-        every root on the underlying, so `SPX` includes `SPXW`. Massive publishes a day's
-        figures the next morning, so the latest `Date` is the previous trading day.
+        Each row holds one underlying's open interest. The total covers every root on the
+        underlying, so `SPX` includes `SPXW`. `Date` is the trading day OPRA published the
+        figure, in the morning, so it counts the contracts open at the previous trading day's
+        close.
 
         `Symbol` is the underlying's ticker, with `I:` for an index, such as `I:SPX`. If the
         library can't tell whether a ticker is a stock's or an index's, it leaves that ticker's
@@ -1663,9 +1664,9 @@ class OptionsNamespace(Namespace):
         Each row sums one underlying's contracts on one trading day. It covers every root and
         expiration, so `SPX` includes `SPXW`. Massive counts only standard contracts that
         deliver 100 shares. `ExcludedOpenInterest` holds the open interest of the rest. Open
-        interest is for the trading session `Date`, and Massive publishes it the next morning.
-        The gamma and delta values are from 15 minutes before the close on `Date`. Massive
-        updates the data once a day.
+        interest is the figure published the morning of `Date`, for the previous trading day's
+        close. The gamma and delta values are from 15 minutes before the close on `Date`.
+        Massive updates the data once a day.
 
         `Symbol` is the underlying's ticker, with `I:` for an index, such as `I:SPX`. If the
         library can't tell whether a ticker is a stock's or an index's, it leaves that ticker's
@@ -1740,8 +1741,8 @@ class OptionsNamespace(Namespace):
         Each row sums one underlying's contracts at one strike price on one trading day. It
         covers every root, so `SPX` includes `SPXW`. Massive counts only standard contracts
         that deliver 100 shares. `ExcludedOpenInterest` holds the open interest of the rest.
-        Open interest is for the trading session `Date`, and Massive publishes it the next
-        morning. The gamma and delta values are from 15 minutes before the close on `Date`.
+        Open interest is the figure published the morning of `Date`, for the previous trading
+        day's close. The gamma and delta values are from 15 minutes before the close on `Date`.
         Massive updates the data once a day.
 
         `Symbol` is the underlying's ticker, with `I:` for an index, such as `I:SPX`. If the
@@ -1817,8 +1818,8 @@ class OptionsNamespace(Namespace):
         Each row sums one underlying's contracts that expire on `ExpirationDate`, as of the
         trading day `Date`. It covers every root, so `SPX` includes `SPXW`. Massive counts only
         standard contracts that deliver 100 shares. `ExcludedOpenInterest` holds the open
-        interest of the rest. Open interest is for the trading session `Date`, and Massive
-        publishes it the next morning. The gamma and delta values are from 15 minutes before
+        interest of the rest. Open interest is the figure published the morning of `Date`,
+        for the previous trading day's close. The gamma and delta values are from 15 minutes before
         the close on `Date`. Massive updates the data once a day.
 
         `Symbol` is the underlying's ticker, with `I:` for an index, such as `I:SPX`. If the

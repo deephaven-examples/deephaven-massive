@@ -3221,6 +3221,10 @@
       "description": "The status of the market as a whole.",
       "type": "string"
      },
+     "overnight": {
+      "description": "Whether or not the market is in overnight hours (9:00 PM to 4:00 AM ET).",
+      "type": "boolean"
+     },
      "serverTime": {
       "description": "The current time of the server.",
       "format": "date-time",
@@ -3813,6 +3817,11 @@
      "otc": {
       "description": "Whether or not this aggregate is for an OTC ticker. This field will be left off if false.",
       "type": "boolean"
+     },
+     "overnightTrading": {
+      "description": "The first price of the ticker symbol in overnight trading.",
+      "format": "double",
+      "type": "number"
      },
      "preMarket": {
       "description": "The open price of the ticker symbol in pre-market trading.",
@@ -6555,6 +6564,524 @@
     "x-massive-field-selection": true
    }
   },
+  "/benzinga/v1/calls": {
+   "get": {
+    "description": "Earnings and conference calls from Benzinga, one row per call with its current details: title, company, fiscal period, schedule and status, kept current as Benzinga updates them. A call that Benzinga deletes stays, with the status deleted.",
+    "operationId": "get_benzinga_v1_calls",
+    "parameters": [
+     {
+      "description": "The stock ticker symbol for the company associated with the conference call.",
+      "in": "query",
+      "name": "ticker",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "Filter equal to any of the values. Multiple values can be specified by using a comma separated list.",
+      "in": "query",
+      "name": "ticker.any_of",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "Filter greater than the value.",
+      "in": "query",
+      "name": "ticker.gt",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "Filter greater than or equal to the value.",
+      "in": "query",
+      "name": "ticker.gte",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "Filter less than the value.",
+      "in": "query",
+      "name": "ticker.lt",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "Filter less than or equal to the value.",
+      "in": "query",
+      "name": "ticker.lte",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The unique identifier used by Benzinga for the conference call.",
+      "in": "query",
+      "name": "benzinga_call_id",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "Filter equal to any of the values. Multiple values can be specified by using a comma separated list.",
+      "in": "query",
+      "name": "benzinga_call_id.any_of",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "Filter greater than the value.",
+      "in": "query",
+      "name": "benzinga_call_id.gt",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "Filter greater than or equal to the value.",
+      "in": "query",
+      "name": "benzinga_call_id.gte",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "Filter less than the value.",
+      "in": "query",
+      "name": "benzinga_call_id.lt",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "Filter less than or equal to the value.",
+      "in": "query",
+      "name": "benzinga_call_id.lte",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The status of the call: scheduled (on the calendar, not started), started or in_progress (live capture running), live_completed (live capture done, full-recording transcript pending), completed (processing finished; the final transcript), failed (capture or processing failed), invalid (not a usable call, such as a bad stream or the wrong event), link_extraction_failed (no stream link found on the webcast page) or deleted (removed by Benzinga, which clears everything but the call ID and start time, so look for it by benzinga_call_id or status, not by ticker). A status can change: failed, invalid and deleted calls can become completed when Benzinga processes the call again. Other values may appear if Benzinga adds a status.",
+      "in": "query",
+      "name": "status",
+      "schema": {
+       "enum": [
+        "scheduled",
+        "started",
+        "in_progress",
+        "live_completed",
+        "completed",
+        "failed",
+        "invalid",
+        "link_extraction_failed",
+        "deleted"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "description": "Filter equal to any of the values. Multiple values can be specified by using a comma separated list.",
+      "in": "query",
+      "name": "status.any_of",
+      "schema": {
+       "enum": [
+        "scheduled",
+        "started",
+        "in_progress",
+        "live_completed",
+        "completed",
+        "failed",
+        "invalid",
+        "link_extraction_failed",
+        "deleted"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "description": "The timestamp (formatted as an ISO 8601 timestamp) when the conference call starts or started, as Benzinga reports it; a future time for a scheduled call. Value must be an integer timestamp in microseconds, formatted 'yyyy-mm-dd', or ISO 8601/RFC 3339 (e.g. '2024-05-28T20:27:41Z').",
+      "in": "query",
+      "name": "start_time",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "Filter greater than the value. Value must be an integer timestamp in microseconds, formatted 'yyyy-mm-dd', or ISO 8601/RFC 3339 (e.g. '2024-05-28T20:27:41Z').",
+      "in": "query",
+      "name": "start_time.gt",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "Filter greater than or equal to the value. Value must be an integer timestamp in microseconds, formatted 'yyyy-mm-dd', or ISO 8601/RFC 3339 (e.g. '2024-05-28T20:27:41Z').",
+      "in": "query",
+      "name": "start_time.gte",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "Filter less than the value. Value must be an integer timestamp in microseconds, formatted 'yyyy-mm-dd', or ISO 8601/RFC 3339 (e.g. '2024-05-28T20:27:41Z').",
+      "in": "query",
+      "name": "start_time.lt",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "Filter less than or equal to the value. Value must be an integer timestamp in microseconds, formatted 'yyyy-mm-dd', or ISO 8601/RFC 3339 (e.g. '2024-05-28T20:27:41Z').",
+      "in": "query",
+      "name": "start_time.lte",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The timestamp (formatted as an ISO 8601 timestamp, UTC, microsecond precision) when Massive received this version of the call from Benzinga. A newer version of the call has a later value; delivering the same version again keeps its original time. Benzinga's own update time is not this value. Value must be an integer timestamp in microseconds, formatted 'yyyy-mm-dd', or ISO 8601/RFC 3339 (e.g. '2024-05-28T20:27:41Z').",
+      "in": "query",
+      "name": "last_updated",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "Filter greater than the value. Value must be an integer timestamp in microseconds, formatted 'yyyy-mm-dd', or ISO 8601/RFC 3339 (e.g. '2024-05-28T20:27:41Z').",
+      "in": "query",
+      "name": "last_updated.gt",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "Filter greater than or equal to the value. Value must be an integer timestamp in microseconds, formatted 'yyyy-mm-dd', or ISO 8601/RFC 3339 (e.g. '2024-05-28T20:27:41Z').",
+      "in": "query",
+      "name": "last_updated.gte",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "Filter less than the value. Value must be an integer timestamp in microseconds, formatted 'yyyy-mm-dd', or ISO 8601/RFC 3339 (e.g. '2024-05-28T20:27:41Z').",
+      "in": "query",
+      "name": "last_updated.lt",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "Filter less than or equal to the value. Value must be an integer timestamp in microseconds, formatted 'yyyy-mm-dd', or ISO 8601/RFC 3339 (e.g. '2024-05-28T20:27:41Z').",
+      "in": "query",
+      "name": "last_updated.lte",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The fiscal year the call covers. Value must be an integer.",
+      "in": "query",
+      "name": "fiscal_year",
+      "schema": {
+       "format": "int64",
+       "type": "integer"
+      }
+     },
+     {
+      "description": "Filter greater than the value. Value must be an integer.",
+      "in": "query",
+      "name": "fiscal_year.gt",
+      "schema": {
+       "format": "int64",
+       "type": "integer"
+      }
+     },
+     {
+      "description": "Filter greater than or equal to the value. Value must be an integer.",
+      "in": "query",
+      "name": "fiscal_year.gte",
+      "schema": {
+       "format": "int64",
+       "type": "integer"
+      }
+     },
+     {
+      "description": "Filter less than the value. Value must be an integer.",
+      "in": "query",
+      "name": "fiscal_year.lt",
+      "schema": {
+       "format": "int64",
+       "type": "integer"
+      }
+     },
+     {
+      "description": "Filter less than or equal to the value. Value must be an integer.",
+      "in": "query",
+      "name": "fiscal_year.lte",
+      "schema": {
+       "format": "int64",
+       "type": "integer"
+      }
+     },
+     {
+      "description": "The fiscal period the call covers.",
+      "in": "query",
+      "name": "fiscal_period",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "Filter equal to any of the values. Multiple values can be specified by using a comma separated list.",
+      "in": "query",
+      "name": "fiscal_period.any_of",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "Filter greater than the value.",
+      "in": "query",
+      "name": "fiscal_period.gt",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "Filter greater than or equal to the value.",
+      "in": "query",
+      "name": "fiscal_period.gte",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "Filter less than the value.",
+      "in": "query",
+      "name": "fiscal_period.lt",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "Filter less than or equal to the value.",
+      "in": "query",
+      "name": "fiscal_period.lte",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "Limit the maximum number of results returned. Defaults to '100' if not specified. The maximum allowed limit is '1000'.",
+      "in": "query",
+      "name": "limit",
+      "schema": {
+       "default": 100,
+       "maximum": 1000,
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     {
+      "description": "A comma separated list of sort columns. For each column, append '.asc' or '.desc' to specify the sort direction. The sort column defaults to 'start_time' if not specified. The sort order defaults to 'desc' if not specified.",
+      "in": "query",
+      "name": "sort",
+      "schema": {
+       "default": "start_time.desc",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "example": {
+         "count": 1,
+         "request_id": 1,
+         "results": [
+          {
+           "benzinga_call_id": "6a0000000000000000000001",
+           "call_title": "Example Corp Q3 2026 Earnings Call",
+           "company_name": "Example Corp",
+           "created": "2026-11-06T12:00:00Z",
+           "description": "Example Corp third quarter 2026 results.",
+           "duration": 58,
+           "end_time": "2026-11-13T15:58:20Z",
+           "exchange": "NASDAQ",
+           "fiscal_period": "Q3",
+           "fiscal_year": 2026,
+           "headline": "Example Corp reports higher quarterly revenue and raises full-year guidance.",
+           "last_updated": "2026-11-13T16:05:12Z",
+           "start_time": "2026-11-13T15:00:00Z",
+           "status": "completed",
+           "ticker": "EXMP",
+           "webcast_url": "https://example.com/webcast/exmp-q3-2026"
+          }
+         ],
+         "status": "OK"
+        },
+        "schema": {
+         "properties": {
+          "next_url": {
+           "description": "If present, this value can be used to fetch the next page.",
+           "type": "string"
+          },
+          "request_id": {
+           "description": "A request id assigned by the server.",
+           "type": "string"
+          },
+          "results": {
+           "description": "The results for this request.",
+           "items": {
+            "properties": {
+             "benzinga_call_id": {
+              "description": "The unique identifier used by Benzinga for the conference call.",
+              "type": "string"
+             },
+             "call_title": {
+              "description": "The title of the conference call or earnings event.",
+              "type": "string"
+             },
+             "company_name": {
+              "description": "The name of the company holding the conference call.",
+              "type": "string"
+             },
+             "created": {
+              "description": "The timestamp (formatted as an ISO 8601 timestamp) when Benzinga created the call record.",
+              "format": "date-time",
+              "type": "string"
+             },
+             "description": {
+              "description": "Additional descriptive information about the conference call.",
+              "type": "string"
+             },
+             "duration": {
+              "description": "The duration of the conference call in minutes.",
+              "format": "int64",
+              "type": "integer"
+             },
+             "end_time": {
+              "description": "The timestamp (formatted as an ISO 8601 timestamp) when the conference call ended, or null while it has not ended.",
+              "format": "date-time",
+              "type": "string"
+             },
+             "exchange": {
+              "description": "The exchange where the company's stock is listed.",
+              "type": "string"
+             },
+             "fiscal_period": {
+              "description": "The fiscal period the call covers.",
+              "type": "string"
+             },
+             "fiscal_year": {
+              "description": "The fiscal year the call covers.",
+              "format": "int64",
+              "type": "integer"
+             },
+             "headline": {
+              "description": "A concise headline or summary describing the key themes and outcomes of the conference call.",
+              "type": "string"
+             },
+             "last_updated": {
+              "description": "The timestamp (formatted as an ISO 8601 timestamp, UTC, microsecond precision) when Massive received this version of the call from Benzinga. A newer version of the call has a later value; delivering the same version again keeps its original time. Benzinga's own update time is not this value.",
+              "format": "date-time",
+              "type": "string"
+             },
+             "start_time": {
+              "description": "The timestamp (formatted as an ISO 8601 timestamp) when the conference call starts or started, as Benzinga reports it; a future time for a scheduled call.",
+              "format": "date-time",
+              "type": "string"
+             },
+             "status": {
+              "description": "The status of the call: scheduled (on the calendar, not started), started or in_progress (live capture running), live_completed (live capture done, full-recording transcript pending), completed (processing finished; the final transcript), failed (capture or processing failed), invalid (not a usable call, such as a bad stream or the wrong event), link_extraction_failed (no stream link found on the webcast page) or deleted (removed by Benzinga, which clears everything but the call ID and start time, so look for it by benzinga_call_id or status, not by ticker). A status can change: failed, invalid and deleted calls can become completed when Benzinga processes the call again. Other values may appear if Benzinga adds a status.",
+              "type": "string"
+             },
+             "ticker": {
+              "description": "The stock ticker symbol for the company associated with the conference call.",
+              "type": "string"
+             },
+             "webcast_url": {
+              "description": "The URL to the live webcast or recording of the conference call.",
+              "type": "string"
+             }
+            },
+            "required": [
+             "benzinga_call_id",
+             "last_updated"
+            ],
+            "type": "object"
+           },
+           "type": "array"
+          },
+          "status": {
+           "description": "The status of this request's response.",
+           "enum": [
+            "OK"
+           ],
+           "type": "string"
+          }
+         },
+         "required": [
+          "status",
+          "request_id",
+          "results"
+         ],
+         "type": "object"
+        }
+       },
+       "application/vnd.apache.arrow.file": {
+        "schema": {
+         "description": "An Apache Arrow IPC file. Its record batch columns match the fields of the entries in the JSON response's `results` array."
+        }
+       }
+      },
+      "description": "A list of results."
+     },
+     "400": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "error": {
+           "description": "A message describing the source of the error.",
+           "type": "string"
+          },
+          "request_id": {
+           "description": "A request id assigned by the server.",
+           "type": "string"
+          },
+          "status": {
+           "description": "The status of this request's response.",
+           "enum": [
+            "ERROR"
+           ],
+           "type": "string"
+          }
+         },
+         "required": [
+          "status",
+          "request_id",
+          "error"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "An error message."
+     }
+    },
+    "tags": [
+     "benzinga"
+    ],
+    "x-massive-field-selection": true
+   }
+  },
   "/benzinga/v1/consensus-ratings/{ticker}": {
    "get": {
     "description": "A comprehensive financial consensus ratings table that aggregates analyst recommendations and price targets for individual stock tickers, capturing detailed rating breakdowns and statistical insights.",
@@ -8302,6 +8829,444 @@
     "x-massive-field-selection": true
    }
   },
+  "/benzinga/v1/live-transcripts": {
+   "get": {
+    "description": "Real-time, sentence-by-sentence transcripts of earnings calls and other corporate conference calls from Benzinga, delivered while the call is in progress and kept for 48 hours.",
+    "operationId": "get_benzinga_v1_live-transcripts",
+    "parameters": [
+     {
+      "description": "The stock ticker symbol for the company associated with the conference call.",
+      "in": "query",
+      "name": "ticker",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "Filter equal to any of the values. Multiple values can be specified by using a comma separated list.",
+      "in": "query",
+      "name": "ticker.any_of",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "Filter greater than the value.",
+      "in": "query",
+      "name": "ticker.gt",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "Filter greater than or equal to the value.",
+      "in": "query",
+      "name": "ticker.gte",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "Filter less than the value.",
+      "in": "query",
+      "name": "ticker.lt",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "Filter less than or equal to the value.",
+      "in": "query",
+      "name": "ticker.lte",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The type of row. Possible values: in_progress (a transcribed sentence), live_completed (a single row with no sentence that marks the end of the call), started (marks the start of a call).",
+      "in": "query",
+      "name": "status",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "Filter equal to any of the values. Multiple values can be specified by using a comma separated list.",
+      "in": "query",
+      "name": "status.any_of",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "Filter greater than the value.",
+      "in": "query",
+      "name": "status.gt",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "Filter greater than or equal to the value.",
+      "in": "query",
+      "name": "status.gte",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "Filter less than the value.",
+      "in": "query",
+      "name": "status.lt",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "Filter less than or equal to the value.",
+      "in": "query",
+      "name": "status.lte",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The timestamp (formatted as an ISO 8601 timestamp) when this row was last updated. To fetch only new rows, filter with last_updated.gte and sort by last_updated ascending. Value must be an integer timestamp in milliseconds, formatted 'yyyy-mm-dd', or ISO 8601/RFC 3339 (e.g. '2024-05-28T20:27:41Z').",
+      "in": "query",
+      "name": "last_updated",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "Filter greater than the value. Value must be an integer timestamp in milliseconds, formatted 'yyyy-mm-dd', or ISO 8601/RFC 3339 (e.g. '2024-05-28T20:27:41Z').",
+      "in": "query",
+      "name": "last_updated.gt",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "Filter greater than or equal to the value. Value must be an integer timestamp in milliseconds, formatted 'yyyy-mm-dd', or ISO 8601/RFC 3339 (e.g. '2024-05-28T20:27:41Z').",
+      "in": "query",
+      "name": "last_updated.gte",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "Filter less than the value. Value must be an integer timestamp in milliseconds, formatted 'yyyy-mm-dd', or ISO 8601/RFC 3339 (e.g. '2024-05-28T20:27:41Z').",
+      "in": "query",
+      "name": "last_updated.lt",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "Filter less than or equal to the value. Value must be an integer timestamp in milliseconds, formatted 'yyyy-mm-dd', or ISO 8601/RFC 3339 (e.g. '2024-05-28T20:27:41Z').",
+      "in": "query",
+      "name": "last_updated.lte",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "Limit the maximum number of results returned. Defaults to '100' if not specified. The maximum allowed limit is '1000'.",
+      "in": "query",
+      "name": "limit",
+      "schema": {
+       "default": 100,
+       "maximum": 1000,
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     {
+      "description": "A comma separated list of sort columns. For each column, append '.asc' or '.desc' to specify the sort direction. The sort column defaults to 'last_updated' if not specified. The sort order defaults to 'desc' if not specified.",
+      "in": "query",
+      "name": "sort",
+      "schema": {
+       "default": "last_updated.desc",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "example": {
+         "count": 1,
+         "request_id": 1,
+         "results": [
+          {
+           "benzinga_call_id": "6ae3ba295ba051d9855284ba",
+           "benzinga_transcript_id": "780317d1-9b63-46e4-b902-51062b2a85d2",
+           "call_start_time": "2026-11-13T15:00:00Z",
+           "call_title": "ECC Conference Call",
+           "company_name": "Eagle Point Credit Co",
+           "confidence_score": 0.451777,
+           "created": "2026-11-13T15:20:38Z",
+           "cusip": "269808101",
+           "end_offset_ms": 1237200,
+           "exchange": "NYSE",
+           "fiscal_period": "Q3",
+           "fiscal_year": 2026,
+           "isin": "US2698081013",
+           "last_updated": "2026-11-13T15:20:38Z",
+           "sentence": "In your prepared remarks.",
+           "sequence": 153,
+           "speaker": "John Smith",
+           "start_offset_ms": 1236400,
+           "status": "in_progress",
+           "ticker": "ECC",
+           "transcription_mode": "live",
+           "webcast_url": "https://viavid.webcasts.com/starthere.jsp?ei=1728974&tp_key=0e0251e19e",
+           "words": [
+            {
+             "confidence": 0.629061,
+             "end": 1236480,
+             "start": 1236400,
+             "text": "In"
+            },
+            {
+             "confidence": 0.95626,
+             "end": 1236560,
+             "start": 1236480,
+             "text": "your"
+            },
+            {
+             "confidence": 0.976344,
+             "end": 1236720,
+             "start": 1236640,
+             "text": "prepared"
+            },
+            {
+             "confidence": 0.62419,
+             "end": 1237200,
+             "start": 1236960,
+             "text": "remarks."
+            }
+           ]
+          }
+         ],
+         "status": "OK"
+        },
+        "schema": {
+         "properties": {
+          "next_url": {
+           "description": "If present, this value can be used to fetch the next page.",
+           "type": "string"
+          },
+          "request_id": {
+           "description": "A request id assigned by the server.",
+           "type": "string"
+          },
+          "results": {
+           "description": "The results for this request.",
+           "items": {
+            "properties": {
+             "benzinga_call_id": {
+              "description": "The unique identifier used by Benzinga for the conference call.",
+              "type": "string"
+             },
+             "benzinga_transcript_id": {
+              "description": "The identifier used by Benzinga for the transcript of this call.",
+              "type": "string"
+             },
+             "call_start_time": {
+              "description": "The timestamp (formatted as an ISO 8601 timestamp) when the conference call was scheduled to start.",
+              "format": "date-time",
+              "type": "string"
+             },
+             "call_title": {
+              "description": "The title of the conference call or earnings event.",
+              "type": "string"
+             },
+             "company_name": {
+              "description": "The name of the company holding the conference call.",
+              "type": "string"
+             },
+             "confidence_score": {
+              "description": "The confidence score of the transcription for this sentence, ranging from 0 to 1.",
+              "format": "double",
+              "type": "number"
+             },
+             "created": {
+              "description": "The timestamp (formatted as an ISO 8601 timestamp) when Benzinga created this transcript sentence.",
+              "format": "date-time",
+              "type": "string"
+             },
+             "cusip": {
+              "description": "The CUSIP identifier of the company's stock.",
+              "type": "string"
+             },
+             "end_offset_ms": {
+              "description": "The offset from the start of the call, in milliseconds, at which this sentence ends.",
+              "format": "int64",
+              "type": "integer"
+             },
+             "exchange": {
+              "description": "The code of the exchange where the company's stock is listed.",
+              "type": "string"
+             },
+             "fiscal_period": {
+              "description": "The fiscal period the call covers.",
+              "type": "string"
+             },
+             "fiscal_year": {
+              "description": "The fiscal year the call covers.",
+              "format": "int64",
+              "type": "integer"
+             },
+             "isin": {
+              "description": "The International Securities Identification Number (ISIN) of the company's stock.",
+              "type": "string"
+             },
+             "last_updated": {
+              "description": "The timestamp (formatted as an ISO 8601 timestamp) when this row was last updated. To fetch only new rows, filter with last_updated.gte and sort by last_updated ascending.",
+              "format": "date-time",
+              "type": "string"
+             },
+             "sentence": {
+              "description": "The transcribed text of this sentence.",
+              "type": "string"
+             },
+             "sequence": {
+              "description": "The position of this sentence within its call.",
+              "format": "int64",
+              "type": "integer"
+             },
+             "speaker": {
+              "description": "The name or role of the person speaking this sentence, subject to availability.",
+              "type": "string"
+             },
+             "start_offset_ms": {
+              "description": "The offset from the start of the call, in milliseconds, at which this sentence begins.",
+              "format": "int64",
+              "type": "integer"
+             },
+             "status": {
+              "description": "The type of row. Possible values: in_progress (a transcribed sentence), live_completed (a single row with no sentence that marks the end of the call), started (marks the start of a call).",
+              "type": "string"
+             },
+             "ticker": {
+              "description": "The stock ticker symbol for the company associated with the conference call.",
+              "type": "string"
+             },
+             "transcription_mode": {
+              "description": "The mode of transcription.",
+              "type": "string"
+             },
+             "webcast_url": {
+              "description": "The URL to the live webcast of the conference call.",
+              "type": "string"
+             },
+             "words": {
+              "description": "The individual words of the sentence. Each has text, confidence (0 to 1), and start and end offsets in milliseconds from the start of the call.",
+              "items": {
+               "properties": {
+                "confidence": {
+                 "format": "double",
+                 "type": "number"
+                },
+                "end": {
+                 "format": "int64",
+                 "type": "integer"
+                },
+                "start": {
+                 "format": "int64",
+                 "type": "integer"
+                },
+                "text": {
+                 "type": "string"
+                }
+               },
+               "required": [
+                "text",
+                "confidence",
+                "start",
+                "end"
+               ],
+               "type": "object"
+              },
+              "type": "array"
+             }
+            },
+            "required": [
+             "benzinga_transcript_id",
+             "benzinga_call_id",
+             "sequence",
+             "status",
+             "words"
+            ],
+            "type": "object"
+           },
+           "type": "array"
+          },
+          "status": {
+           "description": "The status of this request's response.",
+           "enum": [
+            "OK"
+           ],
+           "type": "string"
+          }
+         },
+         "required": [
+          "status",
+          "request_id",
+          "results"
+         ],
+         "type": "object"
+        }
+       },
+       "application/vnd.apache.arrow.file": {
+        "schema": {
+         "description": "An Apache Arrow IPC file. Its record batch columns match the fields of the entries in the JSON response's `results` array."
+        }
+       }
+      },
+      "description": "A list of results."
+     },
+     "400": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "error": {
+           "description": "A message describing the source of the error.",
+           "type": "string"
+          },
+          "request_id": {
+           "description": "A request id assigned by the server.",
+           "type": "string"
+          },
+          "status": {
+           "description": "The status of this request's response.",
+           "enum": [
+            "ERROR"
+           ],
+           "type": "string"
+          }
+         },
+         "required": [
+          "status",
+          "request_id",
+          "error"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "An error message."
+     }
+    },
+    "tags": [
+     "benzinga"
+    ],
+    "x-massive-field-selection": true
+   }
+  },
   "/benzinga/v1/ratings": {
    "get": {
     "description": "This table contains analyst ratings and price target data from investment firms, tracking rating changes (upgrades, downgrades, initiates coverage, etc.) and price target adjustments for publicly traded companies. Each record includes the analyst details, company information, current and previous ratings/targets, and metadata like timestamps and Benzinga identifiers.",
@@ -8903,6 +9868,660 @@
               "type": "string"
              }
             },
+            "type": "object"
+           },
+           "type": "array"
+          },
+          "status": {
+           "description": "The status of this request's response.",
+           "enum": [
+            "OK"
+           ],
+           "type": "string"
+          }
+         },
+         "required": [
+          "status",
+          "request_id",
+          "results"
+         ],
+         "type": "object"
+        }
+       },
+       "application/vnd.apache.arrow.file": {
+        "schema": {
+         "description": "An Apache Arrow IPC file. Its record batch columns match the fields of the entries in the JSON response's `results` array."
+        }
+       }
+      },
+      "description": "A list of results."
+     },
+     "400": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "error": {
+           "description": "A message describing the source of the error.",
+           "type": "string"
+          },
+          "request_id": {
+           "description": "A request id assigned by the server.",
+           "type": "string"
+          },
+          "status": {
+           "description": "The status of this request's response.",
+           "enum": [
+            "ERROR"
+           ],
+           "type": "string"
+          }
+         },
+         "required": [
+          "status",
+          "request_id",
+          "error"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "An error message."
+     }
+    },
+    "tags": [
+     "benzinga"
+    ],
+    "x-massive-field-selection": true
+   }
+  },
+  "/benzinga/v1/transcripts": {
+   "get": {
+    "description": "Earnings and conference call transcripts from Benzinga, one row per transcript of each call's current version (live and final transcripts when both exist), with call details, a summary of the call and confidence scores, kept current as Benzinga updates them.",
+    "operationId": "get_benzinga_v1_transcripts",
+    "parameters": [
+     {
+      "description": "The stock ticker symbol for the company associated with the conference call.",
+      "in": "query",
+      "name": "ticker",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "Filter equal to any of the values. Multiple values can be specified by using a comma separated list.",
+      "in": "query",
+      "name": "ticker.any_of",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "Filter greater than the value.",
+      "in": "query",
+      "name": "ticker.gt",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "Filter greater than or equal to the value.",
+      "in": "query",
+      "name": "ticker.gte",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "Filter less than the value.",
+      "in": "query",
+      "name": "ticker.lt",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "Filter less than or equal to the value.",
+      "in": "query",
+      "name": "ticker.lte",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The unique identifier used by Benzinga for the conference call.",
+      "in": "query",
+      "name": "benzinga_call_id",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "Filter equal to any of the values. Multiple values can be specified by using a comma separated list.",
+      "in": "query",
+      "name": "benzinga_call_id.any_of",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "Filter greater than the value.",
+      "in": "query",
+      "name": "benzinga_call_id.gt",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "Filter greater than or equal to the value.",
+      "in": "query",
+      "name": "benzinga_call_id.gte",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "Filter less than the value.",
+      "in": "query",
+      "name": "benzinga_call_id.lt",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "Filter less than or equal to the value.",
+      "in": "query",
+      "name": "benzinga_call_id.lte",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The mode of transcription. Possible values: live (transcribed in real time during the call), non_live (transcribed from the recording after the call ended), or null.",
+      "in": "query",
+      "name": "transcription_mode",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "Filter equal to any of the values. Multiple values can be specified by using a comma separated list.",
+      "in": "query",
+      "name": "transcription_mode.any_of",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "Filter greater than the value.",
+      "in": "query",
+      "name": "transcription_mode.gt",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "Filter greater than or equal to the value.",
+      "in": "query",
+      "name": "transcription_mode.gte",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "Filter less than the value.",
+      "in": "query",
+      "name": "transcription_mode.lt",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "Filter less than or equal to the value.",
+      "in": "query",
+      "name": "transcription_mode.lte",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The status of the call: scheduled (on the calendar, not started), started or in_progress (live capture running), live_completed (live capture done, full-recording transcript pending), completed (processing finished; the final transcript), failed (capture or processing failed), invalid (not a usable call, such as a bad stream or the wrong event) or link_extraction_failed (no stream link found on the webcast page). A status can change: failed and invalid can become completed when Benzinga processes the call again. Other values may appear if Benzinga adds a status. A call that Benzinga deletes keeps its rows and last status here; /benzinga/v1/calls shows it as deleted.",
+      "in": "query",
+      "name": "status",
+      "schema": {
+       "enum": [
+        "scheduled",
+        "started",
+        "in_progress",
+        "live_completed",
+        "completed",
+        "failed",
+        "invalid",
+        "link_extraction_failed"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "description": "Filter equal to any of the values. Multiple values can be specified by using a comma separated list.",
+      "in": "query",
+      "name": "status.any_of",
+      "schema": {
+       "enum": [
+        "scheduled",
+        "started",
+        "in_progress",
+        "live_completed",
+        "completed",
+        "failed",
+        "invalid",
+        "link_extraction_failed"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "description": "The timestamp (formatted as an ISO 8601 timestamp) when the conference call starts or started, as Benzinga reports it; a future time for a scheduled call. Value must be an integer timestamp in microseconds, formatted 'yyyy-mm-dd', or ISO 8601/RFC 3339 (e.g. '2024-05-28T20:27:41Z').",
+      "in": "query",
+      "name": "start_time",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "Filter greater than the value. Value must be an integer timestamp in microseconds, formatted 'yyyy-mm-dd', or ISO 8601/RFC 3339 (e.g. '2024-05-28T20:27:41Z').",
+      "in": "query",
+      "name": "start_time.gt",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "Filter greater than or equal to the value. Value must be an integer timestamp in microseconds, formatted 'yyyy-mm-dd', or ISO 8601/RFC 3339 (e.g. '2024-05-28T20:27:41Z').",
+      "in": "query",
+      "name": "start_time.gte",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "Filter less than the value. Value must be an integer timestamp in microseconds, formatted 'yyyy-mm-dd', or ISO 8601/RFC 3339 (e.g. '2024-05-28T20:27:41Z').",
+      "in": "query",
+      "name": "start_time.lt",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "Filter less than or equal to the value. Value must be an integer timestamp in microseconds, formatted 'yyyy-mm-dd', or ISO 8601/RFC 3339 (e.g. '2024-05-28T20:27:41Z').",
+      "in": "query",
+      "name": "start_time.lte",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The timestamp (formatted as an ISO 8601 timestamp, UTC, microsecond precision) when Massive received this version of the call's transcripts from Benzinga. A newer version (a growing live transcript, a final transcript, a correction) has a later value; delivering the same version again keeps its original time. Benzinga's own update time is not this value. Value must be an integer timestamp in microseconds, formatted 'yyyy-mm-dd', or ISO 8601/RFC 3339 (e.g. '2024-05-28T20:27:41Z').",
+      "in": "query",
+      "name": "last_updated",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "Filter greater than the value. Value must be an integer timestamp in microseconds, formatted 'yyyy-mm-dd', or ISO 8601/RFC 3339 (e.g. '2024-05-28T20:27:41Z').",
+      "in": "query",
+      "name": "last_updated.gt",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "Filter greater than or equal to the value. Value must be an integer timestamp in microseconds, formatted 'yyyy-mm-dd', or ISO 8601/RFC 3339 (e.g. '2024-05-28T20:27:41Z').",
+      "in": "query",
+      "name": "last_updated.gte",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "Filter less than the value. Value must be an integer timestamp in microseconds, formatted 'yyyy-mm-dd', or ISO 8601/RFC 3339 (e.g. '2024-05-28T20:27:41Z').",
+      "in": "query",
+      "name": "last_updated.lt",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "Filter less than or equal to the value. Value must be an integer timestamp in microseconds, formatted 'yyyy-mm-dd', or ISO 8601/RFC 3339 (e.g. '2024-05-28T20:27:41Z').",
+      "in": "query",
+      "name": "last_updated.lte",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The fiscal year the call covers. Value must be an integer.",
+      "in": "query",
+      "name": "fiscal_year",
+      "schema": {
+       "format": "int64",
+       "type": "integer"
+      }
+     },
+     {
+      "description": "Filter greater than the value. Value must be an integer.",
+      "in": "query",
+      "name": "fiscal_year.gt",
+      "schema": {
+       "format": "int64",
+       "type": "integer"
+      }
+     },
+     {
+      "description": "Filter greater than or equal to the value. Value must be an integer.",
+      "in": "query",
+      "name": "fiscal_year.gte",
+      "schema": {
+       "format": "int64",
+       "type": "integer"
+      }
+     },
+     {
+      "description": "Filter less than the value. Value must be an integer.",
+      "in": "query",
+      "name": "fiscal_year.lt",
+      "schema": {
+       "format": "int64",
+       "type": "integer"
+      }
+     },
+     {
+      "description": "Filter less than or equal to the value. Value must be an integer.",
+      "in": "query",
+      "name": "fiscal_year.lte",
+      "schema": {
+       "format": "int64",
+       "type": "integer"
+      }
+     },
+     {
+      "description": "The fiscal period the call covers.",
+      "in": "query",
+      "name": "fiscal_period",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "Filter equal to any of the values. Multiple values can be specified by using a comma separated list.",
+      "in": "query",
+      "name": "fiscal_period.any_of",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "Filter greater than the value.",
+      "in": "query",
+      "name": "fiscal_period.gt",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "Filter greater than or equal to the value.",
+      "in": "query",
+      "name": "fiscal_period.gte",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "Filter less than the value.",
+      "in": "query",
+      "name": "fiscal_period.lt",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "Filter less than or equal to the value.",
+      "in": "query",
+      "name": "fiscal_period.lte",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "Limit the maximum number of results returned. Defaults to '10' if not specified. The maximum allowed limit is '100'.",
+      "in": "query",
+      "name": "limit",
+      "schema": {
+       "default": 10,
+       "maximum": 100,
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     {
+      "description": "A comma separated list of sort columns. For each column, append '.asc' or '.desc' to specify the sort direction. The sort column defaults to 'start_time' if not specified. The sort order defaults to 'desc' if not specified.",
+      "in": "query",
+      "name": "sort",
+      "schema": {
+       "default": "start_time.desc",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "example": {
+         "count": 1,
+         "request_id": 1,
+         "results": [
+          {
+           "benzinga_call_id": "6a0000000000000000000001",
+           "benzinga_transcript_id": "00000000-0000-4000-8000-000000000001",
+           "call_title": "Example Corp Q3 2026 Earnings Call",
+           "company_name": "Example Corp",
+           "confidence_score": 0.95,
+           "created": "2026-11-06T12:00:00Z",
+           "description": "Example Corp third quarter 2026 results.",
+           "duration": 58,
+           "end_time": "2026-11-13T15:58:20Z",
+           "exchange": "NASDAQ",
+           "fiscal_period": "Q3",
+           "fiscal_year": 2026,
+           "headline": "Example Corp reports higher quarterly revenue and raises full-year guidance.",
+           "language": "en-US",
+           "last_updated": "2026-11-13T16:05:12Z",
+           "segments": [
+            {
+             "confidence": 0.97,
+             "end_time": "6480",
+             "segment_id": 0,
+             "sentiment": 0.5,
+             "speaker": "Operator",
+             "start_time": "160",
+             "text": "Good morning and welcome to the Example Corp third quarter call."
+            },
+            {
+             "confidence": 0.95,
+             "end_time": "12040",
+             "segment_id": 1,
+             "sentiment": 0.8,
+             "speaker": "Jane Doe",
+             "start_time": "6720",
+             "text": "Revenue grew in every region..."
+            }
+           ],
+           "start_time": "2026-11-13T15:00:00Z",
+           "status": "completed",
+           "summary": "Example Corp reported higher third quarter revenue, with growth in every region.\nThe company raised its full-year guidance.",
+           "summary_sentiment": 0.8,
+           "ticker": "EXMP",
+           "transcript_text": "Good morning and welcome to the Example Corp third quarter call. Revenue grew in every region...",
+           "transcription_mode": "non_live",
+           "webcast_url": "https://example.com/webcast/exmp-q3-2026"
+          }
+         ],
+         "status": "OK"
+        },
+        "schema": {
+         "properties": {
+          "next_url": {
+           "description": "If present, this value can be used to fetch the next page.",
+           "type": "string"
+          },
+          "request_id": {
+           "description": "A request id assigned by the server.",
+           "type": "string"
+          },
+          "results": {
+           "description": "The results for this request.",
+           "items": {
+            "properties": {
+             "benzinga_call_id": {
+              "description": "The unique identifier used by Benzinga for the conference call.",
+              "type": "string"
+             },
+             "benzinga_transcript_id": {
+              "description": "The identifier used by Benzinga for the transcript of this call.",
+              "type": "string"
+             },
+             "call_title": {
+              "description": "The title of the conference call or earnings event.",
+              "type": "string"
+             },
+             "company_name": {
+              "description": "The name of the company holding the conference call.",
+              "type": "string"
+             },
+             "confidence_score": {
+              "description": "The confidence score of the transcription, ranging from 0 to 1. Benzinga sets it once the transcript is finished; 0 means it has not been measured.",
+              "format": "double",
+              "type": "number"
+             },
+             "created": {
+              "description": "The timestamp (formatted as an ISO 8601 timestamp) when Benzinga created the call record.",
+              "format": "date-time",
+              "type": "string"
+             },
+             "description": {
+              "description": "Additional descriptive information about the conference call.",
+              "type": "string"
+             },
+             "duration": {
+              "description": "The duration of the conference call in minutes.",
+              "format": "int64",
+              "type": "integer"
+             },
+             "end_time": {
+              "description": "The timestamp (formatted as an ISO 8601 timestamp) when the conference call ended, or null while it has not ended.",
+              "format": "date-time",
+              "type": "string"
+             },
+             "exchange": {
+              "description": "The exchange where the company's stock is listed.",
+              "type": "string"
+             },
+             "fiscal_period": {
+              "description": "The fiscal period the call covers.",
+              "type": "string"
+             },
+             "fiscal_year": {
+              "description": "The fiscal year the call covers.",
+              "format": "int64",
+              "type": "integer"
+             },
+             "headline": {
+              "description": "A concise headline or summary describing the key themes and outcomes of the conference call.",
+              "type": "string"
+             },
+             "language": {
+              "description": "The language code of the transcript (e.g., en-US for US English).",
+              "type": "string"
+             },
+             "last_updated": {
+              "description": "The timestamp (formatted as an ISO 8601 timestamp, UTC, microsecond precision) when Massive received this version of the call's transcripts from Benzinga. A newer version (a growing live transcript, a final transcript, a correction) has a later value; delivering the same version again keeps its original time. Benzinga's own update time is not this value.",
+              "format": "date-time",
+              "type": "string"
+             },
+             "segments": {
+              "description": "The transcript's segments as Benzinga delivers them, in Benzinga's order, or null when Benzinga sends none. Each segment has segment_id (Benzinga's identifier of the segment within the transcript), speaker (empty for live transcripts), start_time and end_time (offsets in milliseconds as strings, exactly as Benzinga sends them, and can be negative; a live transcript uses the same clock as start_offset_ms and end_offset_ms in live-transcripts for the same call, while a non-live transcript is timed from its own recording, so its offsets are not comparable with live ones), confidence (the transcription confidence of the segment, 0 to 1), text, and sentiment (always 0 for live transcripts, which are not scored).",
+              "items": {
+               "properties": {
+                "confidence": {
+                 "format": "double",
+                 "type": "number"
+                },
+                "end_time": {
+                 "type": "string"
+                },
+                "segment_id": {
+                 "format": "int64",
+                 "type": "integer"
+                },
+                "sentiment": {
+                 "format": "double",
+                 "type": "number"
+                },
+                "speaker": {
+                 "type": "string"
+                },
+                "start_time": {
+                 "type": "string"
+                },
+                "text": {
+                 "type": "string"
+                }
+               },
+               "type": "object"
+              },
+              "type": "array"
+             },
+             "start_time": {
+              "description": "The timestamp (formatted as an ISO 8601 timestamp) when the conference call starts or started, as Benzinga reports it; a future time for a scheduled call.",
+              "format": "date-time",
+              "type": "string"
+             },
+             "status": {
+              "description": "The status of the call: scheduled (on the calendar, not started), started or in_progress (live capture running), live_completed (live capture done, full-recording transcript pending), completed (processing finished; the final transcript), failed (capture or processing failed), invalid (not a usable call, such as a bad stream or the wrong event) or link_extraction_failed (no stream link found on the webcast page). A status can change: failed and invalid can become completed when Benzinga processes the call again. Other values may appear if Benzinga adds a status. A call that Benzinga deletes keeps its rows and last status here; /benzinga/v1/calls shows it as deleted.",
+              "type": "string"
+             },
+             "summary": {
+              "description": "Benzinga's summary of the call, as plain text, or null when it has none. It covers the whole call, not one transcript.",
+              "type": "string"
+             },
+             "summary_sentiment": {
+              "description": "The sentiment score Benzinga gives the call's summary, or null when it has none.",
+              "format": "double",
+              "type": "number"
+             },
+             "ticker": {
+              "description": "The stock ticker symbol for the company associated with the conference call.",
+              "type": "string"
+             },
+             "transcript_text": {
+              "description": "The full text of the transcript, or null when the call has no transcript yet.",
+              "type": "string"
+             },
+             "transcription_mode": {
+              "description": "The mode of transcription. Possible values: live (transcribed in real time during the call), non_live (transcribed from the recording after the call ended), or null.",
+              "type": "string"
+             },
+             "webcast_url": {
+              "description": "The URL to the live webcast or recording of the conference call.",
+              "type": "string"
+             }
+            },
+            "required": [
+             "benzinga_call_id",
+             "last_updated"
+            ],
             "type": "object"
            },
            "type": "array"
@@ -18341,7 +19960,6 @@
             "required": [
              "ticker",
              "contract_type",
-             "expiration_date",
              "strike_price",
              "date",
              "volume",
@@ -19517,6 +21135,379 @@
     "x-massive-field-selection": true
    }
   },
+  "/options/v1/flex-trades": {
+   "get": {
+    "description": "FLEX option trades parsed from OPRA administrative messages, with multi-leg packages, delta-adjusted-at-close (DAC) adjustments and cancels linked. One record per FLEX print. Cboe (exchange 302) only for now.",
+    "operationId": "get_options_v1_flex-trades",
+    "parameters": [
+     {
+      "description": "The SIP timestamp in Unix nanoseconds. Value must be an integer timestamp in nanoseconds, formatted 'yyyy-mm-dd', or ISO 8601/RFC 3339 (e.g. '2024-05-28T20:27:41Z').",
+      "in": "query",
+      "name": "timestamp",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "Filter greater than the value. Value must be an integer timestamp in nanoseconds, formatted 'yyyy-mm-dd', or ISO 8601/RFC 3339 (e.g. '2024-05-28T20:27:41Z').",
+      "in": "query",
+      "name": "timestamp.gt",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "Filter greater than or equal to the value. Value must be an integer timestamp in nanoseconds, formatted 'yyyy-mm-dd', or ISO 8601/RFC 3339 (e.g. '2024-05-28T20:27:41Z').",
+      "in": "query",
+      "name": "timestamp.gte",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "Filter less than the value. Value must be an integer timestamp in nanoseconds, formatted 'yyyy-mm-dd', or ISO 8601/RFC 3339 (e.g. '2024-05-28T20:27:41Z').",
+      "in": "query",
+      "name": "timestamp.lt",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "Filter less than or equal to the value. Value must be an integer timestamp in nanoseconds, formatted 'yyyy-mm-dd', or ISO 8601/RFC 3339 (e.g. '2024-05-28T20:27:41Z').",
+      "in": "query",
+      "name": "timestamp.lte",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The underlying symbol as printed by the exchange. Omitted on a package header whose legs are on different underlyings.",
+      "in": "query",
+      "name": "underlying_ticker",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "Filter equal to any of the values. Multiple values can be specified by using a comma separated list.",
+      "in": "query",
+      "name": "underlying_ticker.any_of",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "Limit the maximum number of results returned. Defaults to '1000' if not specified. The maximum allowed limit is '50000'.",
+      "in": "query",
+      "name": "limit",
+      "schema": {
+       "default": 1000,
+       "maximum": 50000,
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     {
+      "description": "A comma separated list of sort columns. For each column, append '.asc' or '.desc' to specify the sort direction. The sort column defaults to 'timestamp' if not specified. The sort order defaults to 'asc' if not specified.",
+      "in": "query",
+      "name": "sort",
+      "schema": {
+       "default": "timestamp.asc",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "example": {
+         "next_url": "https://api.massive.com/options/v1/flex-trades?cursor=YXA9dGltZXN0YW1wPTE3OTI3ODM5NjM5MTA4ODMyNjImbGltaXQ9MiZzb3J0PXRpbWVzdGFtcC5hc2M",
+         "request_id": "4c2a9e7b1f3d4a8e9b0c6d5e2f1a3b7c",
+         "results": [
+          {
+           "date": "2026-10-23",
+           "equity_leg_count": 0,
+           "exchange": 302,
+           "exercise_style": "european",
+           "id": "1792783963910878813-2685285569",
+           "leg_count": 4,
+           "message": "TEXT CFLEX SPY LST PM EUR 4 LEGS 3 @ 756.61",
+           "message_type": "last_sale",
+           "package_id": "1792783963910878813-2685285569",
+           "price": 756.61,
+           "record_type": "package",
+           "sequence_number": 2685285569,
+           "settlement": "pm",
+           "size": 3,
+           "standard_leg_count": 0,
+           "timestamp": 1792783963910878700,
+           "underlying_ticker": "SPY"
+          },
+          {
+           "clearing_symbol": "4SPY",
+           "contract_type": "call",
+           "date": "2026-10-23",
+           "delta": 1,
+           "exchange": 302,
+           "exercise_style": "european",
+           "expiration_date": "2027-06-30",
+           "id": "1792783963910883262-2685285570",
+           "leg_count": 4,
+           "leg_number": 1,
+           "message": "TEXT CFLEX SPY LST 5.60C PM EUR 06/30/2027 3 @ 749.92 4SPY DAC 1.0000 760.94",
+           "message_type": "last_sale",
+           "package_id": "1792783963910878813-2685285569",
+           "price": 749.92,
+           "price_format": "dollars",
+           "price_type": "delta_adjusted_initial",
+           "record_type": "package_leg",
+           "reference_price": 760.94,
+           "sequence_number": 2685285570,
+           "settlement": "pm",
+           "size": 3,
+           "strike_price": 5.6,
+           "timestamp": 1792783963910883300,
+           "underlying_ticker": "SPY"
+          }
+         ],
+         "status": "OK"
+        },
+        "schema": {
+         "properties": {
+          "next_url": {
+           "description": "If present, this value can be used to fetch the next page.",
+           "type": "string"
+          },
+          "request_id": {
+           "description": "A request id assigned by the server.",
+           "type": "string"
+          },
+          "results": {
+           "description": "The results for this request.",
+           "items": {
+            "properties": {
+             "adjusts_id": {
+              "description": "On an ADJ or ADJ% print, the id of the intraday print it adjusts.",
+              "type": "string"
+             },
+             "cancels_id": {
+              "description": "On a cancel, the id of the print it cancels. Always omitted for now: Cboe, the only exchange parsed so far, publishes no FLEX cancels.",
+              "type": "string"
+             },
+             "clearing_symbol": {
+              "description": "The OCC clearing symbol as printed (e.g. 4SPY). Omitted on package headers.",
+              "type": "string"
+             },
+             "closing_price": {
+              "description": "The underlying closing price on an ADJ or ADJ% print.",
+              "format": "double",
+              "type": "number"
+             },
+             "contract_type": {
+              "description": "Possible values: call, put. Omitted on package headers.",
+              "type": "string"
+             },
+             "date": {
+              "description": "The trade date (formatted as YYYY-MM-DD).",
+              "format": "date",
+              "type": "string"
+             },
+             "delta": {
+              "description": "The delta of a DAC or ADJ print.",
+              "format": "double",
+              "type": "number"
+             },
+             "dollar_strike_price": {
+              "description": "The strike price converted to dollars on an ADJ% print.",
+              "format": "double",
+              "type": "number"
+             },
+             "equity_leg_count": {
+              "description": "The number of package legs that are stock trades, not reported as FLEX prints. Set on package headers only.",
+              "format": "int32",
+              "type": "integer"
+             },
+             "exchange": {
+              "description": "The exchange ID. See Exchanges mapping for details.",
+              "format": "int32",
+              "type": "integer"
+             },
+             "exercise_style": {
+              "description": "Possible values: american, european. Omitted on a package header whose legs mix exercise styles.",
+              "type": "string"
+             },
+             "expiration_date": {
+              "description": "The contract expiration date (formatted as YYYY-MM-DD). Omitted on package headers.",
+              "format": "date",
+              "type": "string"
+             },
+             "final_price": {
+              "description": "The final dollar premium of an ADJ or ADJ% print: price + (closing_price - reference_price) * delta for ADJ, the printed dollar price for ADJ%. Omitted when the per-leg result is not a real premium: on legs of packages where the exchange printed the same ±1 package delta on every leg, and when the result is negative.",
+              "format": "double",
+              "type": "number"
+             },
+             "id": {
+              "description": "The unique identifier for this print, composed of the SIP timestamp and the sequence number. Matches the id of the admin message it was parsed from.",
+              "type": "string"
+             },
+             "leg_count": {
+              "description": "The total number of legs in the package, including standard (listed) option and equity legs that are not printed as FLEX text. Set on package headers and legs.",
+              "format": "int32",
+              "type": "integer"
+             },
+             "leg_number": {
+              "description": "The position of the leg in its package, starting at 1. Set on package legs only.",
+              "format": "int32",
+              "type": "integer"
+             },
+             "message": {
+              "description": "The administrative message text as distributed by OPRA.",
+              "type": "string"
+             },
+             "message_type": {
+              "description": "Whether the print reports a trade or cancels one. Possible values: last_sale, cancel.",
+              "type": "string"
+             },
+             "package_id": {
+              "description": "The id of the package header. Set on package headers and their legs, including the after-close ADJ print of a leg. When the exchange prints the same header twice and splits the legs between the copies, only the first header is returned and all legs carry its id.",
+              "type": "string"
+             },
+             "price": {
+              "description": "The premium as printed. On a package header, the net package price, which may be negative.",
+              "format": "double",
+              "type": "number"
+             },
+             "price_format": {
+              "description": "How price and strike_price are expressed. Possible values: dollars, percent (of the underlying's closing value). Omitted on package headers.",
+              "type": "string"
+             },
+             "price_type": {
+              "description": "Possible values: standard, delta_adjusted_initial (an intraday DAC print), delta_adjusted_final (the after-close ADJ print of a DAC trade), percent_adjusted (the after-close ADJ% print of a percent trade). Omitted on package headers.",
+              "type": "string"
+             },
+             "record_type": {
+              "description": "Possible values: single_leg (a standalone FLEX trade), package (the header of a multi-leg package, carrying the net package price), package_leg (one FLEX leg of a package).",
+              "type": "string"
+             },
+             "reference_price": {
+              "description": "The underlying reference price of a DAC or ADJ print.",
+              "format": "double",
+              "type": "number"
+             },
+             "retransmission": {
+              "description": "True if this record was retransmitted. Omitted when false.",
+              "type": "boolean"
+             },
+             "sequence_number": {
+              "description": "The sequence number represents the sequence in which admin events happened. These are increasing and unique, but will not always be sequential.",
+              "format": "int64",
+              "type": "integer"
+             },
+             "settlement": {
+              "description": "Possible values: am, pm, asian. Omitted on a package header whose legs mix settlements, or that does not print a settlement.",
+              "type": "string"
+             },
+             "size": {
+              "description": "The number of contracts. On a package header, the package quantity; a leg's size may differ from it in ratio packages.",
+              "format": "int64",
+              "type": "integer"
+             },
+             "standard_leg_count": {
+              "description": "The number of package legs that are standard (listed) options, reported as regular trades rather than FLEX prints. Set on package headers only.",
+              "format": "int32",
+              "type": "integer"
+             },
+             "strike_price": {
+              "description": "The strike price, in dollars, or in percent of the underlying close when price_format is percent. Omitted on package headers.",
+              "format": "double",
+              "type": "number"
+             },
+             "timestamp": {
+              "description": "The SIP timestamp in Unix nanoseconds.",
+              "format": "int64",
+              "type": "integer"
+             },
+             "underlying_ticker": {
+              "description": "The underlying symbol as printed by the exchange. Omitted on a package header whose legs are on different underlyings.",
+              "type": "string"
+             }
+            },
+            "required": [
+             "id",
+             "timestamp",
+             "sequence_number",
+             "exchange",
+             "record_type",
+             "message"
+            ],
+            "type": "object"
+           },
+           "type": "array"
+          },
+          "status": {
+           "description": "The status of this request's response.",
+           "enum": [
+            "OK"
+           ],
+           "type": "string"
+          }
+         },
+         "required": [
+          "status",
+          "request_id",
+          "results"
+         ],
+         "type": "object"
+        }
+       },
+       "application/vnd.apache.arrow.file": {
+        "schema": {
+         "description": "An Apache Arrow IPC file. Its record batch columns match the fields of the entries in the JSON response's `results` array."
+        }
+       }
+      },
+      "description": "A list of results."
+     },
+     "400": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "error": {
+           "description": "A message describing the source of the error.",
+           "type": "string"
+          },
+          "request_id": {
+           "description": "A request id assigned by the server.",
+           "type": "string"
+          },
+          "status": {
+           "description": "The status of this request's response.",
+           "enum": [
+            "ERROR"
+           ],
+           "type": "string"
+          }
+         },
+         "required": [
+          "status",
+          "request_id",
+          "error"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "An error message."
+     }
+    },
+    "tags": [
+     "us_options"
+    ],
+    "x-massive-field-selection": true
+   }
+  },
   "/options/v1/open-interest": {
    "get": {
     "description": "Daily open interest for every US options contract as reported by OPRA, one row per contract per trading day, with the contract's underlying, type, expiration and strike.",
@@ -19683,7 +21674,7 @@
       }
      },
      {
-      "description": "The trading date the open interest applies to (formatted as YYYY-MM-DD). Value must be formatted 'yyyy-mm-dd'.",
+      "description": "The trading day on which OPRA published this open interest figure, in YYYY-MM-DD format (America/New_York). Open interest is calculated after the close and published the next morning, so the figure dated D reflects positions as of the close of the previous trading session. Value must be formatted 'yyyy-mm-dd'.",
       "in": "query",
       "name": "date",
       "schema": {
@@ -19793,7 +21784,7 @@
               "type": "string"
              },
              "date": {
-              "description": "The trading date the open interest applies to (formatted as YYYY-MM-DD).",
+              "description": "The trading day on which OPRA published this open interest figure, in YYYY-MM-DD format (America/New_York). Open interest is calculated after the close and published the next morning, so the figure dated D reflects positions as of the close of the previous trading session.",
               "format": "date",
               "type": "string"
              },
@@ -19950,7 +21941,7 @@
       }
      },
      {
-      "description": "The trading date the open interest applies to (formatted as YYYY-MM-DD). Value must be formatted 'yyyy-mm-dd'.",
+      "description": "The trading day on which OPRA published this open interest figure, in YYYY-MM-DD format (America/New_York). Open interest is calculated after the close and published the next morning, so the figure dated D reflects positions as of the close of the previous trading session. Value must be formatted 'yyyy-mm-dd'.",
       "in": "query",
       "name": "date",
       "schema": {
@@ -20050,7 +22041,7 @@
            "items": {
             "properties": {
              "date": {
-              "description": "The trading date the open interest applies to (formatted as YYYY-MM-DD).",
+              "description": "The trading day on which OPRA published this open interest figure, in YYYY-MM-DD format (America/New_York). Open interest is calculated after the close and published the next morning, so the figure dated D reflects positions as of the close of the previous trading session.",
               "format": "date",
               "type": "string"
              },
@@ -27140,7 +29131,7 @@
       }
      },
      {
-      "description": "Dividend yield, calculated as annual dividends per share divided by stock price, measuring the income return on investment. Value must be a floating point number.",
+      "description": "Dividend yield, calculated as the sum of regular cash dividends per share with an ex-dividend date in the trailing twelve months, divided by the latest close price. Special, supplemental, and irregular dividends are excluded so the value reflects the recurring payout, and amounts are split-adjusted to the current share basis. Because it is a trailing measure it reflects dividends actually paid over the prior year, so it lags a recent dividend increase or cut until a full year has elapsed. In a small number of cases the trailing-year window contains one more or one fewer payment than the stated payment frequency, slightly over- or understating the yield. Not populated for securities that lack a common-share count, such as preferred shares and warrants. Value must be a floating point number.",
       "in": "query",
       "name": "dividend_yield",
       "schema": {
@@ -27734,7 +29725,7 @@
               "type": "number"
              },
              "dividend_yield": {
-              "description": "Dividend yield, calculated as annual dividends per share divided by stock price, measuring the income return on investment.",
+              "description": "Dividend yield, calculated as the sum of regular cash dividends per share with an ex-dividend date in the trailing twelve months, divided by the latest close price. Special, supplemental, and irregular dividends are excluded so the value reflects the recurring payout, and amounts are split-adjusted to the current share basis. Because it is a trailing measure it reflects dividends actually paid over the prior year, so it lags a recent dividend increase or cut until a full year has elapsed. In a small number of cases the trailing-year window contains one more or one fewer payment than the stated payment frequency, slightly over- or understating the yield. Not populated for securities that lack a common-share count, such as preferred shares and warrants.",
               "format": "double",
               "type": "number"
              },
@@ -39901,6 +41892,11 @@
            "description": "Whether or not this aggregate is for an OTC ticker. This field will be left off if false.",
            "type": "boolean"
           },
+          "overnightTrading": {
+           "description": "The first price of the ticker symbol in overnight trading.",
+           "format": "double",
+           "type": "number"
+          },
           "preMarket": {
            "description": "The open price of the ticker symbol in pre-market trading.",
            "format": "double",
@@ -39962,7 +41958,7 @@
   },
   "/v1/open-close/{stocksTicker}/{date}": {
    "get": {
-    "description": "Get the open, close and afterhours prices of a stock symbol on a certain date.\n",
+    "description": "Get the open, close, pre-market, after-hours and overnight prices of a stock symbol on a certain date.\n",
     "operationId": "GetStocksOpenClose",
     "parameters": [
      {
@@ -40047,6 +42043,11 @@
           "otc": {
            "description": "Whether or not this aggregate is for an OTC ticker. This field will be left off if false.",
            "type": "boolean"
+          },
+          "overnightTrading": {
+           "description": "The first price of the ticker symbol in overnight trading.",
+           "format": "double",
+           "type": "number"
           },
           "preMarket": {
            "description": "The open price of the ticker symbol in pre-market trading.",
@@ -42006,6 +44007,213 @@
      "description": "Forex data",
      "name": "fx"
     }
+   }
+  },
+  "/v2/aggs/grouped/locale/us/market/indices/{date}": {
+   "get": {
+    "description": "Retrieve the daily open, high, low, and close (OHLC) values for every index on a specified trading date. Each record holds one index's daily bar, giving a market-wide snapshot of index levels for that day in a single request.\n\nThis endpoint replaces the Go aggs API's grouped daily endpoint for indices and keeps its response shape (`queryCount`, `resultsCount`, `adjusted`, `count`, and a `DELAYED` status for delayed plans).\n\nUse Cases: Market-wide index analysis, daily index snapshots, historical research.",
+    "operationId": "get_v2_aggs_grouped_locale_us_market_indices_date",
+    "parameters": [
+     {
+      "description": "A comma separated list of sort columns. For each column, append '.asc' or '.desc' to specify the sort direction. The sort column defaults to 'ticker' if not specified. The sort order defaults to 'asc' if not specified.",
+      "in": "query",
+      "name": "sort",
+      "schema": {
+       "default": "ticker.asc",
+       "type": "string"
+      }
+     },
+     {
+      "description": "Limit the maximum number of results returned. Defaults to '50000' if not specified. The maximum allowed limit is '50000'.",
+      "in": "query",
+      "name": "limit",
+      "schema": {
+       "default": 50000,
+       "maximum": 50000,
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     {
+      "description": "The trading date to return bars for (formatted as YYYY-MM-DD).",
+      "in": "path",
+      "name": "date",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "example": {
+         "adjusted": true,
+         "count": 2,
+         "queryCount": 2,
+         "request_id": "e66624ec57b9c81fefdbdb82eaf2798c",
+         "results": [
+          {
+           "T": "I:NDX",
+           "c": 27197.15243444967,
+           "h": 27621.64142511239,
+           "l": 27149.14665988414,
+           "o": 27543.6445197819,
+           "t": 1794862800000,
+           "v": 0
+          },
+          {
+           "T": "I:SPX",
+           "c": 7416.59,
+           "h": 7515.6,
+           "l": 7400.15,
+           "o": 7513.98,
+           "t": 1794862800000,
+           "v": 0
+          }
+         ],
+         "resultsCount": 2,
+         "status": "OK"
+        },
+        "schema": {
+         "properties": {
+          "adjusted": {
+           "description": "Whether or not this response was adjusted for splits.",
+           "type": "boolean"
+          },
+          "count": {
+           "description": "The number of results. Omitted when there are none.",
+           "type": "integer"
+          },
+          "next_url": {
+           "description": "If present, this value can be used to fetch the next page.",
+           "type": "string"
+          },
+          "queryCount": {
+           "description": "The number of aggregates used to generate the response.",
+           "type": "integer"
+          },
+          "request_id": {
+           "description": "A request id assigned by the server.",
+           "type": "string"
+          },
+          "results": {
+           "description": "The results for this request. Omitted when there are none.",
+           "items": {
+            "properties": {
+             "T": {
+              "description": "The exchange symbol that this index is traded under.",
+              "type": "string"
+             },
+             "c": {
+              "description": "The close value for the index in the given time period.",
+              "format": "double",
+              "type": "number"
+             },
+             "h": {
+              "description": "The highest value for the index in the given time period.",
+              "format": "double",
+              "type": "number"
+             },
+             "l": {
+              "description": "The lowest value for the index in the given time period.",
+              "format": "double",
+              "type": "number"
+             },
+             "o": {
+              "description": "The open value for the index in the given time period.",
+              "format": "double",
+              "type": "number"
+             },
+             "t": {
+              "description": "The Unix millisecond timestamp for the end of the aggregate window (16:00 America/New_York on the trading date).",
+              "format": "int64",
+              "type": "integer"
+             },
+             "v": {
+              "description": "The trading volume for the index in the given time period. Always 0 for indices.",
+              "format": "int64",
+              "type": "integer"
+             }
+            },
+            "required": [
+             "T",
+             "v",
+             "t"
+            ],
+            "type": "object"
+           },
+           "type": "array"
+          },
+          "resultsCount": {
+           "description": "The total number of results for this request.",
+           "type": "integer"
+          },
+          "status": {
+           "description": "The status of this request's response. DELAYED when the results are delayed by your plan.",
+           "enum": [
+            "OK",
+            "DELAYED"
+           ],
+           "type": "string"
+          }
+         },
+         "required": [
+          "queryCount",
+          "resultsCount",
+          "adjusted",
+          "status",
+          "request_id"
+         ],
+         "type": "object"
+        }
+       },
+       "application/vnd.apache.arrow.file": {
+        "schema": {
+         "description": "An Apache Arrow IPC file. Its record batch columns match the fields of the entries in the JSON response's `results` array."
+        }
+       }
+      },
+      "description": "A list of results."
+     },
+     "400": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "error": {
+           "description": "A message describing the source of the error.",
+           "type": "string"
+          },
+          "request_id": {
+           "description": "A request id assigned by the server.",
+           "type": "string"
+          },
+          "status": {
+           "description": "The status of this request's response.",
+           "enum": [
+            "ERROR"
+           ],
+           "type": "string"
+          }
+         },
+         "required": [
+          "status",
+          "request_id",
+          "error"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "An error message."
+     }
+    },
+    "tags": [
+     "us_indices"
+    ],
+    "x-polygon-experimental": true
    }
   },
   "/v2/aggs/grouped/locale/us/market/stocks/{date}": {
@@ -47624,7 +49832,7 @@
   },
   "/v2/snapshot/locale/us/markets/stocks/tickers": {
    "get": {
-    "description": "Get the most up-to-date market data for all traded stock symbols.\n<br />\n<br />\nNote: Snapshot data is cleared at 3:30am EST and gets populated as data is received from the exchanges. This can happen as early as 4am EST.\n",
+    "description": "Get the most up-to-date market data for all traded stock symbols.\n<br />\n<br />\nNote: Snapshot data is cleared daily before the overnight session opens at 9:00 PM ET and gets populated as data is received from the exchanges.\n",
     "operationId": "GetStocksSnapshotTickers",
     "parameters": [
      {
@@ -48064,7 +50272,7 @@
   },
   "/v2/snapshot/locale/us/markets/stocks/tickers/{stocksTicker}": {
    "get": {
-    "description": "Get the most up-to-date market data for a single traded stock ticker.\n<br />\n<br />\nNote: Snapshot data is cleared at 3:30am EST and gets populated as data is received from the exchanges. This can happen as early as 4am EST.\n",
+    "description": "Get the most up-to-date market data for a single traded stock ticker.\n<br />\n<br />\nNote: Snapshot data is cleared daily before the overnight session opens at 9:00 PM ET and gets populated as data is received from the exchanges.\n",
     "operationId": "GetStocksSnapshotTicker",
     "parameters": [
      {
@@ -48498,7 +50706,7 @@
   },
   "/v2/snapshot/locale/us/markets/stocks/{direction}": {
    "get": {
-    "description": "Get the most up-to-date market data for the current top 20 gainers or losers of the day in the stocks/equities markets.\n<br />\n<br />\nTop gainers are those tickers whose price has increased by the highest percentage since the previous day's close.\nTop losers are those tickers whose price has decreased by the highest percentage since the previous day's close.\nThis output will only include tickers with a trading volume of 10,000 or more.\n<br />\n<br />\nNote: Snapshot data is cleared at 3:30am EST and gets populated as data is received from the exchanges.\n",
+    "description": "Get the most up-to-date market data for the current top 20 gainers or losers of the day in the stocks/equities markets.\n<br />\n<br />\nTop gainers are those tickers whose price has increased by the highest percentage since the previous day's close.\nTop losers are those tickers whose price has decreased by the highest percentage since the previous day's close.\nThis output will only include tickers with a trading volume of 10,000 or more.\n<br />\n<br />\nNote: Snapshot data is cleared daily before the overnight session opens at 9:00 PM ET and gets populated as data is received from the exchanges.\n",
     "operationId": "GetStocksSnapshotDirection",
     "parameters": [
      {
@@ -52236,10 +54444,11 @@
               "type": "string"
              },
              "underlying_type": {
-              "description": "What the contract is based on: kpi on Cboe KPI binary options, equity on NYSE American equity binary options (roots that start with B1). Missing on other contracts for now.",
+              "description": "What the contract is based on: kpi on Cboe KPI binary options, equity on NYSE American equity binary options (roots that start with B1), index on index binary options (like XSPBW, MRTBW and NDXB). Missing on other contracts for now.",
               "enum": [
                "kpi",
-               "equity"
+               "equity",
+               "index"
               ],
               "type": "string"
              }
@@ -52467,10 +54676,11 @@
              "type": "string"
             },
             "underlying_type": {
-             "description": "What the contract is based on: kpi on Cboe KPI binary options, equity on NYSE American equity binary options (roots that start with B1). Missing on other contracts for now.",
+             "description": "What the contract is based on: kpi on Cboe KPI binary options, equity on NYSE American equity binary options (roots that start with B1), index on index binary options (like XSPBW, MRTBW and NDXB). Missing on other contracts for now.",
              "enum": [
               "kpi",
-              "equity"
+              "equity",
+              "index"
              ],
              "type": "string"
             }
@@ -54242,7 +56452,7 @@
               "type": "number"
              },
              "session": {
-              "description": "Comprehensive trading session metrics, detailing price changes, trading volume, and key price points (open, close, high, low) for the asset within the current trading day. Includes specific changes during early, regular, and late trading periods to enable detailed performance analysis and trend tracking.\n\nValues describe the current trading session only; nothing carries over from the previous session apart from `previous_close`. For stocks snapshots, an asset that has not traded yet this session reports `volume: 0` with the price and change fields omitted rather than reported as 0.\n\nDuring early trading on stocks snapshots, `volume` and `price` track the session as it happens, but `open`, `high`, `low`, `close` and `vwap` are omitted until the regular session opens, as those report official session prices. They appear from the open and remain through late trading.\n\nFor options snapshots, the early, regular and late trading changes use these sessions: early trading from 7:30 to 9:30 AM ET, the regular session from 9:30 AM to 4:00 PM ET (4:15 PM ET for some products, such as SPY and SPX options), and late trading from the end of the regular session to 5:00 PM ET. Only trades marked with the extended hours condition (EXHT, 248) count as early or late trading. Cboe's extended trading hours program covers selected equity options, so other contracts do not get an early or late trading change. Index options, such as SPX, SPXW and XSP, get the regular trading change only. A change field is omitted when the contract has no trade in that session on the current trading day, or when the price it is measured against is missing. A change of 0 is returned as 0.",
+              "description": "Comprehensive trading session metrics, detailing price changes, trading volume, and key price points (open, close, high, low) for the asset within the current trading day. Includes specific changes during early, regular, and late trading periods to enable detailed performance analysis and trend tracking.\n\nValues describe the current trading session only; nothing carries over from the previous session apart from `previous_close`. For stocks and options snapshots, an asset that has not traded yet this session reports `volume: 0` with the price and change fields omitted rather than reported as 0. On a weekend or market holiday, options snapshots return the values from the last trading session.\n\nDuring early trading on stocks snapshots, `volume` and `price` track the session as it happens, but `open`, `high`, `low`, `close` and `vwap` are omitted until the regular session opens, as those report official session prices. They appear from the open and remain through late trading.\n\nFor options snapshots, the early, regular and late trading changes use these sessions: early trading from 7:30 to 9:30 AM ET, the regular session from 9:30 AM to 4:00 PM ET (4:15 PM ET for some products, such as SPY and SPX options), and late trading from the end of the regular session to 5:00 PM ET. Only trades marked with the extended hours condition (EXHT, 248) count as early or late trading. Cboe's extended trading hours program covers selected equity options, so other contracts do not get an early or late trading change. Index options, such as SPX, SPXW and XSP, get the regular trading change only. A change field is omitted when the contract has no trade in that session on the current trading day, or when the price it is measured against is missing. A change of 0 is returned as 0.",
               "properties": {
                "change": {
                 "description": "The value of the price change for the asset from the previous trading day.",
@@ -55040,7 +57250,7 @@
               "type": "number"
              },
              "day": {
-              "description": "The most recent daily bar for this contract.",
+              "description": "The daily bar for this contract in the current trading session.\n\nValues describe the current trading session only; nothing carries over from the previous session apart from `previous_close`. On a trading day, a contract that has not traded yet reports `volume: 0` and `previous_close`, with the other fields omitted. On a weekend or market holiday, the bar from the last trading session is returned.",
               "properties": {
                "change": {
                 "description": "The value of the price change for the contract from the previous trading day.",
@@ -55082,12 +57292,12 @@
                 "type": "number"
                },
                "previous_close": {
-                "description": "The closing price for the contract of previous trading day.",
+                "description": "The closing price for the contract of previous trading day. It is retained across the daily session rollover, and is absent only for a contract with no completed prior session.",
                 "format": "double",
                 "type": "number"
                },
                "volume": {
-                "description": "The trading volume for the contract of the day.",
+                "description": "The trading volume for the contract of the day. A value of 0 means the contract has not traded yet in the current session.",
                 "format": "double",
                 "type": "number"
                },
@@ -55098,17 +57308,6 @@
                 "x-polygon-go-id": "VWAP"
                }
               },
-              "required": [
-               "open",
-               "high",
-               "low",
-               "close",
-               "previous_close",
-               "volume",
-               "vwap",
-               "change_percent",
-               "change"
-              ],
               "type": "object",
               "x-polygon-go-type": {
                "name": "Day"
@@ -55581,7 +57780,7 @@
              "type": "number"
             },
             "day": {
-             "description": "The most recent daily bar for this contract.",
+             "description": "The daily bar for this contract in the current trading session.\n\nValues describe the current trading session only; nothing carries over from the previous session apart from `previous_close`. On a trading day, a contract that has not traded yet reports `volume: 0` and `previous_close`, with the other fields omitted. On a weekend or market holiday, the bar from the last trading session is returned.",
              "properties": {
               "change": {
                "description": "The value of the price change for the contract from the previous trading day.",
@@ -55623,12 +57822,12 @@
                "type": "number"
               },
               "previous_close": {
-               "description": "The closing price for the contract of previous trading day.",
+               "description": "The closing price for the contract of previous trading day. It is retained across the daily session rollover, and is absent only for a contract with no completed prior session.",
                "format": "double",
                "type": "number"
               },
               "volume": {
-               "description": "The trading volume for the contract of the day.",
+               "description": "The trading volume for the contract of the day. A value of 0 means the contract has not traded yet in the current session.",
                "format": "double",
                "type": "number"
               },
@@ -55639,17 +57838,6 @@
                "x-polygon-go-id": "VWAP"
               }
              },
-             "required": [
-              "open",
-              "high",
-              "low",
-              "close",
-              "previous_close",
-              "volume",
-              "vwap",
-              "change_percent",
-              "change"
-             ],
              "type": "object",
              "x-polygon-go-type": {
               "name": "Day"

@@ -30,11 +30,24 @@ no row for `underlying_ticker=I:SPX`. The library's `exposure_by_underlying(["I:
 for 2026-11-27 gave rows of `I:SPX` (open interest 25,384,121) and `AAPL` (5,448,917), with no
 problem reported.
 
-The same run dates the open interest. `AAPL`'s exposure open interest for 2026-11-27,
+The same run shows that both datasets date open interest alike. `AAPL`'s exposure open interest for 2026-11-27,
 5,448,917 with `ExcludedOpenInterest` 0, is the figure
 `m.options.open_interest_by_underlying("AAPL")` gives for 2026-11-27 (2026-11-25 gave
-5,416,805), and on the evening of 2026-11-30 the latest `date` of both was 2026-11-27. So the
-two date the same session's open interest alike, as Massive's pages for both endpoints say
-("The `date` field is the trading session each figure is for"), and the exposure field text
-("as published the morning of date, for the prior trading day's close") is wrong: the column
-notes and the `Date` description say so.
+5,416,805).
+
+Reads of 2026-12-29 at 13:23 New York time show that the date is the day of publication, as the
+exposure field text says ("as published the morning of date, for the prior trading day's close"):
+`/options/v1/open-interest/underlying` already had a row for that day, before its close. A read at
+15:14 gave `AAPL` 4,931,802 for 2026-12-29. The endpoints' page text ("The `date` field is the
+trading session each figure is for") is wrong.
+
+The totals around an expiration agree, but don't prove it alone, since a session's closing figure
+may still count the contracts that expire that day. `AAPL`'s total fell on the trading day after
+each monthly expiration (5,799,806 for 2026-11-20, then 5,121,169 for 2026-11-23). No trading day
+from 2026-11-16 lacked a row, and the 2026-11-27 figures were unchanged, so the dating did not
+switch. `test_open_interest_falls_on_the_trading_day_after_a_monthly_expiration` in the same file
+fails if that pattern changes, in either dataset.
+
+One read doesn't fit: on the evening of 2026-11-30 the latest `date` of both datasets was
+2026-11-27, where a row dated 2026-11-30 was due that morning. The cause is unknown; Massive may
+have loaded that day late.

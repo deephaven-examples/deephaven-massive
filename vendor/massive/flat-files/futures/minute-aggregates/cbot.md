@@ -17,7 +17,7 @@ Candlestick data for CBOT futures with minute-by-minute open, high, low, close, 
 | Column | Type | Description |
 |--------|------|-------------|
 | `close` | number | The close price for the symbol in the given time period. |
-| `dollar_volume` | number | The total dollar volume of the transactions that occurred within the timeframe. |
+| `dollar_volume` | number | The sum of price x size across all trades in the window, expressed in the contract's quoted price units, which are the same units as the bar's open, high, low, and close. Despite the field name, no contract multiplier is applied, so this is not a notional dollar value. |
 | `exchange` | integer | The exchange ID. See Exchanges (https://massive.com/docs/rest/futures/market-operations/exchanges) for Massive's mapping of exchange IDs. |
 | `high` | number | The highest price for the symbol in the given time period. |
 | `low` | number | The lowest price for the symbol in the given time period. |

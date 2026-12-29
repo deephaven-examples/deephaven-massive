@@ -31,7 +31,7 @@ call/put ratio analysis, options flow modeling.
 | `underlying_ticker.gte` | string | No | Filter greater than or equal to the value. |
 | `underlying_ticker.lt` | string | No | Filter less than the value. |
 | `underlying_ticker.lte` | string | No | Filter less than or equal to the value. |
-| `date` | string | No | The trading date the open interest applies to (formatted as YYYY-MM-DD). Value must be formatted 'yyyy-mm-dd'. |
+| `date` | string | No | The trading day on which OPRA published this open interest figure, in YYYY-MM-DD format (America/New_York). Open interest is calculated after the close and published the next morning, so the figure dated D reflects positions as of the close of the previous trading session. Value must be formatted 'yyyy-mm-dd'. |
 | `date.gt` | string | No | Filter greater than the value. Value must be formatted 'yyyy-mm-dd'. |
 | `date.gte` | string | No | Filter greater than or equal to the value. Value must be formatted 'yyyy-mm-dd'. |
 | `date.lt` | string | No | Filter less than the value. Value must be formatted 'yyyy-mm-dd'. |
@@ -51,7 +51,7 @@ This endpoint returns JSON by default, and Apache Arrow when the request sends `
 | `next_url` | string | If present, this value can be used to fetch the next page. |
 | `request_id` | string | A request id assigned by the server. |
 | `results` | array[object] | The results for this request. |
-| `results[].date` | string | The trading date the open interest applies to (formatted as YYYY-MM-DD). |
+| `results[].date` | string | The trading day on which OPRA published this open interest figure, in YYYY-MM-DD format (America/New_York). Open interest is calculated after the close and published the next morning, so the figure dated D reflects positions as of the close of the previous trading session. |
 | `results[].open_interest` | integer | Total open interest across every contract on the underlying. |
 | `results[].open_interest_calls` | integer | Total open interest across the underlying's call contracts. |
 | `results[].open_interest_puts` | integer | Total open interest across the underlying's put contracts. |

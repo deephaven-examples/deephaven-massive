@@ -1,5 +1,5 @@
 {
- "fetched": "2026-12-01",
+ "fetched": "2026-12-29",
  "files": {
   "flat-files/crypto/day-aggregates.md": {
    "fetched_sha256": "1c0293db35f8951550d720f51da23b8599c62925f66c91278ab6ca2e80b2f053",
@@ -17,8 +17,8 @@
    "url": "https://massive.com/docs/flat-files/crypto/overview.md"
   },
   "flat-files/crypto/trades.md": {
-   "fetched_sha256": "9260ff9bc01681ef5ebe86cbb9ea11d5dc64b5440b1a19c238c5642a09628a34",
-   "stored_sha256": "9260ff9bc01681ef5ebe86cbb9ea11d5dc64b5440b1a19c238c5642a09628a34",
+   "fetched_sha256": "055656da4beb4c18b5aca5d6b0c7f55caec219636317dbad99d79ed52292bb4c",
+   "stored_sha256": "055656da4beb4c18b5aca5d6b0c7f55caec219636317dbad99d79ed52292bb4c",
    "url": "https://massive.com/docs/flat-files/crypto/trades.md"
   },
   "flat-files/forex/day-aggregates.md": {
@@ -42,23 +42,23 @@
    "url": "https://massive.com/docs/flat-files/forex/quotes.md"
   },
   "flat-files/futures/minute-aggregates/cbot.md": {
-   "fetched_sha256": "ea2fd10399a79d9faced4efb2e3a41d4c40607935119ca9337f2c562cd97efb4",
-   "stored_sha256": "ea2fd10399a79d9faced4efb2e3a41d4c40607935119ca9337f2c562cd97efb4",
+   "fetched_sha256": "65677e7ccc3f89e90f7d0677df516d037a1fa12807a70f3f37dda36e94993583",
+   "stored_sha256": "65677e7ccc3f89e90f7d0677df516d037a1fa12807a70f3f37dda36e94993583",
    "url": "https://massive.com/docs/flat-files/futures/minute-aggregates/cbot.md"
   },
   "flat-files/futures/minute-aggregates/cme.md": {
-   "fetched_sha256": "93e0dfe0f58d69e0baa44159b39ddbe4bfdccf7ae2d5d17d7aa418e52aaadaa0",
-   "stored_sha256": "93e0dfe0f58d69e0baa44159b39ddbe4bfdccf7ae2d5d17d7aa418e52aaadaa0",
+   "fetched_sha256": "0148d29a0cf11d86bc78cb6d6df2dbb55ceb5a1acd7fe16713d91dcf746cc82d",
+   "stored_sha256": "0148d29a0cf11d86bc78cb6d6df2dbb55ceb5a1acd7fe16713d91dcf746cc82d",
    "url": "https://massive.com/docs/flat-files/futures/minute-aggregates/cme.md"
   },
   "flat-files/futures/minute-aggregates/comex.md": {
-   "fetched_sha256": "435f6077f860da40f628165d92653501f0cdaedd4dddd6fdd68f4ce9c92019bb",
-   "stored_sha256": "435f6077f860da40f628165d92653501f0cdaedd4dddd6fdd68f4ce9c92019bb",
+   "fetched_sha256": "187d62b6bdc659b668ad13d71f65ff8746d8026de052f988e2b84666306fa574",
+   "stored_sha256": "187d62b6bdc659b668ad13d71f65ff8746d8026de052f988e2b84666306fa574",
    "url": "https://massive.com/docs/flat-files/futures/minute-aggregates/comex.md"
   },
   "flat-files/futures/minute-aggregates/nymex.md": {
-   "fetched_sha256": "8b5046247c56f6434c171d23f7259ed27a29cc6c4ea0f9e17a766b5bbadc9a92",
-   "stored_sha256": "8b5046247c56f6434c171d23f7259ed27a29cc6c4ea0f9e17a766b5bbadc9a92",
+   "fetched_sha256": "b2856246811678afd5bcf0ddf8e9304f22e2692e894dc8b4fd36bf573fc00e9a",
+   "stored_sha256": "b2856246811678afd5bcf0ddf8e9304f22e2692e894dc8b4fd36bf573fc00e9a",
    "url": "https://massive.com/docs/flat-files/futures/minute-aggregates/nymex.md"
   },
   "flat-files/futures/overview.md": {
@@ -87,64 +87,199 @@
    "url": "https://massive.com/docs/flat-files/futures/quotes/nymex.md"
   },
   "flat-files/futures/session-aggregates/cbot.md": {
-   "fetched_sha256": "80a3a7ca9293a38462a199873880bc13a3fc5d9922802fda8c46da063efcbe77",
-   "stored_sha256": "80a3a7ca9293a38462a199873880bc13a3fc5d9922802fda8c46da063efcbe77",
+   "fetched_sha256": "fbf66c97acb3fe1a74ca04514220e889ac05d870605ee795ff0ee9db44494277",
+   "stored_sha256": "fbf66c97acb3fe1a74ca04514220e889ac05d870605ee795ff0ee9db44494277",
    "url": "https://massive.com/docs/flat-files/futures/session-aggregates/cbot.md"
   },
   "flat-files/futures/session-aggregates/cme.md": {
-   "fetched_sha256": "636309223ed501b692a88433fcbea534fc6490d837796d172f8010c9c0f8096f",
-   "stored_sha256": "636309223ed501b692a88433fcbea534fc6490d837796d172f8010c9c0f8096f",
+   "fetched_sha256": "4066f9ddff28de098948df5b22007bfbe080ec9d516f5f6355952323983f835c",
+   "stored_sha256": "4066f9ddff28de098948df5b22007bfbe080ec9d516f5f6355952323983f835c",
    "url": "https://massive.com/docs/flat-files/futures/session-aggregates/cme.md"
   },
   "flat-files/futures/session-aggregates/comex.md": {
-   "fetched_sha256": "3d97f33993d97cd7916ac03ca94a533f873f1a1b5f7c1d4620732fc95d5ddf24",
-   "stored_sha256": "3d97f33993d97cd7916ac03ca94a533f873f1a1b5f7c1d4620732fc95d5ddf24",
+   "fetched_sha256": "546bdfde3099433697b16035df198b9432692b04c0cbc90b4e6ee120b1fc03a6",
+   "stored_sha256": "546bdfde3099433697b16035df198b9432692b04c0cbc90b4e6ee120b1fc03a6",
    "url": "https://massive.com/docs/flat-files/futures/session-aggregates/comex.md"
   },
   "flat-files/futures/session-aggregates/nymex.md": {
-   "fetched_sha256": "f1147b8527d756072bd0c94c3cb14e647e7225589549c054c56fc276f49a5cd1",
-   "stored_sha256": "f1147b8527d756072bd0c94c3cb14e647e7225589549c054c56fc276f49a5cd1",
+   "fetched_sha256": "4c9445f8e1cfcca07bcb4b6fa38ed4fbcd3152bd34f733cbbbee9342da2941a8",
+   "stored_sha256": "4c9445f8e1cfcca07bcb4b6fa38ed4fbcd3152bd34f733cbbbee9342da2941a8",
    "url": "https://massive.com/docs/flat-files/futures/session-aggregates/nymex.md"
   },
   "flat-files/futures/trades/cbot.md": {
-   "fetched_sha256": "5f41ee3618bf3eb785232bf891a5569160fa5e309ac4b12e98b1fede24f7cdd3",
-   "stored_sha256": "5f41ee3618bf3eb785232bf891a5569160fa5e309ac4b12e98b1fede24f7cdd3",
+   "fetched_sha256": "9ce18d79d1dff7dfb5900ff43d05928ce1bb0cfb382ebb0760ea8eb77c1155e7",
+   "stored_sha256": "9ce18d79d1dff7dfb5900ff43d05928ce1bb0cfb382ebb0760ea8eb77c1155e7",
    "url": "https://massive.com/docs/flat-files/futures/trades/cbot.md"
   },
   "flat-files/futures/trades/cme.md": {
-   "fetched_sha256": "494468d23aec65785e7fa6a311f1f3405ee9db4682d82dc7b3eea275f5ab849b",
-   "stored_sha256": "494468d23aec65785e7fa6a311f1f3405ee9db4682d82dc7b3eea275f5ab849b",
+   "fetched_sha256": "6832364f8d987590b7da0b8b98e4a09cf4f34cf0ba2a3763d48d628908549a92",
+   "stored_sha256": "6832364f8d987590b7da0b8b98e4a09cf4f34cf0ba2a3763d48d628908549a92",
    "url": "https://massive.com/docs/flat-files/futures/trades/cme.md"
   },
   "flat-files/futures/trades/comex.md": {
-   "fetched_sha256": "0439f169a2b15308a274a08d9ad167a5a50258cb7923d9df22d5033e8f81330d",
-   "stored_sha256": "0439f169a2b15308a274a08d9ad167a5a50258cb7923d9df22d5033e8f81330d",
+   "fetched_sha256": "9b366e40e14c999cd8f3d9b6a6f488cfbe8c1d5c9b3a84e0ec4edecf5e4695e4",
+   "stored_sha256": "9b366e40e14c999cd8f3d9b6a6f488cfbe8c1d5c9b3a84e0ec4edecf5e4695e4",
    "url": "https://massive.com/docs/flat-files/futures/trades/comex.md"
   },
   "flat-files/futures/trades/nymex.md": {
-   "fetched_sha256": "c834c52e357adf28458f6eae4b8b283e26d7c8ff7e70f8b9edc2ee32f84335ca",
-   "stored_sha256": "c834c52e357adf28458f6eae4b8b283e26d7c8ff7e70f8b9edc2ee32f84335ca",
+   "fetched_sha256": "a9b8d2abaeb7fd73db65f8767cf721285f9a3474fc51002d6c3ddb718837a544",
+   "stored_sha256": "a9b8d2abaeb7fd73db65f8767cf721285f9a3474fc51002d6c3ddb718837a544",
    "url": "https://massive.com/docs/flat-files/futures/trades/nymex.md"
   },
-  "flat-files/indices/day-aggregates.md": {
-   "fetched_sha256": "2af9ea266142db8d3f6f0c17b1220970f6219d1a61f3ded50d5236591f84a492",
-   "stored_sha256": "2af9ea266142db8d3f6f0c17b1220970f6219d1a61f3ded50d5236591f84a492",
-   "url": "https://massive.com/docs/flat-files/indices/day-aggregates.md"
+  "flat-files/indices/day-aggregates/all-feeds.md": {
+   "fetched_sha256": "11fc902299851c7be02eebf1a74f7f44fbeaa829a4670b94632b9ac43bdd9a1e",
+   "stored_sha256": "11fc902299851c7be02eebf1a74f7f44fbeaa829a4670b94632b9ac43bdd9a1e",
+   "url": "https://massive.com/docs/flat-files/indices/day-aggregates/all-feeds.md"
   },
-  "flat-files/indices/minute-aggregates.md": {
-   "fetched_sha256": "9f3965488965d84cfaf2833921d6db69d124517bfca721a4b7cdc20645916c68",
-   "stored_sha256": "9f3965488965d84cfaf2833921d6db69d124517bfca721a4b7cdc20645916c68",
-   "url": "https://massive.com/docs/flat-files/indices/minute-aggregates.md"
+  "flat-files/indices/day-aggregates/cboe-cccy.md": {
+   "fetched_sha256": "62c0b9f8a5887205ade953344cc2e4cb36a9413b481f5f00a6db53ce3e66fe02",
+   "stored_sha256": "62c0b9f8a5887205ade953344cc2e4cb36a9413b481f5f00a6db53ce3e66fe02",
+   "url": "https://massive.com/docs/flat-files/indices/day-aggregates/cboe-cccy.md"
+  },
+  "flat-files/indices/day-aggregates/cboe-cgi.md": {
+   "fetched_sha256": "3a646feaa1d6af5a3ead07a2585dc6f415a490c2572e2a6bc76d29140135da1f",
+   "stored_sha256": "3a646feaa1d6af5a3ead07a2585dc6f415a490c2572e2a6bc76d29140135da1f",
+   "url": "https://massive.com/docs/flat-files/indices/day-aggregates/cboe-cgi.md"
+  },
+  "flat-files/indices/day-aggregates/cboe-ftse.md": {
+   "fetched_sha256": "7f256a6f2df4cc8a03793e2e41a910bf7e4728d9d6dc37439405b01bdaf6f4ae",
+   "stored_sha256": "7f256a6f2df4cc8a03793e2e41a910bf7e4728d9d6dc37439405b01bdaf6f4ae",
+   "url": "https://massive.com/docs/flat-files/indices/day-aggregates/cboe-ftse.md"
+  },
+  "flat-files/indices/day-aggregates/cboe-inav.md": {
+   "fetched_sha256": "b7d75c46552636536dedf84c93db1872594b7159257626dd93534202a39ccd59",
+   "stored_sha256": "b7d75c46552636536dedf84c93db1872594b7159257626dd93534202a39ccd59",
+   "url": "https://massive.com/docs/flat-files/indices/day-aggregates/cboe-inav.md"
+  },
+  "flat-files/indices/day-aggregates/cboe-main.md": {
+   "fetched_sha256": "6914d9993a2a01809a5e6127d896280d15237cc322ff88eed1f3ba120745383d",
+   "stored_sha256": "6914d9993a2a01809a5e6127d896280d15237cc322ff88eed1f3ba120745383d",
+   "url": "https://massive.com/docs/flat-files/indices/day-aggregates/cboe-main.md"
+  },
+  "flat-files/indices/day-aggregates/cboe-msci.md": {
+   "fetched_sha256": "89ada2991bf7d9fd665acb5a3f85a34a462688372851a5c50ecb02b835ead306",
+   "stored_sha256": "89ada2991bf7d9fd665acb5a3f85a34a462688372851a5c50ecb02b835ead306",
+   "url": "https://massive.com/docs/flat-files/indices/day-aggregates/cboe-msci.md"
+  },
+  "flat-files/indices/day-aggregates/cboe-mstar.md": {
+   "fetched_sha256": "e9370b80ae7c23f000ece552293975db338eeda19498c960844ae2c2ae72e4f0",
+   "stored_sha256": "e9370b80ae7c23f000ece552293975db338eeda19498c960844ae2c2ae72e4f0",
+   "url": "https://massive.com/docs/flat-files/indices/day-aggregates/cboe-mstar.md"
+  },
+  "flat-files/indices/day-aggregates/cme-dow-jones.md": {
+   "fetched_sha256": "13bd08bd75cc22a8c5f4ec006d5c0906b6ee0e53e1316e3bc57e376f29372ca8",
+   "stored_sha256": "13bd08bd75cc22a8c5f4ec006d5c0906b6ee0e53e1316e3bc57e376f29372ca8",
+   "url": "https://massive.com/docs/flat-files/indices/day-aggregates/cme-dow-jones.md"
+  },
+  "flat-files/indices/day-aggregates/nasdaq-gids.md": {
+   "fetched_sha256": "3d70f08a7d8d7ea13235d46d29dfe5f3262cd113b8099213f52ef04e26585071",
+   "stored_sha256": "3d70f08a7d8d7ea13235d46d29dfe5f3262cd113b8099213f52ef04e26585071",
+   "url": "https://massive.com/docs/flat-files/indices/day-aggregates/nasdaq-gids.md"
+  },
+  "flat-files/indices/minute-aggregates/all-feeds.md": {
+   "fetched_sha256": "486e3b181705d53a4aa736250a04a8777949ba5934955272772ac50fbc417f1e",
+   "stored_sha256": "486e3b181705d53a4aa736250a04a8777949ba5934955272772ac50fbc417f1e",
+   "url": "https://massive.com/docs/flat-files/indices/minute-aggregates/all-feeds.md"
+  },
+  "flat-files/indices/minute-aggregates/cboe-cccy.md": {
+   "fetched_sha256": "e5f579adf21f7514e9c856d76ecb9fbaa52843d0428ee70ba8b1ef040a9650e4",
+   "stored_sha256": "e5f579adf21f7514e9c856d76ecb9fbaa52843d0428ee70ba8b1ef040a9650e4",
+   "url": "https://massive.com/docs/flat-files/indices/minute-aggregates/cboe-cccy.md"
+  },
+  "flat-files/indices/minute-aggregates/cboe-cgi.md": {
+   "fetched_sha256": "891da89fce18b5b0309d4879bc8d333006e495396a8e3b3f2ff055014087eb97",
+   "stored_sha256": "891da89fce18b5b0309d4879bc8d333006e495396a8e3b3f2ff055014087eb97",
+   "url": "https://massive.com/docs/flat-files/indices/minute-aggregates/cboe-cgi.md"
+  },
+  "flat-files/indices/minute-aggregates/cboe-ftse.md": {
+   "fetched_sha256": "e418ab1991254ca941c379c7521e48f4361b53b9e232ff51344290abb1f38d81",
+   "stored_sha256": "e418ab1991254ca941c379c7521e48f4361b53b9e232ff51344290abb1f38d81",
+   "url": "https://massive.com/docs/flat-files/indices/minute-aggregates/cboe-ftse.md"
+  },
+  "flat-files/indices/minute-aggregates/cboe-inav.md": {
+   "fetched_sha256": "f7a4db93ecf487afa20d7b7e33d2d6eb0d98bf6b66644e658276dbd456034860",
+   "stored_sha256": "f7a4db93ecf487afa20d7b7e33d2d6eb0d98bf6b66644e658276dbd456034860",
+   "url": "https://massive.com/docs/flat-files/indices/minute-aggregates/cboe-inav.md"
+  },
+  "flat-files/indices/minute-aggregates/cboe-main.md": {
+   "fetched_sha256": "8099faa0dcfe7dc5ded9867e720c625050eeaa6df9b1729e9eddf8e808eaf542",
+   "stored_sha256": "8099faa0dcfe7dc5ded9867e720c625050eeaa6df9b1729e9eddf8e808eaf542",
+   "url": "https://massive.com/docs/flat-files/indices/minute-aggregates/cboe-main.md"
+  },
+  "flat-files/indices/minute-aggregates/cboe-msci.md": {
+   "fetched_sha256": "9d43250c2173356eb22f381b0e5e888694dee8c3b8c369e39b18410e87cf4e6b",
+   "stored_sha256": "9d43250c2173356eb22f381b0e5e888694dee8c3b8c369e39b18410e87cf4e6b",
+   "url": "https://massive.com/docs/flat-files/indices/minute-aggregates/cboe-msci.md"
+  },
+  "flat-files/indices/minute-aggregates/cboe-mstar.md": {
+   "fetched_sha256": "4c722524b59e96e70f91d512f8b7e4008f6eb549965e1f15de74d73bf8318121",
+   "stored_sha256": "4c722524b59e96e70f91d512f8b7e4008f6eb549965e1f15de74d73bf8318121",
+   "url": "https://massive.com/docs/flat-files/indices/minute-aggregates/cboe-mstar.md"
+  },
+  "flat-files/indices/minute-aggregates/cme-dow-jones.md": {
+   "fetched_sha256": "50434e0a5c16bbf43028c8f3e448d36949fde52eb5aef0eabd4583baa7824ae6",
+   "stored_sha256": "50434e0a5c16bbf43028c8f3e448d36949fde52eb5aef0eabd4583baa7824ae6",
+   "url": "https://massive.com/docs/flat-files/indices/minute-aggregates/cme-dow-jones.md"
+  },
+  "flat-files/indices/minute-aggregates/nasdaq-gids.md": {
+   "fetched_sha256": "13ba136e59898b11e89d79ba593fe4fb34f3fb9c0d05e3d4c3cb6b23df15b334",
+   "stored_sha256": "13ba136e59898b11e89d79ba593fe4fb34f3fb9c0d05e3d4c3cb6b23df15b334",
+   "url": "https://massive.com/docs/flat-files/indices/minute-aggregates/nasdaq-gids.md"
   },
   "flat-files/indices/overview.md": {
-   "fetched_sha256": "3aef45a32008280a19e9c7962f226e2ac62470fd54172f5ec6c50a46d3affa97",
-   "stored_sha256": "3aef45a32008280a19e9c7962f226e2ac62470fd54172f5ec6c50a46d3affa97",
+   "fetched_sha256": "e681017d2f3d2a68d8ec988f0af891bfaba843e8cc9b9bfff8d82777fdffda6f",
+   "stored_sha256": "e681017d2f3d2a68d8ec988f0af891bfaba843e8cc9b9bfff8d82777fdffda6f",
    "url": "https://massive.com/docs/flat-files/indices/overview.md"
   },
-  "flat-files/indices/values.md": {
-   "fetched_sha256": "cf44a4e5dd5ea70f3efd8edb2d49ef553b9e7b41f4a565e3bff609ef46a4a789",
-   "stored_sha256": "cf44a4e5dd5ea70f3efd8edb2d49ef553b9e7b41f4a565e3bff609ef46a4a789",
-   "url": "https://massive.com/docs/flat-files/indices/values.md"
+  "flat-files/indices/values/all-feeds.md": {
+   "fetched_sha256": "c86a852baef5468d14b5de2d65dfd181edd99e1df6f2b419b375ce6ef05b92f0",
+   "stored_sha256": "c86a852baef5468d14b5de2d65dfd181edd99e1df6f2b419b375ce6ef05b92f0",
+   "url": "https://massive.com/docs/flat-files/indices/values/all-feeds.md"
+  },
+  "flat-files/indices/values/cboe-cccy.md": {
+   "fetched_sha256": "9d2d2cc333d93281824407bbb110246c39b02d6dac5b99c463a1eebbb5286e52",
+   "stored_sha256": "9d2d2cc333d93281824407bbb110246c39b02d6dac5b99c463a1eebbb5286e52",
+   "url": "https://massive.com/docs/flat-files/indices/values/cboe-cccy.md"
+  },
+  "flat-files/indices/values/cboe-cgi.md": {
+   "fetched_sha256": "056afbc16ce1a51f086e5bbc13fb451c6fdf8896a98ade1c670a642812ae2ff5",
+   "stored_sha256": "056afbc16ce1a51f086e5bbc13fb451c6fdf8896a98ade1c670a642812ae2ff5",
+   "url": "https://massive.com/docs/flat-files/indices/values/cboe-cgi.md"
+  },
+  "flat-files/indices/values/cboe-ftse.md": {
+   "fetched_sha256": "0e072ab51bf3355d0cb355a8d408d587273c57c9763ca443d856011616ec8250",
+   "stored_sha256": "0e072ab51bf3355d0cb355a8d408d587273c57c9763ca443d856011616ec8250",
+   "url": "https://massive.com/docs/flat-files/indices/values/cboe-ftse.md"
+  },
+  "flat-files/indices/values/cboe-inav.md": {
+   "fetched_sha256": "87641178b56081988a182c82b4118c42efbf22083b83cc15c1be65c18bf31933",
+   "stored_sha256": "87641178b56081988a182c82b4118c42efbf22083b83cc15c1be65c18bf31933",
+   "url": "https://massive.com/docs/flat-files/indices/values/cboe-inav.md"
+  },
+  "flat-files/indices/values/cboe-main.md": {
+   "fetched_sha256": "2998a7c7138a09083085e8b5722be5b8140254179bcb91a771d65f5553577228",
+   "stored_sha256": "2998a7c7138a09083085e8b5722be5b8140254179bcb91a771d65f5553577228",
+   "url": "https://massive.com/docs/flat-files/indices/values/cboe-main.md"
+  },
+  "flat-files/indices/values/cboe-msci.md": {
+   "fetched_sha256": "e614f05c0b8f313b35eaeec3844a357d942e9090be8e249ff2f7a84e5e2acce5",
+   "stored_sha256": "e614f05c0b8f313b35eaeec3844a357d942e9090be8e249ff2f7a84e5e2acce5",
+   "url": "https://massive.com/docs/flat-files/indices/values/cboe-msci.md"
+  },
+  "flat-files/indices/values/cboe-mstar.md": {
+   "fetched_sha256": "0dd693b0a59234bfb47dfd42460af654c21dbc9a0ec14a65a7de34c374893f21",
+   "stored_sha256": "0dd693b0a59234bfb47dfd42460af654c21dbc9a0ec14a65a7de34c374893f21",
+   "url": "https://massive.com/docs/flat-files/indices/values/cboe-mstar.md"
+  },
+  "flat-files/indices/values/cme-dow-jones.md": {
+   "fetched_sha256": "710d1f2930f430c7c94d01c9b99aeca20ba5b0e07044db1518e5d00832b0aee9",
+   "stored_sha256": "710d1f2930f430c7c94d01c9b99aeca20ba5b0e07044db1518e5d00832b0aee9",
+   "url": "https://massive.com/docs/flat-files/indices/values/cme-dow-jones.md"
+  },
+  "flat-files/indices/values/nasdaq-gids.md": {
+   "fetched_sha256": "df5b2f2a7bed915457f8b411bbdb2bde3dc8138d498e0e41350c62aa09f6f6d9",
+   "stored_sha256": "df5b2f2a7bed915457f8b411bbdb2bde3dc8138d498e0e41350c62aa09f6f6d9",
+   "url": "https://massive.com/docs/flat-files/indices/values/nasdaq-gids.md"
   },
   "flat-files/options/day-aggregates.md": {
    "fetched_sha256": "31629b6af8ad7e6400c139b26241e5691410babcceb37e09d05e70e79a82a61c",
@@ -167,18 +302,18 @@
    "url": "https://massive.com/docs/flat-files/options/quotes.md"
   },
   "flat-files/options/trades.md": {
-   "fetched_sha256": "054d28cc8000da11374ead62f72fdc6de469b4e9debceab6737a6e57d41a7f1f",
-   "stored_sha256": "054d28cc8000da11374ead62f72fdc6de469b4e9debceab6737a6e57d41a7f1f",
+   "fetched_sha256": "e154c68cedb1a2f25d345df9f93a608a4a3fed3e5c95e74bac8a9ba8513dbe8b",
+   "stored_sha256": "e154c68cedb1a2f25d345df9f93a608a4a3fed3e5c95e74bac8a9ba8513dbe8b",
    "url": "https://massive.com/docs/flat-files/options/trades.md"
   },
   "flat-files/quickstart.md": {
-   "fetched_sha256": "552bbff405009f74bf2b54be8493381473101e3312ac88db4c4003cf0f16d3da",
-   "stored_sha256": "dc88fc6ae612f2780575304395d45e6256af038137eaa08866a59e1a176ced59",
+   "fetched_sha256": "e6e94d4a39cd28a6077179bfbf292a7ed3b20f7cb6bca9ec56272f540eb3c35b",
+   "stored_sha256": "8597b27584e5d231162e310672b6ac237ddf4c324ead6f52464ab36758dd769d",
    "url": "https://massive.com/docs/flat-files/quickstart.md"
   },
   "flat-files/stocks/day-aggregates.md": {
-   "fetched_sha256": "df4d2c6cf9f8c01d62f73725cdb9c2befa23163ff35e208feab99a1fd0f6b061",
-   "stored_sha256": "df4d2c6cf9f8c01d62f73725cdb9c2befa23163ff35e208feab99a1fd0f6b061",
+   "fetched_sha256": "6add7b7ce04241c395885b522f29357d9f298acf5462975fc5afe1da3d56ab12",
+   "stored_sha256": "6add7b7ce04241c395885b522f29357d9f298acf5462975fc5afe1da3d56ab12",
    "url": "https://massive.com/docs/flat-files/stocks/day-aggregates.md"
   },
   "flat-files/stocks/minute-aggregates.md": {
@@ -187,8 +322,8 @@
    "url": "https://massive.com/docs/flat-files/stocks/minute-aggregates.md"
   },
   "flat-files/stocks/overview.md": {
-   "fetched_sha256": "84b88daefbd5a9f231d2f0773cea89f4e05a5fa1e3f012181e0752c9ebcc37dd",
-   "stored_sha256": "84b88daefbd5a9f231d2f0773cea89f4e05a5fa1e3f012181e0752c9ebcc37dd",
+   "fetched_sha256": "fd5c714fb92725230ea24816db3b7afb1ff67f3b0b933dff3941c949c510c0b9",
+   "stored_sha256": "fd5c714fb92725230ea24816db3b7afb1ff67f3b0b933dff3941c949c510c0b9",
    "url": "https://massive.com/docs/flat-files/stocks/overview.md"
   },
   "flat-files/stocks/quotes.md": {
@@ -202,18 +337,18 @@
    "url": "https://massive.com/docs/flat-files/stocks/trades.md"
   },
   "knowledge-base/what-is-the-request-limit-for-massives-restful-apis.md": {
-   "fetched_sha256": "022a8cf0eecfe63bbadba57d692fe754ad5c82b87934043ebe095973f817eefa",
+   "fetched_sha256": "530c099f0613db0dc2923759154c3257317daa4ebaa259e31c0c55c183a98a97",
    "stored_sha256": "8cbae53cbe54e4c2f5fd71fd4fed5848ff428c6d110e649207fa2f2703b4e08f",
    "url": "https://massive.com/knowledge-base/article/what-is-the-request-limit-for-massives-restful-apis"
   },
   "llms.txt": {
-   "fetched_sha256": "873abf2b20000399f7372adf9e7a3e992c8d4d39d0f7ea0a2cf8ba4bed696709",
-   "stored_sha256": "873abf2b20000399f7372adf9e7a3e992c8d4d39d0f7ea0a2cf8ba4bed696709",
+   "fetched_sha256": "10d4e4eb1b1ba8bda59b407b034733f950ce392bfb6fdc6caa505488362373bc",
+   "stored_sha256": "10d4e4eb1b1ba8bda59b407b034733f950ce392bfb6fdc6caa505488362373bc",
    "url": "https://massive.com/docs/llms.txt"
   },
   "openapi.json": {
-   "fetched_sha256": "fcabf2ba741545a930f139fd36980de866f06b8590c29262b069fc23d78b51d2",
-   "stored_sha256": "f7b7862ef6f8009f6ab369763d70e48e0495a7cc698ea13aa1e4d1b10638283c",
+   "fetched_sha256": "0fc46efa07f8e1e29cc7d2f6e1e4adc0d3d26d444855178766d1bc856e6a849e",
+   "stored_sha256": "efa0cb900b1ebae2433cc93138429e9c69f9e1906dba45774a00116664866673",
    "url": "https://api.massive.com/openapi"
   },
   "rest/alternative/consumer-spending/merchant-aggregates.md": {
@@ -292,8 +427,8 @@
    "url": "https://massive.com/docs/rest/crypto/snapshots/top-market-movers.md"
   },
   "rest/crypto/snapshots/unified-snapshot.md": {
-   "fetched_sha256": "028efd385f2796ea30162a5c83890823e9ca3edf7ca2d2b937e0dceb03b7ba56",
-   "stored_sha256": "028efd385f2796ea30162a5c83890823e9ca3edf7ca2d2b937e0dceb03b7ba56",
+   "fetched_sha256": "2318050defd53be80d7b88d1666f9b2815a1e18c9cf78764eeca9d33f9406787",
+   "stored_sha256": "2318050defd53be80d7b88d1666f9b2815a1e18c9cf78764eeca9d33f9406787",
    "url": "https://massive.com/docs/rest/crypto/snapshots/unified-snapshot.md"
   },
   "rest/crypto/technical-indicators/exponential-moving-average.md": {
@@ -432,8 +567,8 @@
    "url": "https://massive.com/docs/rest/forex/snapshots/top-market-movers.md"
   },
   "rest/forex/snapshots/unified-snapshot.md": {
-   "fetched_sha256": "c2701981a748faffde5518ed9c0e2e3f82751904782401db6210ca052c1b2665",
-   "stored_sha256": "c2701981a748faffde5518ed9c0e2e3f82751904782401db6210ca052c1b2665",
+   "fetched_sha256": "de7c7fc01cd6ecab987cf26bcceaf1e020c1cdf054b936ef7cd3f8fff65d66bc",
+   "stored_sha256": "de7c7fc01cd6ecab987cf26bcceaf1e020c1cdf054b936ef7cd3f8fff65d66bc",
    "url": "https://massive.com/docs/rest/forex/snapshots/unified-snapshot.md"
   },
   "rest/forex/technical-indicators/exponential-moving-average.md": {
@@ -522,28 +657,28 @@
    "url": "https://massive.com/docs/rest/futures/trades-quotes/trades.md"
   },
   "rest/indices/aggregates/custom-bars.md": {
-   "fetched_sha256": "7f310fc337ceb0b3e83c23c19d5d883fc7ce19c345bac20b953860dcd27081d4",
-   "stored_sha256": "7f310fc337ceb0b3e83c23c19d5d883fc7ce19c345bac20b953860dcd27081d4",
+   "fetched_sha256": "dff1607c69dd8a60e4cad1203a377ef859e71d4c3bccbe3577c1408a299dd49c",
+   "stored_sha256": "dff1607c69dd8a60e4cad1203a377ef859e71d4c3bccbe3577c1408a299dd49c",
    "url": "https://massive.com/docs/rest/indices/aggregates/custom-bars.md"
   },
   "rest/indices/aggregates/daily-ticker-summary.md": {
-   "fetched_sha256": "27d5ef45950f092f199b9273399ce1af707572f140e3a79e16ec875d1820396f",
-   "stored_sha256": "27d5ef45950f092f199b9273399ce1af707572f140e3a79e16ec875d1820396f",
+   "fetched_sha256": "3cb5d36b90d7e4c4ccd9dbaae85cde6fcac86bb40b5d63917b088c247b9cf2fa",
+   "stored_sha256": "3cb5d36b90d7e4c4ccd9dbaae85cde6fcac86bb40b5d63917b088c247b9cf2fa",
    "url": "https://massive.com/docs/rest/indices/aggregates/daily-ticker-summary.md"
   },
   "rest/indices/aggregates/previous-day-bar.md": {
-   "fetched_sha256": "11c940c3f0540cd8e1725c4476934c234813106a626c0ea8c08bfb1edf11751b",
-   "stored_sha256": "11c940c3f0540cd8e1725c4476934c234813106a626c0ea8c08bfb1edf11751b",
+   "fetched_sha256": "3ee0d4d3d331faed8ddcb5bed5ad46ba642f49162582bbd3ac89db32855afdde",
+   "stored_sha256": "3ee0d4d3d331faed8ddcb5bed5ad46ba642f49162582bbd3ac89db32855afdde",
    "url": "https://massive.com/docs/rest/indices/aggregates/previous-day-bar.md"
   },
   "rest/indices/market-operations/market-holidays.md": {
-   "fetched_sha256": "9b079fb8b63e80270d5f900c3264a71933bdd32c0416f26771748c9f153016f3",
-   "stored_sha256": "9b079fb8b63e80270d5f900c3264a71933bdd32c0416f26771748c9f153016f3",
+   "fetched_sha256": "9298411f0bd84f739e290f9d41a960d5ac400ddfab20daa757fc5830058f7eaf",
+   "stored_sha256": "9298411f0bd84f739e290f9d41a960d5ac400ddfab20daa757fc5830058f7eaf",
    "url": "https://massive.com/docs/rest/indices/market-operations/market-holidays.md"
   },
   "rest/indices/market-operations/market-status.md": {
-   "fetched_sha256": "49728370cd7a521f43e1858ad03578609248fe2d995eb67dca1ea7ccdb2a56e9",
-   "stored_sha256": "49728370cd7a521f43e1858ad03578609248fe2d995eb67dca1ea7ccdb2a56e9",
+   "fetched_sha256": "0f080be5a98ca5101c0d0867bc712d521a42e6752338422f5514e53fdd912bf2",
+   "stored_sha256": "0f080be5a98ca5101c0d0867bc712d521a42e6752338422f5514e53fdd912bf2",
    "url": "https://massive.com/docs/rest/indices/market-operations/market-status.md"
   },
   "rest/indices/overview.md": {
@@ -552,43 +687,43 @@
    "url": "https://massive.com/docs/rest/indices/overview.md"
   },
   "rest/indices/snapshots/indices-snapshot.md": {
-   "fetched_sha256": "be60e3efbd32dead98d6e9ab10c2c773e297297a872be31ad92ce993a010d977",
-   "stored_sha256": "be60e3efbd32dead98d6e9ab10c2c773e297297a872be31ad92ce993a010d977",
+   "fetched_sha256": "3b130b2e6b9b91045afba6fb701ce92f7e5167c2980620189198e2a4f0582010",
+   "stored_sha256": "3b130b2e6b9b91045afba6fb701ce92f7e5167c2980620189198e2a4f0582010",
    "url": "https://massive.com/docs/rest/indices/snapshots/indices-snapshot.md"
   },
   "rest/indices/snapshots/unified-snapshot.md": {
-   "fetched_sha256": "7f96bec9e9770f5b267e9358f04cd08cffd75e5f23ec5f0dca15192a5df53245",
-   "stored_sha256": "7f96bec9e9770f5b267e9358f04cd08cffd75e5f23ec5f0dca15192a5df53245",
+   "fetched_sha256": "0dda9db216a7c37f595359e1105b0c360b6cb690af354edd156c2daff8308038",
+   "stored_sha256": "0dda9db216a7c37f595359e1105b0c360b6cb690af354edd156c2daff8308038",
    "url": "https://massive.com/docs/rest/indices/snapshots/unified-snapshot.md"
   },
   "rest/indices/technical-indicators/exponential-moving-average.md": {
-   "fetched_sha256": "f638ad16b277af32ac9914e27b8ac03e15b94d6e9ff494c948616f331ee30952",
-   "stored_sha256": "f638ad16b277af32ac9914e27b8ac03e15b94d6e9ff494c948616f331ee30952",
+   "fetched_sha256": "bd0363a1218d39fa062d20f3e551bbed85cd21e0c73bac1febbc570a97605783",
+   "stored_sha256": "bd0363a1218d39fa062d20f3e551bbed85cd21e0c73bac1febbc570a97605783",
    "url": "https://massive.com/docs/rest/indices/technical-indicators/exponential-moving-average.md"
   },
   "rest/indices/technical-indicators/moving-average-convergence-divergence.md": {
-   "fetched_sha256": "f6f87bee5f80b4aa79e08761ed0a187d8fe2ef4568749bb676725eaa04e152d0",
-   "stored_sha256": "f6f87bee5f80b4aa79e08761ed0a187d8fe2ef4568749bb676725eaa04e152d0",
+   "fetched_sha256": "c9ecf9f1f9262cb4706b284c3dad7ac737e3d60c15711ce6f01cd1173a520c02",
+   "stored_sha256": "c9ecf9f1f9262cb4706b284c3dad7ac737e3d60c15711ce6f01cd1173a520c02",
    "url": "https://massive.com/docs/rest/indices/technical-indicators/moving-average-convergence-divergence.md"
   },
   "rest/indices/technical-indicators/relative-strength-index.md": {
-   "fetched_sha256": "97e1c9df9c05560fc7fd04de3e1e9d4a44a9b6743ed8b4b1b1ced64969e265b6",
-   "stored_sha256": "97e1c9df9c05560fc7fd04de3e1e9d4a44a9b6743ed8b4b1b1ced64969e265b6",
+   "fetched_sha256": "066b11768e194f4fc3a6525e93c8731733a470c3c51c93340347b152762ab6d9",
+   "stored_sha256": "066b11768e194f4fc3a6525e93c8731733a470c3c51c93340347b152762ab6d9",
    "url": "https://massive.com/docs/rest/indices/technical-indicators/relative-strength-index.md"
   },
   "rest/indices/technical-indicators/simple-moving-average.md": {
-   "fetched_sha256": "48683579266d5e1cb62589936ad318886576f0d81b140b247fa7707d0e330758",
-   "stored_sha256": "48683579266d5e1cb62589936ad318886576f0d81b140b247fa7707d0e330758",
+   "fetched_sha256": "f72a6616c9351191caace479e3c83ebd4d962f940686b7411105fabc17e565f0",
+   "stored_sha256": "f72a6616c9351191caace479e3c83ebd4d962f940686b7411105fabc17e565f0",
    "url": "https://massive.com/docs/rest/indices/technical-indicators/simple-moving-average.md"
   },
   "rest/indices/tickers/all-tickers.md": {
-   "fetched_sha256": "86b71d4e051216869e873a597c4102d8024ec02e51ba290f07f2a46652a7a082",
-   "stored_sha256": "86b71d4e051216869e873a597c4102d8024ec02e51ba290f07f2a46652a7a082",
+   "fetched_sha256": "9622c723b12452b6ba5556f0507076ce079459237974fadff93e7ba82abe7668",
+   "stored_sha256": "9622c723b12452b6ba5556f0507076ce079459237974fadff93e7ba82abe7668",
    "url": "https://massive.com/docs/rest/indices/tickers/all-tickers.md"
   },
   "rest/indices/tickers/ticker-overview.md": {
-   "fetched_sha256": "22939a19c39a1cbac0f05589c2e68d029600acf0d4424999bc8ee8662a989c4c",
-   "stored_sha256": "22939a19c39a1cbac0f05589c2e68d029600acf0d4424999bc8ee8662a989c4c",
+   "fetched_sha256": "0059cee9d9d261e9645ca9047ca7470b3dac174e0d475bde4595d359828529dd",
+   "stored_sha256": "0059cee9d9d261e9645ca9047ca7470b3dac174e0d475bde4595d359828529dd",
    "url": "https://massive.com/docs/rest/indices/tickers/ticker-overview.md"
   },
   "rest/options/admin-messages.md": {
@@ -602,8 +737,8 @@
    "url": "https://massive.com/docs/rest/options/aggregates/custom-bars.md"
   },
   "rest/options/aggregates/daily-ticker-summary.md": {
-   "fetched_sha256": "83582d38e13a7c712896f4bb049abbeb8f824507657dcff0a06b35d70db2640c",
-   "stored_sha256": "83582d38e13a7c712896f4bb049abbeb8f824507657dcff0a06b35d70db2640c",
+   "fetched_sha256": "dd6b71b55da5fe8359628eeb3b2a6ff6b8aa48215dbcb512d2ddfeb31b7f0dcf",
+   "stored_sha256": "dd6b71b55da5fe8359628eeb3b2a6ff6b8aa48215dbcb512d2ddfeb31b7f0dcf",
    "url": "https://massive.com/docs/rest/options/aggregates/daily-ticker-summary.md"
   },
   "rest/options/aggregates/previous-day-bar.md": {
@@ -617,23 +752,23 @@
    "url": "https://massive.com/docs/rest/options/analytics/greeks-iv.md"
   },
   "rest/options/analytics/open-interest-by-contract.md": {
-   "fetched_sha256": "982ae47f04064b6792101c600a4ad9ee7541a91cbdcdec0ad7da534ca988390b",
-   "stored_sha256": "982ae47f04064b6792101c600a4ad9ee7541a91cbdcdec0ad7da534ca988390b",
+   "fetched_sha256": "ce66554faf5d6678df3ab345ed96081eed7d26b733ee516b9b17a0c9088a7ddf",
+   "stored_sha256": "ce66554faf5d6678df3ab345ed96081eed7d26b733ee516b9b17a0c9088a7ddf",
    "url": "https://massive.com/docs/rest/options/analytics/open-interest-by-contract.md"
   },
   "rest/options/analytics/open-interest-by-underlying.md": {
-   "fetched_sha256": "8994e4dab1b7ad15509914eda6295ccbb1867ae7ea607f7e969109e4fb468fa9",
-   "stored_sha256": "8994e4dab1b7ad15509914eda6295ccbb1867ae7ea607f7e969109e4fb468fa9",
+   "fetched_sha256": "b3e45d7056d560c86b9601c144bb6e700b5aca505f2ae6b01c576b7bf16bb90b",
+   "stored_sha256": "b3e45d7056d560c86b9601c144bb6e700b5aca505f2ae6b01c576b7bf16bb90b",
    "url": "https://massive.com/docs/rest/options/analytics/open-interest-by-underlying.md"
   },
   "rest/options/contracts/all-contracts.md": {
-   "fetched_sha256": "6ad099e88d7976019dc1295aa1245824bdf9a677d8511bf2323acdb6282eceab",
-   "stored_sha256": "6ad099e88d7976019dc1295aa1245824bdf9a677d8511bf2323acdb6282eceab",
+   "fetched_sha256": "05e170043c5761321b91082be3287aa326b8688f0dfd62a0332bf0d6dab1f568",
+   "stored_sha256": "05e170043c5761321b91082be3287aa326b8688f0dfd62a0332bf0d6dab1f568",
    "url": "https://massive.com/docs/rest/options/contracts/all-contracts.md"
   },
   "rest/options/contracts/contract-overview.md": {
-   "fetched_sha256": "29e4db75a10f37fa8fd01184c88cc5a9c611c80e8fb852abe5bfdeb88487894e",
-   "stored_sha256": "29e4db75a10f37fa8fd01184c88cc5a9c611c80e8fb852abe5bfdeb88487894e",
+   "fetched_sha256": "e92bcd6c670d7af6dc0bcfebb581581e3cd882839e4547528955d2e525766802",
+   "stored_sha256": "e92bcd6c670d7af6dc0bcfebb581581e3cd882839e4547528955d2e525766802",
    "url": "https://massive.com/docs/rest/options/contracts/contract-overview.md"
   },
   "rest/options/exposure/expiration.md": {
@@ -672,23 +807,23 @@
    "url": "https://massive.com/docs/rest/options/market-operations/market-status.md"
   },
   "rest/options/overview.md": {
-   "fetched_sha256": "21726cb4767a8c2f0f7ff58c04e1b87acb21f6fb50673e8c7ab6fc61598f7171",
-   "stored_sha256": "60bfc4e05eda4d2c301576eb49f04221b13dd6ed67753da1eba77e15e53c3014",
+   "fetched_sha256": "9922344b3f5cb39ae8844634a6b55863f051a22a930ea8161a226520fc6f1a32",
+   "stored_sha256": "654f65b3783c918813be4cac2e673c4b1884dfe6657c47ea85414c4c9c24f8ca",
    "url": "https://massive.com/docs/rest/options/overview.md"
   },
   "rest/options/snapshots/option-chain-snapshot.md": {
-   "fetched_sha256": "23634900d8b459d544a289eca1db13f800a1f22e8b4292959cd873fe76d77bc0",
-   "stored_sha256": "23634900d8b459d544a289eca1db13f800a1f22e8b4292959cd873fe76d77bc0",
+   "fetched_sha256": "9a23db13edf0769a3e821253b9b753f932035a65eda9a6a4825e078a4b21cf74",
+   "stored_sha256": "9a23db13edf0769a3e821253b9b753f932035a65eda9a6a4825e078a4b21cf74",
    "url": "https://massive.com/docs/rest/options/snapshots/option-chain-snapshot.md"
   },
   "rest/options/snapshots/option-contract-snapshot.md": {
-   "fetched_sha256": "048c42082847c34262d25424b5ed27e70f424689fa6bd56bbedd68325cd1c2b8",
-   "stored_sha256": "048c42082847c34262d25424b5ed27e70f424689fa6bd56bbedd68325cd1c2b8",
+   "fetched_sha256": "1cf007b4507f0e3cb186c166ff2de8f605a46e96d008366608f51767e70c7ef0",
+   "stored_sha256": "1cf007b4507f0e3cb186c166ff2de8f605a46e96d008366608f51767e70c7ef0",
    "url": "https://massive.com/docs/rest/options/snapshots/option-contract-snapshot.md"
   },
   "rest/options/snapshots/unified-snapshot.md": {
-   "fetched_sha256": "af2e4e4165d9f0b412273ba9375e54c643a25b174f1e5fdfd490ae6e366c0f67",
-   "stored_sha256": "af2e4e4165d9f0b412273ba9375e54c643a25b174f1e5fdfd490ae6e366c0f67",
+   "fetched_sha256": "eec4617fe40652c9cd489211da525b57a52e994a578c5bba7a9c315f4b745db1",
+   "stored_sha256": "eec4617fe40652c9cd489211da525b57a52e994a578c5bba7a9c315f4b745db1",
    "url": "https://massive.com/docs/rest/options/snapshots/unified-snapshot.md"
   },
   "rest/options/technical-indicators/exponential-moving-average.md": {
@@ -710,6 +845,11 @@
    "fetched_sha256": "e97513d993cc4333352fe7e01a0837d69b04e970175eac5cadaae1c90ede74a5",
    "stored_sha256": "e97513d993cc4333352fe7e01a0837d69b04e970175eac5cadaae1c90ede74a5",
    "url": "https://massive.com/docs/rest/options/technical-indicators/simple-moving-average.md"
+  },
+  "rest/options/trades-quotes/flex-trades.md": {
+   "fetched_sha256": "be9c04117403bb2d2bb85a1e707eddc37e0431654be1c484fef22be696dbdedc",
+   "stored_sha256": "be9c04117403bb2d2bb85a1e707eddc37e0431654be1c484fef22be696dbdedc",
+   "url": "https://massive.com/docs/rest/options/trades-quotes/flex-trades.md"
   },
   "rest/options/trades-quotes/last-trade.md": {
    "fetched_sha256": "42091e331e16cf54824ac90ab5b8cfbe1af1dd9e5b30eb09f1ada1f1e2cae17a",
@@ -751,6 +891,11 @@
    "stored_sha256": "0f8f7b3ef7ed97cc089270d5b4ff06f24f5dc8633adafe078fb1b56c40c3f0f1",
    "url": "https://massive.com/docs/rest/partners/benzinga/bulls-bears-say.md"
   },
+  "rest/partners/benzinga/calls.md": {
+   "fetched_sha256": "5c227ac14d6f398b1d74a8f7b8b23614c88889ee4df43b983a3dc4ce276ed1ae",
+   "stored_sha256": "5c227ac14d6f398b1d74a8f7b8b23614c88889ee4df43b983a3dc4ce276ed1ae",
+   "url": "https://massive.com/docs/rest/partners/benzinga/calls.md"
+  },
   "rest/partners/benzinga/consensus-ratings.md": {
    "fetched_sha256": "f135add92479376b637b2eccfd7fdc43f7a499aeded242591cf51b02b808e6d2",
    "stored_sha256": "f135add92479376b637b2eccfd7fdc43f7a499aeded242591cf51b02b808e6d2",
@@ -771,10 +916,20 @@
    "stored_sha256": "5dadc4dc0fb60a40dbce39a1a9186bcacde9d6cd0dd8e1e426746bddae24a94c",
    "url": "https://massive.com/docs/rest/partners/benzinga/firm-details.md"
   },
+  "rest/partners/benzinga/live-transcripts.md": {
+   "fetched_sha256": "af13ad386185b37427e2080a2249d8b05f3a924ecdf237e36efc279f420af18e",
+   "stored_sha256": "af13ad386185b37427e2080a2249d8b05f3a924ecdf237e36efc279f420af18e",
+   "url": "https://massive.com/docs/rest/partners/benzinga/live-transcripts.md"
+  },
   "rest/partners/benzinga/news.md": {
    "fetched_sha256": "92123e08232be0b105bf00ecc6d4593e2e999717f18a90895ef1870e466675db",
    "stored_sha256": "92123e08232be0b105bf00ecc6d4593e2e999717f18a90895ef1870e466675db",
    "url": "https://massive.com/docs/rest/partners/benzinga/news.md"
+  },
+  "rest/partners/benzinga/transcripts.md": {
+   "fetched_sha256": "e1516ec4e05ab59ac20f404f98fc467efa31d50e78b691c8928cf1b935b12652",
+   "stored_sha256": "e1516ec4e05ab59ac20f404f98fc467efa31d50e78b691c8928cf1b935b12652",
+   "url": "https://massive.com/docs/rest/partners/benzinga/transcripts.md"
   },
   "rest/partners/etf-global/analytics.md": {
    "fetched_sha256": "598976737ddb8d7f0f3b8f3bf296f37f601e8e4424cc2c014caf2fba3a41f2b8",
@@ -802,8 +957,8 @@
    "url": "https://massive.com/docs/rest/partners/etf-global/taxonomies.md"
   },
   "rest/partners/overview.md": {
-   "fetched_sha256": "b35973912d684d8579554fd79cb03b538a505ce417f1e3a069adb4eb1192528c",
-   "stored_sha256": "b35973912d684d8579554fd79cb03b538a505ce417f1e3a069adb4eb1192528c",
+   "fetched_sha256": "f8299774e7604fd259f50ac8d727c8a8e1d5d285705d2f168c0e93d8f02522c6",
+   "stored_sha256": "f8299774e7604fd259f50ac8d727c8a8e1d5d285705d2f168c0e93d8f02522c6",
    "url": "https://massive.com/docs/rest/partners/overview.md"
   },
   "rest/partners/tmx/corporate-events.md": {
@@ -817,8 +972,8 @@
    "url": "https://massive.com/docs/rest/quickstart.md"
   },
   "rest/stocks/aggregates/custom-bars.md": {
-   "fetched_sha256": "59674f56b1c2255cfc58cb18e2f2a6c018cd579cbd234b71bd05a38ccc2fc681",
-   "stored_sha256": "59674f56b1c2255cfc58cb18e2f2a6c018cd579cbd234b71bd05a38ccc2fc681",
+   "fetched_sha256": "37634e745307fff38f48234f66fda9e5e4a7f19f0f5bfd964aadbedef848f3c7",
+   "stored_sha256": "37634e745307fff38f48234f66fda9e5e4a7f19f0f5bfd964aadbedef848f3c7",
    "url": "https://massive.com/docs/rest/stocks/aggregates/custom-bars.md"
   },
   "rest/stocks/aggregates/daily-market-summary.md": {
@@ -827,8 +982,8 @@
    "url": "https://massive.com/docs/rest/stocks/aggregates/daily-market-summary.md"
   },
   "rest/stocks/aggregates/daily-ticker-summary.md": {
-   "fetched_sha256": "6a6d4ccc6477771a6e2892361450509326e77dcffcc32a6b7cba88dff3be7760",
-   "stored_sha256": "6a6d4ccc6477771a6e2892361450509326e77dcffcc32a6b7cba88dff3be7760",
+   "fetched_sha256": "13f795a833721497c443392a7665a1b016a6ca4e07137f3a5ece271795186d67",
+   "stored_sha256": "13f795a833721497c443392a7665a1b016a6ca4e07137f3a5ece271795186d67",
    "url": "https://massive.com/docs/rest/stocks/aggregates/daily-ticker-summary.md"
   },
   "rest/stocks/aggregates/previous-day-bar.md": {
@@ -947,8 +1102,8 @@
    "url": "https://massive.com/docs/rest/stocks/fundamentals/income-statements.md"
   },
   "rest/stocks/fundamentals/ratios.md": {
-   "fetched_sha256": "b59488967cb3e86374ba8a4548f3c4756b3d325b642167e905f075f9c1b5cc22",
-   "stored_sha256": "b59488967cb3e86374ba8a4548f3c4756b3d325b642167e905f075f9c1b5cc22",
+   "fetched_sha256": "5c46c873111f9275f27c53adc7d34fa4da105258ac91df2ee456927f15f84aae",
+   "stored_sha256": "5c46c873111f9275f27c53adc7d34fa4da105258ac91df2ee456927f15f84aae",
    "url": "https://massive.com/docs/rest/stocks/fundamentals/ratios.md"
   },
   "rest/stocks/fundamentals/short-interest.md": {
@@ -977,8 +1132,8 @@
    "url": "https://massive.com/docs/rest/stocks/market-operations/market-holidays.md"
   },
   "rest/stocks/market-operations/market-status.md": {
-   "fetched_sha256": "faa13189ca8e814e9008623c88f8f2cc3078114bdef7763b4a797933085b9ea6",
-   "stored_sha256": "faa13189ca8e814e9008623c88f8f2cc3078114bdef7763b4a797933085b9ea6",
+   "fetched_sha256": "51b40d19be89f74025436014b0b7197b3391677c602f628e9c951f281aba94de",
+   "stored_sha256": "51b40d19be89f74025436014b0b7197b3391677c602f628e9c951f281aba94de",
    "url": "https://massive.com/docs/rest/stocks/market-operations/market-status.md"
   },
   "rest/stocks/news.md": {
@@ -987,28 +1142,28 @@
    "url": "https://massive.com/docs/rest/stocks/news.md"
   },
   "rest/stocks/overview.md": {
-   "fetched_sha256": "dbf973e40bcb6456af3a08bed9356ace0edd1352f4d6d4c3c8fc2c5540ba8fc6",
-   "stored_sha256": "dbf973e40bcb6456af3a08bed9356ace0edd1352f4d6d4c3c8fc2c5540ba8fc6",
+   "fetched_sha256": "f9de86238c58faadcf6013de01f8a297b372eb6e5937b7cb9d075c89edca776e",
+   "stored_sha256": "f9de86238c58faadcf6013de01f8a297b372eb6e5937b7cb9d075c89edca776e",
    "url": "https://massive.com/docs/rest/stocks/overview.md"
   },
   "rest/stocks/snapshots/full-market-snapshot.md": {
-   "fetched_sha256": "14452fcac53a9b00a66f551490839666fe508ac09c0731d5c0179fd64d4f59a7",
-   "stored_sha256": "14452fcac53a9b00a66f551490839666fe508ac09c0731d5c0179fd64d4f59a7",
+   "fetched_sha256": "7e03b20bebe5b78f291818abce78ab648e414f7eb866aaf5b40ad9e79a8ed3c1",
+   "stored_sha256": "7e03b20bebe5b78f291818abce78ab648e414f7eb866aaf5b40ad9e79a8ed3c1",
    "url": "https://massive.com/docs/rest/stocks/snapshots/full-market-snapshot.md"
   },
   "rest/stocks/snapshots/single-ticker-snapshot.md": {
-   "fetched_sha256": "54603022ace7c14f32470684f1701dc9bfc75ea0956eecb85714b7b40a04f178",
-   "stored_sha256": "54603022ace7c14f32470684f1701dc9bfc75ea0956eecb85714b7b40a04f178",
+   "fetched_sha256": "5ee13c1c35d9ca53f4c13c60f0dbd80999770c9cfd7aa3be72791ff14d2a4f41",
+   "stored_sha256": "5ee13c1c35d9ca53f4c13c60f0dbd80999770c9cfd7aa3be72791ff14d2a4f41",
    "url": "https://massive.com/docs/rest/stocks/snapshots/single-ticker-snapshot.md"
   },
   "rest/stocks/snapshots/top-market-movers.md": {
-   "fetched_sha256": "ee4ca8b14dc2d0649a996e9ea1519b2d974d0b2f6157065712d30397039990b8",
-   "stored_sha256": "ee4ca8b14dc2d0649a996e9ea1519b2d974d0b2f6157065712d30397039990b8",
+   "fetched_sha256": "6bff15238da958d60c58a3da07aaaa1f9652e54215ddb04902b8e18942efa134",
+   "stored_sha256": "6bff15238da958d60c58a3da07aaaa1f9652e54215ddb04902b8e18942efa134",
    "url": "https://massive.com/docs/rest/stocks/snapshots/top-market-movers.md"
   },
   "rest/stocks/snapshots/unified-snapshot.md": {
-   "fetched_sha256": "1d763657ee1e8c5d61d3cc3adee7a80b9581b079b524bcdde88520c98102bc34",
-   "stored_sha256": "1d763657ee1e8c5d61d3cc3adee7a80b9581b079b524bcdde88520c98102bc34",
+   "fetched_sha256": "df16cf1b5421ecc2c98a4411fbea5104d5dce90985f0fc6a50504d28a0b731f6",
+   "stored_sha256": "df16cf1b5421ecc2c98a4411fbea5104d5dce90985f0fc6a50504d28a0b731f6",
    "url": "https://massive.com/docs/rest/stocks/snapshots/unified-snapshot.md"
   },
   "rest/stocks/technical-indicators/exponential-moving-average.md": {
@@ -1072,8 +1227,8 @@
    "url": "https://massive.com/docs/rest/stocks/trades-quotes/trades.md"
   },
   "websocket.json": {
-   "fetched_sha256": "7bd6b84a3031ef86b3d7e4056cd1110bff6551c1f9dbd1a1865e8d4a5c47c544",
-   "stored_sha256": "c2d0cb39e8d4e64e04d4eba0eea380d8983735dbb36fb6de3f3d1ac2a3aa08e0",
+   "fetched_sha256": "778589a9454a48deba775568d556e7c73ffd9fff39c986df6dc15cb1957d5e67",
+   "stored_sha256": "87131b379e0e1c1752ae89c32379597ba38c7ec82512e4ad5a86ed6c1bd64cce",
    "url": "https://api.massive.com/specs/websocket.json"
   },
   "websocket/crypto/aggregates-per-minute.md": {
@@ -1157,28 +1312,28 @@
    "url": "https://massive.com/docs/websocket/futures/trades.md"
   },
   "websocket/indices/aggregates-per-minute.md": {
-   "fetched_sha256": "eba1d2d603fccfd0c9ea066cb33b8d87ff4d6da4cc79cb05bc3cf4b0999a2e8a",
-   "stored_sha256": "eba1d2d603fccfd0c9ea066cb33b8d87ff4d6da4cc79cb05bc3cf4b0999a2e8a",
+   "fetched_sha256": "b36def5db56c6870d21e1cdb6463262677c27c76a966ca278f8bd3ec4b3d4201",
+   "stored_sha256": "b36def5db56c6870d21e1cdb6463262677c27c76a966ca278f8bd3ec4b3d4201",
    "url": "https://massive.com/docs/websocket/indices/aggregates-per-minute.md"
   },
   "websocket/indices/aggregates-per-second.md": {
-   "fetched_sha256": "97413da99fdf17c15de6d2c3a2fe353df7cbd1d265d7e6de405c328c6b8718ca",
-   "stored_sha256": "97413da99fdf17c15de6d2c3a2fe353df7cbd1d265d7e6de405c328c6b8718ca",
+   "fetched_sha256": "ac0cac9b6ca05dc0565210c9b5ba961807d0ad3b9562609400756797d012015c",
+   "stored_sha256": "ac0cac9b6ca05dc0565210c9b5ba961807d0ad3b9562609400756797d012015c",
    "url": "https://massive.com/docs/websocket/indices/aggregates-per-second.md"
   },
   "websocket/indices/overview.md": {
-   "fetched_sha256": "303aa470e0611aa2ad75f25c1cfb3e0cd9af6b70dace36dbf57359172b572f89",
-   "stored_sha256": "82f9cf602b9663c854d59db0767979b88fa479b3dfc554fe78ab63c1c6da880f",
+   "fetched_sha256": "6bbad396f993ca31e8ac011bcf4b8abd9b21588a2ff34b949adcdcfa5cb36bb9",
+   "stored_sha256": "9f4c0dedd19d0150307b92f3f8ba3b95c8f6e4423d5c6beb9efc93271babbaff",
    "url": "https://massive.com/docs/websocket/indices/overview.md"
   },
   "websocket/indices/value.md": {
-   "fetched_sha256": "5dff8645eefcd715adc97bbd09d27bec58ceba2e2a7cf4b722405bb12b4062fc",
-   "stored_sha256": "5dff8645eefcd715adc97bbd09d27bec58ceba2e2a7cf4b722405bb12b4062fc",
+   "fetched_sha256": "8ba53304f194e80a7ba3fad0095c3d61ec6d28d16b5f2659bdcfcf650fbf9ef0",
+   "stored_sha256": "8ba53304f194e80a7ba3fad0095c3d61ec6d28d16b5f2659bdcfcf650fbf9ef0",
    "url": "https://massive.com/docs/websocket/indices/value.md"
   },
   "websocket/options/admins.md": {
-   "fetched_sha256": "c96d69138ccf68e834cc089431f43bc5267b08b9cc6edd3ab12a4dd958910d75",
-   "stored_sha256": "c96d69138ccf68e834cc089431f43bc5267b08b9cc6edd3ab12a4dd958910d75",
+   "fetched_sha256": "c4031d94f8d9edfeab1f774e58ad2697b311e7b5c37dcaadcd61e98727a5d299",
+   "stored_sha256": "c4031d94f8d9edfeab1f774e58ad2697b311e7b5c37dcaadcd61e98727a5d299",
    "url": "https://massive.com/docs/websocket/options/admins.md"
   },
   "websocket/options/aggregates-per-minute.md": {
@@ -1196,9 +1351,14 @@
    "stored_sha256": "ed06e8acf51ccf1aadc8568ecaf174149a10a56fcf6195e7809b3e7069ec309a",
    "url": "https://massive.com/docs/websocket/options/fair-market-value.md"
   },
+  "websocket/options/flex-trades.md": {
+   "fetched_sha256": "cad6f91fa2e628732b9236786ad1fb9e7b66e45a389b49abec254ac9f2a426f7",
+   "stored_sha256": "cad6f91fa2e628732b9236786ad1fb9e7b66e45a389b49abec254ac9f2a426f7",
+   "url": "https://massive.com/docs/websocket/options/flex-trades.md"
+  },
   "websocket/options/overview.md": {
-   "fetched_sha256": "f5a6dd0205177cbd8b9e061c586ba4d7fa8e1e228fea5aac3114d84f3f8f4ce7",
-   "stored_sha256": "98855ac9e76ad58ee7633057473863d30a636a6f18d5b9ea441e4531cbf294b0",
+   "fetched_sha256": "82a88cf0b8b3d0634561048942897dce35286895a25da5ad9e41b32c68b2e45b",
+   "stored_sha256": "49a23f74efced56fbfe02b0c95e5f24363754316df856cc3b540975fc82d4367",
    "url": "https://massive.com/docs/websocket/options/overview.md"
   },
   "websocket/options/quotes.md": {
@@ -1217,13 +1377,13 @@
    "url": "https://massive.com/docs/websocket/quickstart.md"
   },
   "websocket/stocks/aggregates-per-minute.md": {
-   "fetched_sha256": "4607e70f986817a09bd52a85f435d7258b2c09d093aa36c6a905fc6f82f55b09",
-   "stored_sha256": "4607e70f986817a09bd52a85f435d7258b2c09d093aa36c6a905fc6f82f55b09",
+   "fetched_sha256": "8c89bf6e384ef6270b6a857769cf3def5c4f6199f86617df52b8b5825375f41b",
+   "stored_sha256": "8c89bf6e384ef6270b6a857769cf3def5c4f6199f86617df52b8b5825375f41b",
    "url": "https://massive.com/docs/websocket/stocks/aggregates-per-minute.md"
   },
   "websocket/stocks/aggregates-per-second.md": {
-   "fetched_sha256": "d32172cf1a0519d4caf436f563711a299006d6b9732f2040122d907ce09ae365",
-   "stored_sha256": "d32172cf1a0519d4caf436f563711a299006d6b9732f2040122d907ce09ae365",
+   "fetched_sha256": "9d2d119f23817479b961f2a393ad02ff693813e413f87a37c70a213bbcd1a9c2",
+   "stored_sha256": "9d2d119f23817479b961f2a393ad02ff693813e413f87a37c70a213bbcd1a9c2",
    "url": "https://massive.com/docs/websocket/stocks/aggregates-per-second.md"
   },
   "websocket/stocks/fair-market-value.md": {
@@ -1242,8 +1402,8 @@
    "url": "https://massive.com/docs/websocket/stocks/luld.md"
   },
   "websocket/stocks/overview.md": {
-   "fetched_sha256": "c9e0df33df0831e84672b3fb8992c7a05dbc7f65d9fbb74784a08f220217ef76",
-   "stored_sha256": "ea23d3d9586761e5f21d7bf95fa81da72eb330ebc35a211f36e7da409fa4e87e",
+   "fetched_sha256": "9f066d548a1c094227824bde43e5d34e9515455ac8838a2516172ee02bdfd507",
+   "stored_sha256": "26bc4bbee53bb4f73487cf7d8cb06dd18995a82d9038d46687fc4517a8444680",
    "url": "https://massive.com/docs/websocket/stocks/overview.md"
   },
   "websocket/stocks/quotes.md": {

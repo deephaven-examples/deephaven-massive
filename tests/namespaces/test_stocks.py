@@ -1177,6 +1177,30 @@ def test_movers_fill_the_direction(
     }
 
 
+@pytest.mark.parametrize(
+    ("namespace", "symbol"), [("stocks", "AAPL"), ("options", "O:TSLA210903C00700000")]
+)
+def test_daily_open_close_shows_the_first_overnight_price(
+    *,
+    rest_session: dm.MassiveSession,
+    fake_rest: FakeRestServer,
+    namespace: str,
+    symbol: str,
+) -> None:
+    # Massive leaves the field out of a day without an overnight session, which is a null.
+    day = {"status": "OK", "symbol": symbol, "open": 1.0, "close": 2.0}
+    for date_text, extra in (("2026-12-14", {"overnightTrading": 1.25}), ("2026-12-01", {})):
+        fake_rest.reply(
+            f"/v1/open-close/{symbol.replace(':', '%3A')}/{date_text}",
+            Reply(body={**day, "from": date_text, **extra}),
+        )
+    daily = getattr(rest_session, namespace).daily_open_close
+    for date_text, expected in (("2026-12-14", 1.25), ("2026-12-01", None)):
+        out = table_rows(daily(symbol, date_text).fetch(wait=True))
+        assert [(r["Symbol"], r["OvernightTrading"]) for r in out] == [(symbol, expected)]
+    assert table_rows(rest_session.problems()) == []
+
+
 def test_daily_open_close_requests_each_symbol_on_its_day(
     *, rest_session: dm.MassiveSession, fake_rest: FakeRestServer, load_fixture: Fixture
 ) -> None:

@@ -37,7 +37,24 @@ How recent the data is on each of Massive's plans, and how far back its history 
 | Indices Basic | Updated in real time |
 | Indices Starter | Updated in real time |
 | Indices Advanced | Updated in real time |
-| Indices Business | Updated in real time |
+| Cboe Main Feed (Real-Time) | Updated in real time |
+| Cboe FTSE Feed (Real-Time) | Updated in real time |
+| Cboe MSCI Feed (Real-Time) | Updated in real time |
+| Cboe CCCY Feed (Real-Time) | Updated in real time |
+| Cboe iNAV Feed (Real-Time) | Updated in real time |
+| Cboe All Channels Feed (Real-Time) | Updated in real time |
+| Cboe Morningstar Feed (Real-Time) | Updated in real time |
+| Nasdaq GIDS Feed (Real-Time) | Updated in real time |
+| CME Dow Jones Feed (Real-Time) | Updated in real time |
+| Cboe Main Feed (Delayed) | Updated in real time |
+| Cboe FTSE Feed (Delayed) | Updated in real time |
+| Cboe MSCI Feed (Delayed) | Updated in real time |
+| Cboe CCCY Feed (Delayed) | Updated in real time |
+| Cboe iNAV Feed (Delayed) | Updated in real time |
+| Cboe All Channels Feed (Delayed) | Updated in real time |
+| Cboe Morningstar Feed (Delayed) | Updated in real time |
+| Nasdaq GIDS Feed (Delayed) | Updated in real time |
+| CME Dow Jones Feed (Delayed) | Updated in real time |
 | Options Basic | Updated in real time |
 | Options Starter | Updated in real time |
 | Options Developer | Updated in real time |
@@ -117,4 +134,4 @@ The Massive field behind each column, by source. An empty cell means the source 
 
 ---
 
-The plan tables and most column descriptions are Massive's, from its documentation as fetched on 2026-12-01, with a few corrected where Massive's are wrong. The library writes its own descriptions of the columns it names or computes, such as `Symbol` and `TimestampInsert`.
+The plan tables and most column descriptions are Massive's, from its documentation as fetched on 2026-12-29, with a few corrected where Massive's are wrong. The library writes its own descriptions of the columns it names or computes, such as `Symbol` and `TimestampInsert`.

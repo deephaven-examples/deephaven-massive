@@ -1109,10 +1109,10 @@ class PartnersBenzingaNamespace(Namespace):
 
         To follow calls as they happen, use `poll()`. It adds only sentences it hasn't seen, so it
         needs a `start` or a `limit`. Sort by `last_updated` in ascending order to add them in the
-        order they were spoken. With a `limit`, leave the order out, since a read then takes the
-        newest rows first and an ascending one would never reach them. A sentence that Benzinga
-        corrects later keeps its first text. Use `poll(5, mode=dm.PollMode.UPSERT)` to follow
-        corrections.
+        order Massive updated them; `Sequence` gives the spoken order within a call. With a `limit`,
+        leave the order out, since a read then takes the newest rows first and an ascending one
+        would never reach them. A sentence that Benzinga corrects later keeps its first text. Use
+        `poll(5, mode=dm.PollMode.UPSERT)` to follow corrections.
 
         Args:
             symbols: US stock tickers. Leave it out for every call; `dm.ALL` is refused.

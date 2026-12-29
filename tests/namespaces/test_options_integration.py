@@ -21,6 +21,7 @@ from collections import Counter
 from datetime import UTC, date, datetime, timedelta
 from datetime import time as dt_time
 from functools import partial
+from itertools import pairwise
 from typing import TYPE_CHECKING, Any, Literal, assert_never
 from zoneinfo import ZoneInfo
 
@@ -1277,6 +1278,7 @@ def test_open_interest_by_underlying_names_an_index_as_the_contracts_reference_d
     evidence(f"problems: {[(r['Cause'], r['Symbol'], r['Detail']) for r in problems]}")
 
 
+@pytest.mark.settles("159")
 @pytest.mark.requests(7)
 def test_an_option_s_daily_open_close_holds_massive_s_overnight_price(
     live_session: dm.MassiveSession,
@@ -1313,6 +1315,7 @@ def test_an_option_s_daily_open_close_holds_massive_s_overnight_price(
         pytest.skip(f"Massive sent no overnightTrading for {contract}")
 
 
+@pytest.mark.verifies("152")
 @pytest.mark.requests(2)
 def test_open_interest_falls_on_the_trading_day_after_a_monthly_expiration(
     live_session: dm.MassiveSession, *, table_rows: TableRows, evidence: Evidence
@@ -1324,16 +1327,18 @@ def test_open_interest_falls_on_the_trading_day_after_a_monthly_expiration(
     publication falls on the next trading day, and one dated by its session falls on the Friday
     itself. Reads AAPL's `m.options.open_interest_by_underlying()` and its
     `exposure_by_underlying()` from two trading days before the latest monthly expiration that
-    a trading day has followed, to that next trading day, and records the totals. Passes when, in
-    both, the largest daily fall is on the trading day after the expiration. A refusal skips the
-    test, quoting Massive.
+    a trading day has followed, to that next trading day, and records the totals. Passes when
+    both have a row for each of the four trading days, and the total falls on the trading day
+    after the expiration by more than on any other. A refusal skips the test, quoting Massive.
     """
     today = calendar.today()
     expiry = _monthly_expiry_after(today.replace(day=1) - timedelta(days=1))
     if calendar.trading_day_after(expiry) >= today:
         expiry = _monthly_expiry_after((today.replace(day=1) - timedelta(days=32)).replace(day=1))
     after = calendar.trading_day_after(expiry)
-    first = calendar.trading_day_before(calendar.trading_day_before(expiry))
+    eve = calendar.trading_day_before(expiry)
+    first = calendar.trading_day_before(eve)
+    expected = [day.isoformat() for day in (first, eve, expiry, after)]
     options = live_session.options
     reads = {
         "open_interest_by_underlying": options.open_interest_by_underlying(
@@ -1341,19 +1346,15 @@ def test_open_interest_falls_on_the_trading_day_after_a_monthly_expiration(
         ),
         "exposure_by_underlying": options.exposure_by_underlying("AAPL", start=first, end=after),
     }
-    steepest: dict[str, str] = {}
     for name, query in reads.items():
         totals = {
             str(r["Date"]): int(r["OpenInterest"]) for r in table_rows(query.fetch(wait=True))
         }
         evidence(f"{name}, expiration {expiry}: {dict(sorted(totals.items()))}")
-        days = sorted(totals)
-        assert days[0] == first.isoformat(), f"{name} lacks {first}"
-        assert days[-1] == after.isoformat(), f"{name} lacks {after}"
-        steepest[name] = min(
-            days[1:], key=lambda day: totals[day] - totals[days[days.index(day) - 1]]
-        )
-    assert set(steepest.values()) == {after.isoformat()}, steepest
+        assert sorted(totals) == expected, name
+        changes = [totals[day] - totals[prior] for prior, day in pairwise(expected)]
+        assert changes[-1] < 0, f"{name}: the total did not fall on {after}: {changes}"
+        assert changes[-1] == min(changes), f"{name}: the largest fall is not on {after}: {changes}"
 
 
 _EXPOSURE_PATHS = (

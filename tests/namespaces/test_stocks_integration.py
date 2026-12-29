@@ -1285,6 +1285,7 @@ def test_what_massive_calls_the_overnight_stock_session(
     )
 
 
+@pytest.mark.settles("159")
 @pytest.mark.requests(6)
 def test_the_daily_open_close_has_the_first_overnight_price(
     live_session: dm.MassiveSession,

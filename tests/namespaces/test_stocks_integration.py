@@ -491,6 +491,161 @@ def test_stock_day_bar_stamps_of_the_day_file(
     assert not any(odd.values()), f"day-file stamps the library does not expect: {odd}"
 
 
+_ACROSS_THE_CHANGE: Final = (date(2026, 12, 2), date(2026, 12, 28))
+"""A range of stock days across 2026-12-07, the first trading day that opens at 21:00 New York
+time on the evening before. It holds weekends, the 2026-12-24 half day, and the Christmas
+holiday."""
+_CHANGE_WEEKEND: Final = (date(2026, 12, 4), date(2026, 12, 8))
+"""The last trading day before the change, the weekend, and the first two days after it."""
+
+
+def _trading_days(span: DaySpan) -> list[date]:
+    """Return the trading days of a range, by the exchanges' holiday rules.
+
+    Returns:
+        The days, oldest first.
+    """
+    first, last = span
+    days = [first + timedelta(days=n) for n in range((last - first).days + 1)]
+    return [day for day in days if is_trading_day(day)]
+
+
+def _assert_one_bar_a_trading_day(
+    rows: Sequence[Mapping[str, Any]], span: DaySpan, *, what: str, evidence: Evidence
+) -> dict[date, float]:
+    """Assert that the library returned one bar for each trading day of a range, on its day.
+
+    Compares every bar's `Date`, `TimestampStart`, and `TimestampEnd` with 00:00 to 00:00 New
+    York time of each trading day (`_trading_days`), so a missing, repeated, extra, or misplaced
+    bar fails, and so does a read with no rows.
+
+    Returns:
+        The bars' closes, by day.
+    """
+    found = sorted((r["Date"], r["TimestampStart"], r["TimestampEnd"]) for r in rows)
+    evidence(f"{what} {span[0]} to {span[1]}: {len(found)} bars, {[row[0] for row in found]}")
+
+    def midnight_ns(day: date) -> int:
+        return int(datetime.combine(day, clock_time(0), _NEW_YORK).timestamp()) * 1_000_000_000
+
+    days = _trading_days(span)
+    expected = [
+        (day.isoformat(), midnight_ns(day), midnight_ns(day + timedelta(days=1))) for day in days
+    ]
+    assert found == expected, f"{what}: not one bar for each trading day, on its day"
+    return {date.fromisoformat(r["Date"]): float(r["Close"]) for r in rows}
+
+
+@pytest.mark.verifies("50")
+@pytest.mark.requests(9)
+@pytest.mark.timeout(200)
+def test_rest_day_bars_keep_their_trading_day_across_the_evening_open(
+    live_session: dm.MassiveSession,
+    *,
+    rest_rows: RestRows,
+    table_rows: TableRows,
+    evidence: Evidence,
+) -> None:
+    """Whether the library's REST day bars stay on their trading days across 2026-12-07.
+
+    From that day Massive stamps a stock day bar at 21:00 New York time on the evening before on
+    the range, and at the end of the after-hours session on grouped daily. Reads AAPL's
+    as-traded day bars through `history()`: the range over 2026-12-02 to 2026-12-28, and
+    `dm.ALL`, which reads grouped daily, over 2026-12-04 to 2026-12-08 and on the 2026-12-24
+    half day. Passes when each read returns one bar for every trading day, from 00:00 to 00:00
+    of that day, and each close equals the one in Massive's raw grouped-daily answer for that
+    date: the request names the date, so a bar moved to another day shows. 9 requests in all.
+    """
+    rest = dm.HistorySource.REST
+    ranged = live_session.stocks.bars(_SYMBOL, dm.Timespan.DAY, adjusted=False)
+    range_rows = table_rows(ranged.history(*_ACROSS_THE_CHANGE, source=rest, wait=True))
+    closes = _assert_one_bar_a_trading_day(
+        range_rows, _ACROSS_THE_CHANGE, what="library range", evidence=evidence
+    )
+    every = live_session.stocks.bars(dm.ALL, dm.Timespan.DAY, adjusted=False)
+    half_day = date(2026, 12, 24)
+    for span in (_CHANGE_WEEKEND, (half_day, half_day)):
+        rows = table_rows(_only_the_symbol(every.history(*span, source=rest, wait=True)))
+        grouped = _assert_one_bar_a_trading_day(
+            rows, span, what="library grouped daily", evidence=evidence
+        )
+        for day, close in grouped.items():
+            sent = [
+                float(r["c"])
+                for r in rest_rows(_GROUPED, {"date": day}, {"adjusted": False})
+                if r.get("T") == _SYMBOL
+            ]
+            evidence(f"{day} closes: raw {sent}, range {closes[day]}, grouped daily {close}")
+            assert sent == [pytest.approx(close, rel=_SAME_PRICE)], f"grouped daily of {day}"
+            assert sent == [pytest.approx(closes[day], rel=_SAME_PRICE)], f"the range of {day}"
+
+
+@pytest.mark.verifies("50")
+@pytest.mark.timeout(300)
+@pytest.mark.parametrize(
+    "span",
+    [
+        pytest.param(_ACROSS_THE_CHANGE, id="across-the-change"),
+        pytest.param((date(2026, 12, 7), date(2026, 12, 8)), id="from-the-first-day"),
+        pytest.param((date(2026, 12, 24), date(2026, 12, 24)), id="one-half-day"),
+    ],
+)
+def test_day_file_bars_keep_their_trading_day_across_the_evening_open(
+    live_session: dm.MassiveSession,
+    *,
+    span: DaySpan,
+    flat_file_tickers: FlatFileTickers,
+    table_rows: TableRows,
+    evidence: Evidence,
+) -> None:
+    """Whether the library's day-file bars stay on their trading days, a range's first included.
+
+    From 2026-12-07 the day files stamp a stock bar at 21:00 New York time on the evening before,
+    earlier than the 00:00 at which a range of that day starts. Reads AAPL's bars through
+    `history(source=FLAT_FILES)` over a range across the change, over one that starts on its
+    first day, and over the 2026-12-24 half day alone: a read that drops the first day's bar
+    fails the last two. Passes when each read returns one bar for every trading day, from 00:00
+    to 00:00 of that day, and the first and the last day's closes equal those of the files
+    Massive names for these dates.
+    """
+    query = live_session.stocks.bars(_SYMBOL, dm.Timespan.DAY, adjusted=False)
+    rows = table_rows(query.history(*span, source=dm.HistorySource.FLAT_FILES, wait=True))
+    closes = _assert_one_bar_a_trading_day(rows, span, what="library day files", evidence=evidence)
+    for day in sorted({min(closes), max(closes)}):
+        read = flat_file_tickers(_DAY_FILE, day, [_SYMBOL])
+        assert read is not None, f"{_DAY_FILE} has no file for {day}"
+        sent = [float(str(r["close"])) for r in read[0]]
+        evidence(f"{day} closes: file {sent}, library {closes[day]}")
+        assert sent == [pytest.approx(closes[day], rel=_SAME_PRICE)], f"the day file of {day}"
+
+
+@pytest.mark.verifies("50")
+@pytest.mark.requests(2)
+@pytest.mark.timeout(100)
+def test_previous_day_bar_is_the_range_bar_of_its_date(
+    live_session: dm.MassiveSession, *, table_rows: TableRows, evidence: Evidence
+) -> None:
+    """Whether `previous_day_bar()` gives its bar the trading day the range gives the same bar.
+
+    Reads AAPL's previous day bar and the library's range bar of the `Date` it carries, both
+    adjusted: 2 requests. Passes when each is one bar and they have the same window and close,
+    so a stamp placed on a neighbouring day fails.
+    """
+    previous = table_rows(live_session.stocks.previous_day_bar(_SYMBOL).fetch(wait=True))
+    assert len(previous) == 1, f"previous_day_bar returned {len(previous)} rows"
+    day = date.fromisoformat(previous[0]["Date"])
+    closes = _assert_one_bar_a_trading_day(
+        previous, (day, day), what="library previous_day_bar", evidence=evidence
+    )
+    query = live_session.stocks.bars(_SYMBOL, dm.Timespan.DAY)
+    rows = table_rows(query.history(day, day, source=dm.HistorySource.REST, wait=True))
+    ranged = _assert_one_bar_a_trading_day(
+        rows, (day, day), what="library range", evidence=evidence
+    )
+    evidence(f"{day} closes: previous_day_bar {closes[day]}, range {ranged[day]}")
+    assert closes[day] == pytest.approx(ranged[day], rel=_SAME_PRICE)
+
+
 _PREV = "/v2/aggs/ticker/{stocksTicker}/prev"
 _VOLUME_DAYS: Final = (date(2025, 12, 23), date(2025, 12, 24))
 """The days on which grouped daily was first seen to report less AAPL volume than the range day

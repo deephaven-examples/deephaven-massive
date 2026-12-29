@@ -47,19 +47,19 @@ null: text such as `NA` or `NULL` is data (both are valid tickers).
 A missing file is judged by what exists, never by the clock, since Massive's publication time
 varies. On a day without trading (a weekend for every class but crypto, which trades every day) it
 is skipped silently. An index feed's own files are the exception: Massive writes one for every day,
-weekends included, so each counts as a trading day's. A missing trading day's file depends on
-whether another source can serve the call (`infer_holidays`, which the query sets). When REST can,
-the read does not guess: it returns every such day as unread (`FlatFileRead.unread`), keeping no
-row of it, and the query reads each from REST, where no rows means a day without trading. When
-nothing else can serve the call, Massive's order decides: it writes a day's file after the day
-ends, in date order, so a missing trading day's file with a later day's file after it (in the
-range, or looked for in the `ROLL_LIMIT`, 7 days, after the range's end, and before the current
-day) is a day without trading, a holiday, and is skipped with a WARNING. With no later file, a
-missing day within `ROLL_LIMIT` of the current day may simply not be published yet, and an older
-one has no file at all; the query raises, saying which. A futures exchange holiday folds into the
-next session, so in that case a futures range named by instants reads the later session file found
-too: its early-opened hours may lie inside the range. A range named by session dates never rolls
-forward: a date names its own session's file exactly.
+weekends included since `_WEEKEND_FILES_SINCE`, so each of those counts as a trading day's. A
+missing trading day's file depends on whether another source can serve the call (`infer_holidays`,
+which the query sets). When REST can, the read does not guess: it returns every such day as unread
+(`FlatFileRead.unread`), keeping no row of it, and the query reads each from REST, where no rows
+means a day without trading. When nothing else can serve the call, Massive's order decides: it
+writes a day's file after the day ends, in date order, so a missing trading day's file with a later
+day's file after it (in the range, or looked for in the `ROLL_LIMIT`, 7 days, after the range's
+end, and before the current day) is a day without trading, a holiday, and is skipped with a
+WARNING. With no later file, a missing day within `ROLL_LIMIT` of the current day may simply not be
+published yet, and an older one has no file at all; the query raises, saying which. A futures
+exchange holiday folds into the next session, so in that case a futures range named by instants
+reads the later session file found too: its early-opened hours may lie inside the range. A range
+named by session dates never rolls forward: a date names its own session's file exactly.
 
 A missing file is one S3 answers with HTTP 404 and the S3 error code `NoSuchKey`. Any other
 404 (another S3 code, or a page that is not S3's at all, such as the HTML "404 Not Found" page
@@ -132,6 +132,7 @@ rules.
 
 from __future__ import annotations
 
+import calendar
 import contextlib
 import functools
 import logging
@@ -140,8 +141,9 @@ import time
 import traceback
 from concurrent.futures import FIRST_EXCEPTION, CancelledError, ThreadPoolExecutor, wait
 from dataclasses import dataclass, field
-from datetime import timedelta
+from datetime import date, timedelta
 from http import HTTPStatus
+from types import MappingProxyType
 from typing import TYPE_CHECKING, Final
 
 import pyarrow as pa
@@ -243,7 +245,6 @@ from deephaven_massive._tables.withheld import (
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping, Sequence
     from concurrent.futures import Future
-    from datetime import date
 
     from deephaven.execution_context import ExecutionContext
     from deephaven.table import Table
@@ -1334,7 +1335,7 @@ class FlatFileHistory:
             absent,
             tuple(holidays),
             refused,
-            _feed_gaps(missing),
+            _feed_gaps(spec, missing),
         )
 
     def _empty(self, transform: _Transform) -> Table:
@@ -2020,12 +2021,19 @@ def _malformed_message(dataset: str, file: FlatFile) -> str:
     )
 
 
+_WEEKEND_FILES_SINCE: Final[Mapping[int, date]] = MappingProxyType(
+    {calendar.SATURDAY: date(2025, 1, 4), calendar.SUNDAY: date(2024, 8, 25)}
+)
+"""The first Saturday and the first Sunday that an index feed's folder has a file for."""
+
+
 def _has_file_day(spec: DatasetSpec, key: _Key) -> bool:
     """Tell whether Massive publishes a file for a key's day, barring a holiday.
 
-    An index feed has a file for every day, weekends included, with only a header when the feed
-    sent nothing (`docs/dev/verification-items/`, item 155). Any other prefix has one for each
-    day its class trades.
+    An index feed has a file for every weekday, and for the weekends since
+    `_WEEKEND_FILES_SINCE`, with only a header when the feed sent nothing
+    (`docs/dev/verification-items/`, item 155). Any other prefix has one for each day its class
+    trades.
 
     Args:
         spec: The dataset.
@@ -2034,19 +2042,27 @@ def _has_file_day(spec: DatasetSpec, key: _Key) -> bool:
     Returns:
         False when the file's absence is normal, so a read skips it silently.
     """
-    return isinstance(key.part, IndexFeed) or is_trading_day(spec.asset_class, key.day)
+    if is_trading_day(spec.asset_class, key.day):
+        return True
+    return isinstance(key.part, IndexFeed) and key.day >= _WEEKEND_FILES_SINCE[key.day.weekday()]
 
 
-def _feed_gaps(missing: Sequence[_Key]) -> tuple[tuple[date, IndexFeed], ...]:
+def _feed_gaps(spec: DatasetSpec, missing: Sequence[_Key]) -> tuple[tuple[date, IndexFeed], ...]:
     """Return the days and named index feeds whose files are missing (`FlatFileRead.feed_gaps`).
 
     Args:
+        spec: The dataset.
         missing: The files S3 reported as missing, in date order.
 
     Returns:
-        Each day and feed; empty for a read that named no feed.
+        Each day that should have a file (`_has_file_day`) and feed; empty for a read that
+        named no feed.
     """
-    return tuple((key.day, key.part) for key in missing if isinstance(key.part, IndexFeed))
+    return tuple(
+        (key.day, key.part)
+        for key in missing
+        if isinstance(key.part, IndexFeed) and _has_file_day(spec, key)
+    )
 
 
 def _warn_if_none_exist(spec: DatasetSpec, keys: Sequence[_Key], missing: Sequence[_Key]) -> None:

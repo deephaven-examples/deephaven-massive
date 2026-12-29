@@ -33,11 +33,14 @@ So `history()` reads a feed's values file as the Chicago day of its date, and a 
 days also reads the file of the day before. It reads the combined values file as the New York day,
 which loses no row the file holds.
 
-A listing of December 2026, from the 1st to the 28th, found a file for every day in the values, minute,
-and day folders of all nine feeds, weekends and 12-25 included. A file of a day without data holds
-only its header. Six feeds had weekend rows: Nasdaq GIDS had 2,877 day bars on Sunday 12-20 and none
-on Saturday. The combined values folder had no weekend file. So `history()` treats a missing weekend
-file of a named feed as it does a missing weekday file. Earlier months were not listed.
+A listing of every folder's whole history, from 2023-02-14 to 2026-12-28, found a file for every
+weekday. It found one for every Sunday since 2024-08-25 and every Saturday since 2025-01-04, in the
+values, minute, and day folders of all nine feeds and in the combined minute and day folders. Before
+those dates only the feeds' minute folders have weekend files, all with no row. The combined values
+folder had no weekend file in December 2026. A feed's file of a day without data holds only its
+header. Weekend files do hold rows: Nasdaq GIDS had 2,877 day bars on Sunday 2026-12-20. So
+`history()` treats a missing weekend file of a named feed, since those dates, as it does a missing
+weekday file.
 
 The feeds overlap little. A read of the 2026-12-16 day files found the 13,474 tickers of the combined
 file to be those of the nine feeds together, with one ticker, `I:DWCCTR`, in two of them (CME Dow

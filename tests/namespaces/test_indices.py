@@ -16,7 +16,7 @@ import logging
 import re
 import threading
 from collections.abc import Callable, Iterable, Iterator, Mapping
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 from urllib.parse import quote
 
@@ -1212,7 +1212,7 @@ def test_a_feed_s_missing_weekend_file_is_not_skipped_silently(
     make_csv_gz: Callable[[str], bytes],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    # Friday, June 6, has a file, and the weekend after it none. A feed has one for every day.
+    # Friday, June 6, has a file, and the weekend after it none. A feed has one for each by 2025.
     now = datetime(2025, 6, 9, 9, tzinfo=NEW_YORK)
     monkeypatch.setattr(history_source, "_now", lambda: now)
 
@@ -1231,6 +1231,39 @@ def test_a_feed_s_missing_weekend_file_is_not_skipped_silently(
     assert [r["Date"] for r in rows(out)] == ["2025-06-06", "2025-06-08"]
     described = out.attributes()["TableDescription"]
     assert "No flat file exists for 2025-06-07 (CBOE_MAIN)" in described
+
+
+@pytest.mark.parametrize(
+    ("friday", "noted"),
+    [
+        ("2024-08-16", None),  # neither weekend day has a file
+        ("2024-08-23", "2024-08-25 (CBOE_MAIN)"),  # the first Sunday that has one
+        ("2025-01-03", "2025-01-04 (CBOE_MAIN), 2025-01-05 (CBOE_MAIN)"),  # the first Saturday
+    ],
+)
+def test_a_weekend_from_before_massive_wrote_its_files_is_skipped_silently(
+    *,
+    s3_session: dm.MassiveSession,
+    fake_s3: FakeS3,
+    make_csv_gz: Callable[[str], bytes],
+    friday: str,
+    noted: str | None,
+) -> None:
+    first = date.fromisoformat(friday)
+    monday = first + timedelta(days=3)
+    for day in (first, monday):
+        # Midnight in Chicago.
+        stamp = int(datetime(day.year, day.month, day.day, 1, tzinfo=NEW_YORK).timestamp())
+        key = f"us_indices_cboe_main/day_aggs_v1/{day:%Y/%m}/{day}.csv.gz"
+        fake_s3.put(key, make_csv_gz(f"{DAY_HEADER}I:SPX,1,2,3,0.5,{stamp * 10**9}\n"))
+    q = s3_session.indices.bars("I:SPX", dm.Timespan.DAY, feeds={dm.IndexFeed.CBOE_MAIN})
+    out = q.history(first, monday, wait=True)
+    assert [r["Date"] for r in rows(out)] == [first.isoformat(), monday.isoformat()]
+    described = out.attributes()["TableDescription"]
+    if noted is None:
+        assert "No flat file exists" not in described
+    else:
+        assert f"No flat file exists for {noted}, though" in described
 
 
 def test_a_read_of_named_feeds_never_uses_rest(s3_session: dm.MassiveSession) -> None:

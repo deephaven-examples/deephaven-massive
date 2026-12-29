@@ -672,8 +672,8 @@ def _stream_case(
 
     Rows are due while the stream's market is open for its kind of rows, by the market's clock,
     and before the regular session's close for a stream that needs it (`rows_due`). A stream of
-    `_RARE` that gets no row by then skips. A minute bar stream waits until just past the next minute
-    boundary, any other for `_TICK_WAIT`. When no rows are due, the case skips after the
+    `_RARE` that gets no row by then skips. A minute bar stream waits until just past the next
+    minute boundary, any other for `_TICK_WAIT`. When no rows are due, the case skips after the
     acknowledgement. A stock trade or quote stream that gets no row in the pre-market,
     after-hours, or overnight session skips too, since one stock can go that long without a
     tick then (`streams.may_go_quiet`), when the feed is in one of those sessions both as the

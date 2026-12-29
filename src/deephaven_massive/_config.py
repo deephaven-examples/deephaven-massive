@@ -1126,7 +1126,7 @@ class _SettingsLoader(yaml.BaseLoader):
         self._depth = 0
 
     @override
-    def compose_node(self, parent: yaml.Node | None, index: int) -> yaml.Node | None:
+    def compose_node(self, parent: yaml.Node | None, index: yaml.Node | int | None) -> yaml.Node:
         """Compose one node after refusing an alias, an anchor, or an explicit tag on it.
 
         Args:

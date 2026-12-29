@@ -62,7 +62,7 @@ import itertools
 import logging
 import threading
 import time
-from collections.abc import Mapping
+from collections.abc import Hashable, Mapping
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Final, Protocol, TypeAlias, assert_never
 
@@ -134,7 +134,7 @@ from deephaven_massive._tables.stream import ChannelPlan, Flusher, StreamSink
 
 if TYPE_CHECKING:
     import asyncio
-    from collections.abc import Callable, Collection, Hashable, Iterable, Sequence
+    from collections.abc import Callable, Collection, Iterable, Sequence
 
     from deephaven.execution_context import ExecutionContext
 
@@ -316,8 +316,12 @@ class GroupSession(Protocol):
         ...
 
 
-class ClientFactory(Protocol):
-    """Creates the client of one connection; `Connection` passes its callbacks."""
+class ClientFactory(Hashable, Protocol):
+    """Creates the client of one connection; `Connection` passes its callbacks.
+
+    A factory is hashable because it is part of the key that decides which sessions share a
+    connection group.
+    """
 
     def __call__(
         self,

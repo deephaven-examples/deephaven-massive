@@ -1323,9 +1323,9 @@ def test_open_interest_falls_on_the_trading_day_after_a_monthly_expiration(
     """Whether open interest is dated by its day of publication, as the `Date` column says.
 
     OPRA publishes each figure in the morning, for the previous session's close. The contracts
-    of a monthly expiration leave the total at that Friday's close, so a total dated by its
-    publication falls on the next trading day, and one dated by its session falls on the Friday
-    itself. Reads AAPL's `m.options.open_interest_by_underlying()` and its
+    of a monthly expiration trade through that Friday, so a total dated by its publication can
+    fall only on the next trading day. A fall on the Friday would mean Massive dates it otherwise.
+    Reads AAPL's `m.options.open_interest_by_underlying()` and its
     `exposure_by_underlying()` from two trading days before the latest monthly expiration that
     a trading day has followed, to that next trading day, and records the totals. Passes when
     both have a row for each of the four trading days, and the total falls on the trading day

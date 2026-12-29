@@ -22,7 +22,7 @@ A linked argument follows its rule under [shared arguments](README.md#shared-arg
 | Argument | Description |
 | --- | --- |
 | [`symbols`](README.md#symbols) | Indices with the `I:` prefix, such as `"I:SPX"`, or `dm.ALL` for every index. `history()` downloads each day's whole flat file, however few indices you pass: with `feeds` left out, a file of every index. The file for 2026-11-09 was 2.9 GB. With `feeds`, it also downloads the file of the day before the first, which holds the first hour of the range. |
-| [`feeds`](README.md#feeds) | The providers' feeds whose own flat files `history()` reads. Left out, it reads Massive's combined files, which hold every feed. |
+| [`feeds`](README.md#feeds) | The providers' feeds whose own flat files `history()` reads. Left out, it reads Massive's combined files, which hold every feed. In the combined files checked, an index that updates around the clock has no value from about 21:00 to midnight New York time, nor on weekends. Its feed's files have them. |
 | [`on_error`](README.md#on_error) | What a bad symbol or row does in this call (`dm.ErrorPolicy`). None, the default, takes each cause from the session's `MassiveConfig.on_error`. |
 
 ## Plans

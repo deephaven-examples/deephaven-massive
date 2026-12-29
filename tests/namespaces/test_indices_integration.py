@@ -596,9 +596,9 @@ def test_an_index_minute_file_holds_its_chicago_day(
     assert not adds, f"the file holds {len(adds)} minutes REST does not"
 
 
-@pytest.mark.timeout(1800)
+@pytest.mark.timeout(300)
 @pytest.mark.verifies("155")
-@pytest.mark.parametrize("files", ["day_aggs_v1", "minute_aggs_v1", "values_v1"])
+@pytest.mark.parametrize("files", ["day_aggs_v1", "minute_aggs_v1"])
 def test_an_index_feed_s_file_holds_the_combined_file_s_rows(
     *,
     recent_monday: date,
@@ -607,16 +607,15 @@ def test_an_index_feed_s_file_holds_the_combined_file_s_rows(
     evidence: Evidence,
     files: str,
 ) -> None:
-    """Whether each index feed's file holds the rows the combined file has for its indices.
+    """Whether each index feed's bar file holds the rows the combined file has for its indices.
 
     `history()` reads the file of one feed (`feeds=`) as it reads the combined file: as its
     date's Chicago day. Takes the first two tickers of each feed's file of the most recent
     published Monday, reads every row of them from that feed's file and from the combined file,
     and records the count and the first and last stamps of each. Passes when every feed has a
-    file and both files hold the same rows of every such ticker, by ticker, time, and close or
-    value, so the feeds' files are cut at the combined file's midnight. An index in two feeds may
-    differ between them, so `I:DWCCTR` is left out. The combined values file is near 3 GB, so its
-    case takes minutes. A refusal skips the test, quoting Massive.
+    file and both files hold the same rows of every such ticker, by ticker, time, and close, so
+    the feeds' files are cut at the combined file's midnight. An index in two feeds may differ
+    between them, so `I:DWCCTR` is left out. A refusal skips the test, quoting Massive.
     """
     own: dict[str, set[tuple[str, str, str]]] = {}
     for feed in dm.IndexFeed:
@@ -648,15 +647,50 @@ def test_an_index_feed_s_file_holds_the_combined_file_s_rows(
 
 
 def _feed_rows(read: FlatFileRows) -> set[tuple[str, str, str]]:
-    """Return an index file's rows as `(ticker, time, price)`, each as the file's text.
+    """Return an index bar file's rows as `(ticker, start, close)`, each as the file's text.
 
     Returns:
-        The rows: the window's start and the close of a bar, or the time and level of a value.
+        The rows: the window's start and the close of each bar.
     """
-    time, price = (
-        ("window_start", "close") if "window_start" in read[0][0] else ("timestamp", "value")
+    return {(str(r["ticker"]), str(r["window_start"]), str(r["close"])) for r in read[0]}
+
+
+@pytest.mark.timeout(300)
+@pytest.mark.verifies("155")
+def test_an_index_feed_s_values_file_holds_its_chicago_day(
+    *,
+    recent_monday: date,
+    flat_file_tickers: Callable[..., FlatFileRows | None],
+    evidence: Evidence,
+) -> None:
+    """Whether an index feed's values file holds the Chicago day of its date.
+
+    `history()` reads the values file of one feed (`feeds=`) as its date's Chicago day, 01:00 to
+    01:00 New York time, and the combined values file as the New York day. Reads the Cboe CCCY
+    file of the most recent published Monday, whose `I:AAVE100` updates around the clock, and
+    records the first and last stamps and the rows of the last hour. Passes when every row is in
+    the Chicago day and the hour from 00:00 to 01:00 New York time of the next day has rows, so
+    the file is not cut at midnight in New York. A refusal skips the test, quoting Massive.
+    """
+    read = flat_file_tickers(
+        "us_indices_{feed}/values_v1",
+        recent_monday,
+        ["I:AAVE100"],
+        part=dm.IndexFeed.CBOE_CCCY.value,
     )
-    return {(str(r["ticker"]), str(r[time]), str(r[price])) for r in read[0]}
+    assert read is not None, f"no Cboe CCCY values file for {recent_monday}"
+    stamps = sorted(int(str(r["timestamp"])) // 1_000_000 for r in read[0])
+    assert stamps, f"no I:AAVE100 row on {recent_monday}"
+    start = datetime.combine(recent_monday, datetime.min.time(), _CHICAGO)
+    first, end = (int(d.timestamp() * 1000) for d in (start, start + timedelta(days=1)))
+    late = [s for s in stamps if s >= end - 3_600_000]
+    evidence(
+        f"{recent_monday}: {len(stamps)} rows, first {_wall_clock(stamps[0])}, last "
+        f"{_wall_clock(stamps[-1])}, {len(late)} in the last hour"
+    )
+    outside = [_wall_clock(s) for s in stamps if not first <= s < end]
+    assert not outside, f"{len(outside)} rows outside the Chicago day: {outside[:5]}"
+    assert late
 
 
 @pytest.mark.timeout(100)

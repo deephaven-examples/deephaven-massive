@@ -225,7 +225,9 @@ class IndicesNamespace(Namespace):
                 `feeds`, it also downloads the file of the day before the first, which holds the
                 first hour of the range.
             feeds: The providers' feeds whose own flat files `history()` reads. Left out, it reads
-                Massive's combined files, which hold every feed.
+                Massive's combined files, which hold every feed. In the combined files checked,
+                an index that updates around the clock has no value from about 21:00 to midnight
+                New York time, nor on weekends. Its feed's files have them.
             on_error: What a bad symbol or row does in this call (`dm.ErrorPolicy`). None,
                 the default, takes each cause from the session's `MassiveConfig.on_error`.
 

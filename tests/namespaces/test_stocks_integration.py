@@ -675,13 +675,15 @@ def test_month_bars_keep_their_month_after_the_evening_open(
     """Whether the library returns every stock month bar once a month starts with an evening open.
 
     January 2027 is the first month to begin after stock trading days moved to 21:00 New York time
-    on the evening before, so run it from February 2027: before that it only reads months that
-    began under the old times. Reads AAPL's as-traded 1-month bars through `history()` from
-    October 2026 to the most recent ended month. Passes when it returns one bar for each month,
-    from its first weekday to its last, and each bar's open, close, and volume are those of
-    Massive's raw 1-day bars of its days. 2 requests in all.
+    on the evening before. Skips as not exercised until that month has ended, because every month
+    read would have begun under the old times. Reads AAPL's as-traded 1-month bars through
+    `history()` from October 2026 to the most recent ended month. Passes when it returns one bar for
+    each month, from its first weekday to its last, and each bar's open, close, and volume are those
+    of Massive's raw 1-day bars of its days. 2 requests in all.
     """
     first, last = date(2026, 10, 1), recent_month[1]
+    if last < date(2027, 1, 31):
+        pytest.skip("not exercised: no month that began after 2026-12-07 has ended yet")
     days = [first + timedelta(days=n) for n in range((last - first).days + 1)]
     weekdays = [day for day in days if day.weekday() < calendar.SATURDAY]
     months = [

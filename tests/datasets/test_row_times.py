@@ -951,6 +951,8 @@ def new_york(*moment: int) -> datetime:
         (T.MONTH, new_york(2026, 12, 31, 21), new_york(2027, 1, 1)),
         (T.MONTH, new_york(2027, 1, 31, 21), new_york(2027, 2, 1)),
         (T.MONTH, new_york(2027, 2, 2, 21), None),  # the 3rd of February, two weekdays in
+        (T.MONTH, new_york(2027, 4, 30, 21), None),  # a Friday evening, before Saturday the 1st
+        (T.MONTH, new_york(2027, 5, 2, 21), new_york(2027, 5, 1)),
         (T.QUARTER, new_york(2027, 1, 3, 21), new_york(2027, 1, 1)),
         (T.QUARTER, new_york(2027, 1, 31, 21), None),  # February starts no quarter
         (T.YEAR, new_york(2027, 1, 3, 21), new_york(2027, 1, 1)),

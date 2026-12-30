@@ -1549,7 +1549,7 @@ def test_what_massive_calls_the_overnight_stock_session(
     state = streams.market_state(str(status.get("market")))
     evidence(f"market status read as {state.name}")
     snapshot = live_rest.get(
-        source(Transport.REST, "/v3/snapshot"), {}, {"ticker.any_of": "SPY"}, bucket="stocks"
+        source(Transport.REST, "/v3/snapshot"), {}, {"ticker.any_of": ["SPY"]}, bucket="stocks"
     ).rows
     evidence(
         "SPY unified snapshot: "

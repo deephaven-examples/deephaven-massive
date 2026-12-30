@@ -260,8 +260,8 @@ def _date_sentence(spec: DatasetSpec) -> str:
         crossed = "into the next trading day"
         evening = (
             f" {_STOCK_DATE} intraday bar that starts between 21:00 and midnight New York time has "
-            "the next day's date, even if it crosses midnight. A stock's intraday bar that crosses "
-            "21:00 has a null `Date`."
+            "the next day's date, even if it crosses midnight, and one that crosses 21:00 has a "
+            "null `Date`."
         )
     return (
         f"The trading day of the bar, as ISO yyyy-MM-dd text: {where} for an intraday or 1-day "

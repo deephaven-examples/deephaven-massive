@@ -247,6 +247,11 @@ def _date_sentence(spec: DatasetSpec) -> str:
             "session as for futures trades; null for a bar of several sessions, a week or "
             f"longer, or an intraday bar that crosses 17:00 Chicago time. {_NULL_DATE}"
         )
+    if times is RowTimes.TICK and any(keys.date is not None for keys in spec.keys.values()):
+        return (
+            "The trading day of the row, as ISO yyyy-MM-dd text: Massive's trade date where the "
+            f"source sends one, else the {zone} date of `Timestamp`."
+        )
     if times is RowTimes.TICK:
         return (
             f"The trading day of the row, as ISO yyyy-MM-dd text: the {zone} date of `Timestamp`."

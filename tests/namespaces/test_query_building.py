@@ -1209,7 +1209,8 @@ def test_adjustment_notes_name_the_price_and_volume_columns() -> None:
     # open-close carry it. The options open interest, greeks, and unusual trades note their bare
     # `UnderlyingTicker`, the open interest by underlying and the exposure datasets their bare
     # `Symbol` (the exposure datasets, and the greeks, also date their open interest), and the
-    # admin messages what their archive's texts leave out.
+    # admin messages what their archive's texts leave out. The FLEX trades note that their
+    # underlying is as printed.
     noted = sorted(name for name, spec in CATALOG.by_name.items() if spec.column_notes)
     assert noted == [
         "options.admin_messages",
@@ -1218,6 +1219,7 @@ def test_adjustment_notes_name_the_price_and_volume_columns() -> None:
         "options.exposure_by_expiration",
         "options.exposure_by_strike",
         "options.exposure_by_underlying",
+        "options.flex_trades",
         "options.greeks",
         "options.open_interest",
         "options.open_interest_by_underlying",

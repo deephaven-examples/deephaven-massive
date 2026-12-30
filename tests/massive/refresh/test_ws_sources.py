@@ -131,7 +131,7 @@ def test_the_websocket_type_fixes_follow_their_samples(
         for path, item in websocket["paths"].items()
     }
     fixed = [(k, fix) for k, fix in overrides.TYPE_FIXES.items() if k[0] in channels]
-    assert len(fixed) == 17
+    assert len(fixed) == 18
     for (key, wire_key), fix in fixed:
         typed = next(f for f in channels[key].fields if f.wire_key == wire_key)
         assert typed.conversion is fix.conversion

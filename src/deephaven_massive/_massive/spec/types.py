@@ -285,6 +285,9 @@ class Conversion(StrEnum):
     ISO_TEXT_INSTANT = "iso-text-instant"
     """Text the specification leaves untyped that is an ISO-8601 instant (`string` to
     `iso-instant`); it retypes text."""
+    TEXT_DATE = "text-date"
+    """Text the specification leaves without a format that is a date, `YYYY-MM-DD` (`string` to
+    `date`); it retypes text."""
     ISO_DATE_TEXT = "iso-date-text"
     """Text declared a date-time that is a date, `YYYY-MM-DD` (`iso-instant` to `date`)."""
     QUOTED_INTEGER = "quoted-integer"
@@ -343,6 +346,7 @@ _CONVERSION_TYPES: Mapping[Conversion, tuple[frozenset[WireType], WireType, bool
                 WireType.ISO_INSTANT,
                 False,
             ),
+            Conversion.TEXT_DATE: (frozenset({WireType.STRING}), WireType.DATE, False),
             Conversion.ISO_DATE_TEXT: (frozenset({WireType.ISO_INSTANT}), WireType.DATE, True),
             Conversion.QUOTED_INTEGER: (frozenset({WireType.LONG}), WireType.LONG, True),
             Conversion.TEXT_OR_INTEGER_ID: (

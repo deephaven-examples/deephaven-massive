@@ -208,11 +208,8 @@ def test_every_documented_prefix_is_accounted_for_exactly_once(
 
 def test_every_generated_channel_and_prefix_belongs_to_a_kind(real: generate.Generated) -> None:
     # Every streamed or filed dataset of the namespace tree has a kind, so a channel or prefix
-    # in no kind would be documented yet neither used nor excluded. The exception waits for the
-    # dataset that will read it (`DEFERRED` of the catalog's coverage test): the FLEX trades. The
-    # pull request that adds the dataset removes it.
-    waiting = {s.key for s in (*real.ws, *real.flat_files) if not s.memberships}
-    assert waiting == {"options/FT"}
+    # in no kind would be documented yet neither used nor excluded.
+    assert not {s.key for s in (*real.ws, *real.flat_files) if not s.memberships}
 
 
 # --- The dataset kinds ---------------------------------------------------------------------

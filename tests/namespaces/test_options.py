@@ -101,6 +101,7 @@ NAMES = (
     "previous_day_bar",
     "fmv",
     "admin_messages",
+    "flex_trades",
     "chain",
     "snapshots",
     "contracts",
@@ -164,7 +165,8 @@ def test_the_options_datasets_pass_every_catalog_gate() -> None:
 def test_every_options_dataset_whose_rows_name_a_contract_has_an_option_root() -> None:
     for spec in options.DATASETS:
         if not spec.names_symbols or spec.symbols_are_underlyings:
-            # The admin messages name no contract, and the open interest by underlying none.
+            # The admin messages and FLEX trades have no contract's ticker, and the open interest
+            # by underlying none.
             assert "OptionRoot" not in CATALOG.dataset_schema(spec).column_names
             continue
         schema = CATALOG.dataset_schema(spec)
@@ -198,6 +200,7 @@ def test_each_dataset_reads_its_sources() -> None:
         "options.previous_day_bar": "bars",
         "options.fmv": "fmv",
         "options.admin_messages": "admin_messages",
+        "options.flex_trades": "flex_trades",
         "options.chain": None,
         "options.snapshots": None,
         "options.contracts": None,
@@ -212,10 +215,13 @@ def test_each_dataset_reads_its_sources() -> None:
         "options.unusual_trades": None,
     }
     # Every dataset but the chain and the contracts list, which take an underlying instead, and
-    # the admin messages, whose rows name no contract, takes symbols: contracts, or the
-    # underlyings of the open interest by underlying and of the exposure datasets.
+    # the admin messages and FLEX trades, whose rows name no contract, takes symbols: contracts,
+    # or the underlyings of the open interest by underlying and of the exposure datasets.
     takes = {spec.name for spec in options.DATASETS if CATALOG.takes_symbols(spec)}
-    no_contracts = {"options.chain", "options.contracts", "options.admin_messages"}
+    no_contracts = {
+        *("options.chain", "options.contracts"),
+        *("options.admin_messages", "options.flex_trades"),
+    }
     assert takes == {spec.name for spec in options.DATASETS} - no_contracts
     assert options.LAST_TRADE.sources == ((R, "/v2/last/trade/{optionsTicker}"),)
     assert options.PREVIOUS_DAY_BAR.sources == ((R, "/v2/aggs/ticker/{optionsTicker}/prev"),)
@@ -304,6 +310,7 @@ def test_page_sizes_are_the_largest_each_endpoint_returns() -> None:
         "options.previous_day_bar": None,
         "options.fmv": None,
         "options.admin_messages": 50_000,
+        "options.flex_trades": 50_000,
         "options.chain": 250,
         "options.snapshots": 250,
         "options.contracts": 1_000,
@@ -3924,3 +3931,150 @@ def test_an_asked_value_whose_own_rows_are_all_withheld_fails_beside_another_s_r
         "'strike_price') expects double, got \"x\". m.problems() counts the withheld rows by "
         "cause and symbol."
     )
+
+
+# --- End to end: the FLEX trades -------------------------------------------------------------
+
+FLEX_ARCHIVE = "/options/v1/flex-trades"
+FLEX_DAY = date(2026, 10, 23)  # the day of Massive's sample trades
+
+
+def flex_leg() -> dict[str, object]:
+    # The `FT` message of Massive's documentation: one contract, delta-adjusted at the close.
+    return {
+        "ev": "FT",
+        "i": "1792854000000000001-1",
+        "t": 1_792_854_000_000_000_000,
+        "q": 1,
+        "x": 302,
+        "sym": "XSP",
+        "mt": "last_sale",
+        "rec": "single_leg",
+        "k": 781.15,
+        "ct": "put",
+        "exp": "2028-10-18",
+        "st": "pm",
+        "es": "european",
+        "s": 8,
+        "p": 58.19,
+        "pf": "dollars",
+        "cs": "4XSP",
+        "pty": "delta_adjusted_initial",
+        "d": -0.3638,
+        "rp": 763.19,
+        "m": "TEXT CFLEX XSP LST 781.15P PM EUR 10/18/2028 8 @ 58.19 4XSP DAC -0.3638 763.19",
+    }
+
+
+def flex_header() -> dict[str, object]:
+    # A package whose legs are on different underlyings: Massive names none, and sends it on
+    # `FT.*` alone.
+    return {
+        "ev": "FT",
+        "i": "1792854000000000002-2",
+        "t": 1_792_854_000_000_000_002,
+        "q": 2,
+        "x": 302,
+        "mt": "last_sale",
+        "rec": "package",
+        "s": 3,
+        "p": -1.5,
+        "lc": 2,
+        "slc": 0,
+        "elc": 0,
+        "pid": "1792854000000000002-2",
+        "m": "TEXT CFLEX LST PM EUR 2 LEGS 3 @ -1.50",
+    }
+
+
+def test_flex_trades_take_no_symbols(massive_session: dm.MassiveSession) -> None:
+    query = massive_session.options.flex_trades()
+    assert type(query) is NoSymbolStreamHistoryQuery
+    assert repr(query) == "m.options.flex_trades()"
+    with pytest.raises(TypeError):
+        massive_session.options.flex_trades("SPY")  # type: ignore[call-arg, arg-type]  # the refusal
+
+
+def test_flex_trades_stream_every_underlying_and_the_headers_that_name_none(
+    ws_session: WsSession,
+    *,
+    rows_when: Callable[[Table, Callable[[list[dict[str, Any]]], bool]], list[dict[str, Any]]],
+) -> None:
+    kept = ws_session.session.options.flex_trades().append_only()
+    ws_session.subscribed("FT.*")
+    ws_session.publish(flex_leg(), flex_header())
+    leg, header = rows_when(kept, lambda arrived: len(arrived) == 2)
+    assert "Symbol" not in leg
+    assert "OptionRoot" not in leg
+    picked = ("Date", "MessageId", "UnderlyingTicker", "ExpirationDate", "StrikePrice", "Delta")
+    assert tuple(leg[c] for c in picked) == (
+        "2026-10-24",
+        "1792854000000000001-1",
+        "XSP",
+        "2028-10-18",
+        781.15,
+        -0.3638,
+    )
+    picked = ("RecordType", "UnderlyingTicker", "ExpirationDate", "Price", "LegCount", "PackageId")
+    assert tuple(header[c] for c in picked) == (
+        "package",
+        None,
+        None,
+        -1.5,
+        2,
+        header["MessageId"],
+    )
+    ws_session.session.release(kept)
+
+
+def test_flex_trade_history_links_packages_and_adjustments(
+    *,
+    rest_session: dm.MassiveSession,
+    fake_rest: FakeRestServer,
+    load_fixture: Callable[[str, str], bytes],
+) -> None:
+    fake_rest.reply(FLEX_ARCHIVE, Reply(body(load_fixture, "flex_trades.json")))
+    past = rest_session.options.flex_trades().history(FLEX_DAY, FLEX_DAY, wait=True)
+    # One request, by time alone: no underlying.
+    assert fake_rest.get_queries(one_value=True) == [
+        (
+            FLEX_ARCHIVE,
+            {
+                "timestamp.gte": str(ny_midnight_ns(FLEX_DAY)),
+                "timestamp.lt": str(ny_midnight_ns(date(2026, 10, 24))),
+                "sort": "timestamp.asc",
+                "limit": "50000",
+            },
+        )
+    ]
+    header, leg, unnamed, adjusted = rows(past)
+    assert unnamed["UnderlyingTicker"] is None
+    assert (leg["ExpirationDate"], leg["StrikePrice"], leg["Settlement"]) == (
+        "2027-06-30",
+        5.6,
+        "pm",
+    )
+    assert adjusted["AdjustsId"] == leg["MessageId"]
+    assert (leg["FinalPrice"], adjusted["FinalPrice"]) == (None, 750.92)
+    # The docstring's join: each leg with its header's price.
+    java = past.j_table
+    headers = Table(j_table=java.where("RecordType = `package`")).last_by("MessageId")
+    legs = Table(j_table=java.where("RecordType = `package_leg`")).natural_join(
+        headers, "PackageId = MessageId", "PackagePrice = Price"
+    )
+    assert [r["PackagePrice"] for r in rows(legs)] == [header["Price"]] * 2
+
+
+def test_flex_trade_history_keeps_massive_s_trade_date(
+    *,
+    rest_session: dm.MassiveSession,
+    fake_rest: FakeRestServer,
+    load_fixture: Callable[[str, str], bytes],
+) -> None:
+    page: Any = body(load_fixture, "flex_trades.json")
+    first, second, *_ = page["results"]
+    moved = {**first, "date": "2026-10-26"}  # not the timestamp's day
+    undated = {key: value for key, value in second.items() if key != "date"}
+    fake_rest.reply(FLEX_ARCHIVE, Reply({**page, "results": [moved, undated]}))
+    out = rows(rest_session.options.flex_trades().history(FLEX_DAY, FLEX_DAY, wait=True))
+    assert [r["Date"] for r in out] == ["2026-10-26", "2026-10-23"]

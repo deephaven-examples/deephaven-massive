@@ -11,6 +11,7 @@ import deephaven_massive.namespaces._forex as forex
 import deephaven_massive.namespaces._futures as futures
 import deephaven_massive.namespaces._indicators as indicators
 import deephaven_massive.namespaces._indices as indices
+import deephaven_massive.namespaces._options as options
 import deephaven_massive.namespaces._stocks as stocks
 from deephaven_massive._datasets.catalog import Catalog, DatasetSpec, KeySpec, SourceKeys
 from deephaven_massive._datasets.column_descriptions import JSON_TEXT_NOTE, TRANSPORT_LABELS
@@ -376,6 +377,35 @@ def test_a_bars_start_is_described_as_the_window_start(
     assert "Massive is not known to use is withheld, with a WARNING" in described
 
 
+def test_a_stock_summary_covers_a_trading_day() -> None:
+    assert description(stocks.DAILY_OPEN_CLOSE, "Date").startswith(
+        "The day the summary covers, as ISO yyyy-MM-dd text: a New York trading day."
+    )
+    assert "a New York calendar day." in description(options.DAILY_OPEN_CLOSE, "Date")
+
+
+@pytest.mark.parametrize(
+    ("dataset", "evening"),
+    [
+        (stocks.BARS, "but includes Monday's trades from 21:00."),
+        (indicators.SMA, "but includes Monday's trades from 21:00."),
+        (stocks.PREVIOUS_DAY_BAR, "the bar counts the trades from 21:00 New York time"),
+        (stocks.DAILY_OPEN_CLOSE, "the summary counts the trades from 21:00 New York time"),
+        (options.BARS, None),
+        (options.DAILY_OPEN_CLOSE, None),
+        (crypto.BARS, None),
+    ],
+)
+def test_a_stock_days_start_tells_of_the_evening_open(
+    dataset: DatasetSpec, evening: str | None
+) -> None:
+    described = description(dataset, "TimestampStart")
+    if evening is None:
+        assert "21:00" not in described
+    else:
+        assert evening in described
+
+
 def test_a_futures_bar_keeps_massive_s_window_start_and_its_session() -> None:
     assert description(futures.BARS, "TimestampStart").startswith(
         "The start of the bar's window, as an Instant: Massive's own window start. From REST "
@@ -442,7 +472,9 @@ def test_the_arrival_time_names_only_what_the_dataset_has() -> None:
 
 def test_the_daily_summaries_and_indicators_describe_their_windows() -> None:
     assert description(stocks.DAILY_OPEN_CLOSE, "TimestampStart") == (
-        "The start of the day the summary covers, as an Instant: 00:00 New York time of `Date`."
+        "The start of the day the summary covers, as an Instant: 00:00 New York time of `Date`. "
+        "From 2026-12-07 the summary counts the trades from 21:00 New York time on the evening "
+        "before its day to 20:00 on its day."
     )
     assert description(stocks.DAILY_OPEN_CLOSE, "TimestampEnd") == (
         "The exclusive end of the day the summary covers, as an Instant: 00:00 New York time of "

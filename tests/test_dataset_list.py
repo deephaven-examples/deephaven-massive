@@ -99,7 +99,12 @@ def test_every_dataset_has_its_call() -> None:
         descriptions=(
             "Stock tickers, or `dm.ALL`.",
             "The bar's unit. Massive refuses `dm.Timespan.SESSION`, a futures unit.",
-            "Units per bar.",
+            (
+                "Units per bar. Bars of several days count calendar days, weekends included, from "
+                "the range's first trading day. Start the range on a day every symbol traded. "
+                "Otherwise the library can leave bars out and log a WARNING. A read left "
+                "with no bars fails."
+            ),
             "Adjusts volume as well as prices.",
             (
                 "What a bad symbol or row does in this call (`dm.ErrorPolicy`). None, the "

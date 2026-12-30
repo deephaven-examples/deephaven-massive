@@ -75,9 +75,12 @@ def test_the_fix_for_massive_s_unreadable_rows_names_the_setting_not_a_bug_repor
             for cause in (
                 ProblemCause.UNREADABLE_SYMBOLS,
                 ProblemCause.UNREADABLE_KEYS,
-                ProblemCause.UNCONVERTIBLE_VALUES,
             )
         },
+        ProblemCause.UNCONVERTIBLE_VALUES: "`Detail` gives what Massive sent and why, for a "
+        "report to Massive. If `Detail` says no bar shows the first trading day of the range, "
+        "don't report it. Start the range on a day the stock traded. To quiet it or fail "
+        "the table, set `unconvertible_values` in [`on_error`](configuration.md#on-error).",
         ProblemCause.MALFORMED_ROWS: "`Detail` names the file and its first such line, for a "
         "report to Massive. To quiet it or fail the read, set `malformed_rows` in "
         "[`on_error`](configuration.md#on-error).",

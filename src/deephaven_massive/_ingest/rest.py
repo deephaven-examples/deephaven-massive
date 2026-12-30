@@ -136,7 +136,7 @@ import time
 from collections import Counter
 from concurrent.futures import FIRST_EXCEPTION, ThreadPoolExecutor, wait
 from dataclasses import dataclass, replace
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from http import HTTPStatus
 from typing import TYPE_CHECKING, Final, NamedTuple, TypeVar, assert_never
 from urllib.parse import urlsplit
@@ -145,7 +145,7 @@ import pyarrow as pa
 from typing_extensions import override
 
 from deephaven_massive._datasets.catalog import REFERENCE_PATH
-from deephaven_massive._datasets.dates import day_class, is_trading_day, reaches_now
+from deephaven_massive._datasets.dates import NEW_YORK, day_class, is_trading_day, reaches_now
 from deephaven_massive._datasets.history_source import partition_dates, session_date_param
 from deephaven_massive._datasets.row_times import START, StampRule, time_rule, whole
 from deephaven_massive._datasets.symbols import AllSymbols, SymbolTable, symbol_class
@@ -274,7 +274,7 @@ from deephaven_massive._tables.withheld import (
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
     from collections.abc import Set as AbstractSet
-    from datetime import date, timedelta
+    from datetime import timedelta
 
     from deephaven.execution_context import ExecutionContext
     from deephaven.table import Table
@@ -493,6 +493,21 @@ def _read_capped(
         requests += path_rows.requests
         remaining -= path_rows.received
     return tables, requests
+
+
+def _first_requested_day(spec: DatasetSpec, call: Call) -> date | None:
+    """Return the New York day a call's aggregates range starts on.
+
+    Args:
+        spec: The dataset.
+        call: The planned call, whose `{from}` segment holds the range's first instant
+            (`rest_requests.history_calls`).
+
+    Returns:
+        The day; None for a dataset without bars, and for a path without an instant `{from}`.
+    """
+    first = call.path_params.get("from") if spec.holds_bars else None
+    return first.astimezone(NEW_YORK).date() if isinstance(first, datetime) else None
 
 
 def _stamped(
@@ -1689,6 +1704,7 @@ class RestReader:
             request,
             asset_class=day_class(spec, map(symbol_class, call.symbols)),
             warnings=self.warnings,
+            requested_from=_first_requested_day(spec, call),
         )
         bucket = _request_bucket(spec, template, call)
         grouped = _withheld_symbol_column(spec, converter, request)

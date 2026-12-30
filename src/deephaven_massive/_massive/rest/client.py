@@ -137,9 +137,9 @@ endpoint's row schema and page size. A page of short rows (trades, quotes, bars,
 most 50,000 rows of a few hundred bytes) decompresses to some 10 to 40 MB. Datasets whose rows
 are long ask for fewer at a time, so their pages stay at tens of megabytes: Benzinga news 1,000
 (each article carries its whole HTML body), analyst insights and filing risk factors 5,000,
-financial statements 10,000, and 10-K sections and 8-K texts 100. The cap bounds a
-decompression bomb, not every memory risk: a body under it still parses into Python objects
-several times its size.
+financial statements 10,000, and 10-K sections, 8-K texts, and conference-call transcripts 100. The
+cap bounds a decompression bomb, not every memory risk: a body under it still parses into Python
+objects several times its size.
 """
 
 _READ_CHUNK = 1024 * 1024

@@ -603,7 +603,10 @@ class StocksNamespace(Namespace):  # noqa: PLR0904 - a facade: one delegating me
         Args:
             symbols: Stock tickers, or `dm.ALL`.
             timespan: The bar's unit. Massive refuses `dm.Timespan.SESSION`, a futures unit.
-            multiplier: Units per bar.
+            multiplier: Units per bar. Bars of several days count calendar days, weekends
+                included, from the range's first trading day. Start the range on a day every
+                symbol traded. Otherwise the library can leave bars out and log a WARNING. A read
+                left with no bars fails.
             adjusted: Adjusts volume as well as prices.
             on_error: What a bad symbol or row does in this call (`dm.ErrorPolicy`). None,
                 the default, takes each cause from the session's `MassiveConfig.on_error`.

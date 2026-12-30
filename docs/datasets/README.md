@@ -197,6 +197,9 @@ Create a session with `m = dm.MassiveSession()`. A dataset method, such as `m.st
 | [`m.partners.benzinga.earnings`](partners.benzinga.earnings.md) | Earnings announcements of US companies from Benzinga, with estimates and surprises. | `fetch()`, `poll()` |
 | [`m.partners.benzinga.firms`](partners.benzinga.firms.md) | The research firms behind Benzinga's analyst ratings. | `fetch()`, `poll()` |
 | [`m.partners.benzinga.news`](partners.benzinga.news.md) | Benzinga news articles, with headline, teaser, body, and the tickers each one names. | `fetch()`, `poll()` |
+| [`m.partners.benzinga.calls`](partners.benzinga.calls.md) | Earnings and conference calls of US companies from Benzinga: planned, live, and past. | `fetch()`, `poll()` |
+| [`m.partners.benzinga.transcripts`](partners.benzinga.transcripts.md) | Benzinga's transcripts of earnings and conference calls, in full, with a summary. | `fetch()`, `poll()` |
+| [`m.partners.benzinga.live_transcripts`](partners.benzinga.live_transcripts.md) | Benzinga's live transcripts of calls in progress, one row per spoken sentence. | `fetch()`, `poll()` |
 | [`m.partners.etf_global.analytics`](partners.etf_global.analytics.md) | ETF Global's quantitative risk, reward, and quality scores for US-listed ETFs. | `fetch()`, `poll()` |
 | [`m.partners.etf_global.constituents`](partners.etf_global.constituents.md) | The holdings of US-listed ETFs from ETF Global, one row per fund, date, and holding. | `fetch()`, `poll()` |
 | [`m.partners.etf_global.fund_flows`](partners.etf_global.fund_flows.md) | Daily fund flows, net asset value, and shares outstanding of US-listed ETFs. | `fetch()`, `poll()` |

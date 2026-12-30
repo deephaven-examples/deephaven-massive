@@ -1386,12 +1386,6 @@ DEFERRED: Mapping[tuple[Transport, str], Deferral] = {
         key: Deferral("FLEX option trades, live and past; needs a new dataset.", 922)
         for key in ((Transport.REST, "/options/v1/flex-trades"), (Transport.WS, "options/FT"))
     },
-    **{
-        (Transport.REST, f"/benzinga/v1/{path}"): Deferral(
-            "Benzinga's conference calls; needs a new dataset.", 923
-        )
-        for path in ("calls", "live-transcripts", "transcripts")
-    },
 }
 """Generated sources no dataset reads yet, by `(transport, source key)`.
 

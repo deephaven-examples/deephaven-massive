@@ -675,13 +675,15 @@ def test_month_bars_keep_their_month_after_the_evening_open(
     """Whether the library returns every stock month bar once a month starts with an evening open.
 
     January 2027 is the first month to begin after stock trading days moved to 21:00 New York time
-    on the evening before, so run it from February 2027: before that it only reads months that
-    began under the old times. Reads AAPL's as-traded 1-month bars through `history()` from
-    October 2026 to the most recent ended month. Passes when it returns one bar for each month,
-    from its first weekday to its last, and each bar's open, close, and volume are those of
-    Massive's raw 1-day bars of its days. 2 requests in all.
+    on the evening before. Skips as not exercised until that month has ended, because every month
+    read would have begun under the old times. Reads AAPL's as-traded 1-month bars through
+    `history()` from October 2026 to the most recent ended month. Passes when it returns one bar for
+    each month, from its first weekday to its last, and each bar's open, close, and volume are those
+    of Massive's raw 1-day bars of its days. 2 requests in all.
     """
     first, last = date(2026, 10, 1), recent_month[1]
+    if last < date(2027, 1, 31):
+        pytest.skip("not exercised: no month that began after 2026-12-07 has ended yet")
     days = [first + timedelta(days=n) for n in range((last - first).days + 1)]
     weekdays = [day for day in days if day.weekday() < calendar.SATURDAY]
     months = [
@@ -1280,6 +1282,48 @@ def test_bars_of_several_days_count_calendar_days(
     assert not misses, f"2-day bars whose volume is not their two calendar days': {misses}"
 
 
+@pytest.mark.verifies("63")
+@pytest.mark.requests(2)
+@pytest.mark.parametrize(
+    ("multiplier", "first"),
+    [
+        pytest.param(2, date(2026, 11, 27), id="2-days-across"),
+        pytest.param(2, date(2026, 12, 11), id="2-days-from-a-friday"),
+        pytest.param(2, date(2026, 12, 12), id="2-days-from-a-saturday"),
+        pytest.param(5, date(2026, 12, 11), id="5-days-from-a-friday"),
+    ],
+)
+def test_library_bars_of_several_days_hold_their_days_across_the_evening_open(
+    live_session: dm.MassiveSession,
+    *,
+    multiplier: int,
+    first: date,
+    rest_rows: RestRows,
+    table_rows: TableRows,
+    evidence: Evidence,
+) -> None:
+    """Whether the library's stock bars of several days cover the days they hold.
+
+    From 2026-12-07 Massive stamps such a bar at 21:00 New York time on the evening before its
+    first trading day, and counts the days from the first trading day of the range. Reads AAPL's
+    as-traded bars through `history()` from the first day to 2026-12-24. Passes when it returns
+    one bar for each window of that many calendar days that holds a trading day and ends in the
+    range, and each bar's open, close, and volume are those of Massive's raw 1-day bars of its
+    days. 2 requests for each range.
+    """
+    last = date(2026, 12, 24)
+    origin = _trading_days((first, last))[0]
+    span = timedelta(days=multiplier)
+    count = (last + timedelta(days=1) - origin) // span
+    windows = [(origin + span * n, origin + span * (n + 1)) for n in range(count)]
+    held = [(a, b) for a, b in windows if _trading_days((a, b - timedelta(days=1)))]
+    query = live_session.stocks.bars(
+        _SYMBOL, dm.Timespan.DAY, multiplier=multiplier, adjusted=False
+    )
+    rows = table_rows(query.history(first, last, source=dm.HistorySource.REST, wait=True))
+    _assert_bars_are_their_days(rows, held, rest_rows=rest_rows, evidence=evidence)
+
+
 def _bar_date(millis: int) -> date:
     """Return the trading day of a stock bar of a day or longer, from its stamp.
 
@@ -1549,7 +1593,7 @@ def test_what_massive_calls_the_overnight_stock_session(
     state = streams.market_state(str(status.get("market")))
     evidence(f"market status read as {state.name}")
     snapshot = live_rest.get(
-        source(Transport.REST, "/v3/snapshot"), {}, {"ticker.any_of": "SPY"}, bucket="stocks"
+        source(Transport.REST, "/v3/snapshot"), {}, {"ticker.any_of": ["SPY"]}, bucket="stocks"
     ).rows
     evidence(
         "SPY unified snapshot: "

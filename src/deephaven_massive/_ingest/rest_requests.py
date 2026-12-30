@@ -237,6 +237,23 @@ def axis_query(
     return query
 
 
+def _day_rules(spec: DatasetSpec, symbols: Sequence[str]) -> AssetClass | ClassFromPrefix:
+    """Return the class whose day rules a request's dates follow.
+
+    Args:
+        spec: The dataset.
+        symbols: The request's own symbols.
+
+    Returns:
+        The class `dates.day_class` picks, except for stock data that is not trading, such as an
+        analyst rating: its dates are New York calendar days (`ClassFromPrefix.ANY`), since only
+        trading from 21:00 counts in the next day (`dates.trading_day`).
+    """
+    if spec.asset_class is AssetClass.STOCKS and spec.times is RowTimes.NONE:
+        return ClassFromPrefix.ANY
+    return day_class(spec, map(symbol_class, symbols))
+
+
 def _stamp_bounds(
     spec: DatasetSpec,
     request: Request,
@@ -914,10 +931,10 @@ def plan_calls(
         The calls, in result order: per symbol, or per chunk of symbols, or one. An indicator's
         bounds become bounds on Massive's stamps (`_stamp_bounds`). Each call's
         dates (its time axis and its date filters on instant parameters) follow the day rules
-        `dates.day_class` picks: the dataset's class, or for a dataset with a path per symbol
-        class (the indicators) the class of the call's own symbols, so a crypto indicator gets
-        UTC days and a stock indicator New York days. Every other dataset without a class
-        gets New York days.
+        `_day_rules` picks: the dataset's class, or for a dataset with a path per symbol class (the
+        indicators) the class of the call's own symbols, so a crypto indicator gets UTC days and a
+        stock indicator the stock's trading days. Stock data that is not trading, and every other
+        dataset without a class, gets New York calendar days.
 
     A path that needs a symbol per request, called without explicit symbols, raises the
     `ValueError` of `_symbol_parts`; an inexact axis bound the `ValueError` of `axis_query`.
@@ -938,7 +955,7 @@ def plan_calls(
     calls = []
     parts = _symbol_parts(spec, rest_path, symbols, slot=slot, pair=pair, split=split)
     for symbol, own, own_path, own_query, unsplit in parts:
-        zone_class = day_class(spec, map(symbol_class, own))
+        zone_class = _day_rules(spec, own)
         axis = axis_query(spec, rest_path, dates=dates, asset_class=zone_class)
         axis = _stamp_bounds(spec, request, axis=axis, asset_class=zone_class)
         sent = _filter_days(rest_path, {**query, **axis}, zone_class)

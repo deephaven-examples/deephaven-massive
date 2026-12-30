@@ -338,7 +338,7 @@ A feed has a file for every weekday since 2023-02-14, market holidays included. 
 
 | The day | What `history()` does |
 | --- | --- |
-| A Sunday or Saturday from before those dates | Returns no rows for it, with no warning. |
+| A Sunday before 2024-08-25, or a Saturday before 2025-01-04 | Returns no rows for it, with no warning. |
 | Any other day, and the feed has a file later in the range or up to a week after it | Skips the day for that feed. A warning in the log names the file. |
 | Any other day, and the feed has no such file | Fails. The error names the day and the feed, and says whether to try again later. |
 

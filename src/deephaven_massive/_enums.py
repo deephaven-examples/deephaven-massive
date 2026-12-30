@@ -145,8 +145,9 @@ class NotBars(Enum):
 class PollMode(StrEnum):
     """How a `poll()` table combines one poll's rows with the last.
 
-    - `AUTO`, the default of `poll()`: the mode the dataset's page names. It's `APPEND` for the news
-      and filings feeds, `UPSERT` for IPOs, and `REPLACE` for the rest.
+    - `AUTO`, the default of `poll()`: the mode the dataset's page names. It's `APPEND` for the
+      news, filings, unusual trades, and live transcripts, `UPSERT` for IPOs, and `REPLACE` for the
+      rest.
     - `REPLACE`: a keyed table that holds exactly the latest poll's rows. A key the poll doesn't
       return is deleted, even when the poll returns no rows.
     - `UPSERT`: a keyed table that adds and updates rows but never deletes them.

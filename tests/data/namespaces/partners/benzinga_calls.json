@@ -1,0 +1,43 @@
+{
+  "count": 2,
+  "request_id": 1,
+  "results": [
+    {
+      "benzinga_call_id": "6a0000000000000000000001",
+      "call_title": "Example Corp Q3 2026 Earnings Call",
+      "company_name": "Example Corp",
+      "created": "2026-11-06T12:00:00Z",
+      "description": "Example Corp third quarter 2026 results.",
+      "duration": 58,
+      "end_time": "2026-11-13T15:58:20Z",
+      "exchange": "NASDAQ",
+      "fiscal_period": "Q3",
+      "fiscal_year": 2026,
+      "headline": "Example Corp reports higher quarterly revenue and raises full-year guidance.",
+      "last_updated": "2026-11-13T16:05:12Z",
+      "start_time": "2026-11-13T15:00:00Z",
+      "status": "completed",
+      "ticker": "EXMP",
+      "webcast_url": "https://example.com/webcast/exmp-q3-2026"
+    },
+    {
+      "benzinga_call_id": "6a0000000000000000000002",
+      "call_title": "Example Corp Q3 2026 Earnings Call",
+      "company_name": "Example Corp",
+      "created": "2026-11-06T12:00:00Z",
+      "description": "Example Corp third quarter 2026 results.",
+      "duration": 58,
+      "end_time": "2026-11-13T15:58:20Z",
+      "exchange": "NASDAQ",
+      "fiscal_period": "Q3",
+      "fiscal_year": 2026,
+      "headline": "Example Corp reports higher quarterly revenue and raises full-year guidance.",
+      "last_updated": "2026-11-13T16:05:12Z",
+      "start_time": "2026-11-13T15:00:00Z",
+      "status": "completed",
+      "ticker": "EXMP",
+      "webcast_url": "https://example.com/webcast/exmp-q3-2026"
+    }
+  ],
+  "status": "OK"
+}

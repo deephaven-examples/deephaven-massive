@@ -535,8 +535,9 @@ class FetchQuery(Query):
         polling while anything uses it
         (https://github.com/deephaven-examples/deephaven-massive/blob/main/README.md#stop-live-tables).
 
-        A feed, a dataset whose `poll()` appends new rows (news, filings, unusual trades), needs
-        a `start` or a `limit`. Without either, each poll would read Massive's whole archive.
+        A feed, a dataset whose `poll()` appends new rows (news, filings, unusual trades, live
+        transcripts), needs a `start` or a `limit`. Without either, each poll would read
+        Massive's whole archive.
 
         A failed poll logs a WARNING and shows in `m.problems()`, and the next poll runs as
         usual. The table fails and stops polling if its polls keep failing for

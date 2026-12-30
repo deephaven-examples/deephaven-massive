@@ -163,10 +163,10 @@ _ANY_ZONE: Final = (
 """The window of a crypto day summary not in UTC, said on its `TimestampStart` and end."""
 
 _STOCK_DATE: Final = (
-    "From 2026-12-07 a stock trading day runs from 21:00 New York time on the evening before to "
-    "20:00, so"
+    "The overnight session counts in the next trading day: from the evening of 2026-12-06, a "
+    "stock's"
 )
-"""Why an evening row of a stock has the next day's date, said on its `Date`."""
+"""Why an evening row of a stock has the next day's date, the start of a sentence on its `Date`."""
 
 _NULL_DATE: Final = (
     "Joining an intraday row to the same day's daily bar on `Date` attaches values not known "
@@ -242,7 +242,9 @@ def _date_sentence(spec: DatasetSpec) -> str:
     if times is RowTimes.TICK:
         evening = ""
         if spec.asset_class is AssetClass.STOCKS:
-            evening = f" {_STOCK_DATE} a row from 21:00 on has the next day's date."
+            evening = (
+                f" {_STOCK_DATE} row from 21:00 to midnight New York time has the next day's date."
+            )
         return (
             f"The trading day of the row, as ISO yyyy-MM-dd text: the {zone} date of "
             f"`Timestamp`.{evening}"
@@ -256,8 +258,9 @@ def _date_sentence(spec: DatasetSpec) -> str:
     evening = ""
     if zone is None or (spec.asset_class is AssetClass.STOCKS and spec.is_bars):
         evening = (
-            f" {_STOCK_DATE} a stock's intraday bar that starts from 21:00 on has the next day's "
-            "date, and one that crosses 21:00, not midnight, has a null."
+            f" {_STOCK_DATE} intraday bar that starts between 21:00 and midnight New York time has "
+            "the next day's date, even if it crosses midnight. A stock's intraday bar that crosses "
+            "21:00 has a null `Date`."
         )
     return (
         f"The trading day of the bar, as ISO yyyy-MM-dd text: {where} for an intraday or 1-day "

@@ -44,7 +44,7 @@ How recent the data is on each of Massive's plans, and how far back its history 
 | Column | Type | Description |
 | --- | --- | --- |
 | `Symbol` | String | The row's instrument, as Massive's ticker. From REST `T`: "The exchange symbol that this item is traded under." |
-| `Date` | String | The trading day of the row, as ISO yyyy-MM-dd text: the New York date of `Timestamp`. From 2026-12-07 a stock trading day runs from 21:00 New York time on the evening before to 20:00, so a row from 21:00 on has the next day's date. |
+| `Date` | String | The trading day of the row, as ISO yyyy-MM-dd text: the New York date of `Timestamp`. The overnight session counts in the next trading day: from the evening of 2026-12-06, a stock's row from 21:00 to midnight New York time has the next day's date. |
 | `Timestamp` | Instant | The row's event time. From REST `t`: "The nanosecond accuracy SIP Unix Timestamp. This is the timestamp of when the SIP received this message from the exchange which produced it." |
 | `BidPrice` | double | The bid price. |
 | `BidSize` | double | The bid size. This represents the number of shares buyers are bidding for at the given bid price. |

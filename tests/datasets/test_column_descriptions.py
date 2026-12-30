@@ -420,17 +420,19 @@ def test_the_library_describes_its_time_columns() -> None:
     )
     assert "join longer bars on `TimestampEnd`" in description(stocks.BARS, "Date")
     evening = (
-        "From 2026-12-07 a stock trading day runs from 21:00 New York time on the evening before "
-        "to 20:00, so "
+        "The overnight session counts in the next trading day: from the evening of 2026-12-06, a "
+        "stock's "
     )
-    assert (
-        f"crosses midnight). {evening}a stock's intraday bar that starts from 21:00 on has the "
-        "next day's date, and one that crosses 21:00, not midnight, has a null. Joining"
-    ) in description(stocks.BARS, "Date")
-    assert evening in description(indicators.SMA, "Date")
+    bar_evening = (
+        f"crosses midnight). {evening}intraday bar that starts between 21:00 and midnight New York "
+        "time has the next day's date, even if it crosses midnight. A stock's intraday bar that "
+        "crosses 21:00 has a null `Date`. Joining"
+    )
+    assert bar_evening in description(stocks.BARS, "Date")
+    assert bar_evening in description(indicators.SMA, "Date")
     assert description(stocks.TRADES, "Date") == (
         "The trading day of the row, as ISO yyyy-MM-dd text: the New York date of `Timestamp`. "
-        f"{evening}a row from 21:00 on has the next day's date."
+        f"{evening}row from 21:00 to midnight New York time has the next day's date."
     )
     # A previous-day bar is never intraday, and no other class counts an evening ahead.
     assert evening not in description(stocks.PREVIOUS_DAY_BAR, "Date")

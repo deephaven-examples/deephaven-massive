@@ -42,7 +42,7 @@ How recent the data is on each of Massive's plans, and how far back its history 
 | Column | Type | Description |
 | --- | --- | --- |
 | `Symbol` | String | The row's instrument, as Massive's ticker. From WebSocket `T`: "The ticker symbol for the given stock." |
-| `Date` | String | The trading day of the row, as ISO yyyy-MM-dd text: the New York date of `Timestamp`. From 2026-12-07 a stock trading day runs from 21:00 New York time on the evening before to 20:00, so a row from 21:00 on has the next day's date. |
+| `Date` | String | The trading day of the row, as ISO yyyy-MM-dd text: the New York date of `Timestamp`. The overnight session counts in the next trading day: from the evening of 2026-12-06, a stock's row from 21:00 to midnight New York time has the next day's date. |
 | `Timestamp` | Instant | The row's event time. From WebSocket `t`: "The Timestamp in Unix MS." |
 | `HighPrice` | double | The high price. |
 | `LowPrice` | double | The low price. |

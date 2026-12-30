@@ -168,6 +168,7 @@ def test_partition_dates() -> None:
     moment = datetime(2025, 3, 3, 12, tzinfo=UTC)
     assert TimeRange(moment, moment).empty
     assert TimeRange(moment, moment).partition_dates(NEW_YORK) == ()
+    assert TimeRange(moment, moment).trading_days(AssetClass.STOCKS) == ()
     assert not exact.empty
     assert DaySpan(date(2025, 3, 4), date(2025, 3, 3)).empty
     assert DaySpan(date(2025, 3, 4), date(2025, 3, 3)).days() == ()

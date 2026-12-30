@@ -351,10 +351,10 @@ def _named_day(read: FlatFileRead, day: date) -> str:
         day: The day.
 
     Returns:
-        Such as `"2025-06-03"`, or `"2025-06-03 (NASDAQ_GIDS)"` for a read of named feeds.
+        Such as `"2025-06-03"`, or `"2025-06-03 from NASDAQ_GIDS"` for a read of named feeds.
     """
-    feeds = ", ".join(feed.name for feed in _lacking(read, day))
-    return f"{day.isoformat()} ({feeds})" if feeds else day.isoformat()
+    feeds = " and ".join(feed.name for feed in _lacking(read, day))
+    return f"{day.isoformat()} from {feeds}" if feeds else day.isoformat()
 
 
 def _without_feeds(request: Request, read: FlatFileRead, days: Sequence[date]) -> str:

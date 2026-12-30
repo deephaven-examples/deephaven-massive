@@ -360,18 +360,25 @@ def test_only_a_fanout_key_can_be_no_instrument(role: str) -> None:
     [
         ("time", KeySpec("Id", required=False)),
         ("end", KeySpec("Id", required=False)),
-        ("date", KeySpec("Id", required=False)),
         ("symbol", KeySpec("stocksTicker", from_request=True, required=False)),
         ("fanout", KeySpec("stocksTicker", from_request=True, required=False)),
     ],
 )
-def test_only_a_symbol_or_fanout_key_from_rest_rows_can_be_optional(
+def test_only_a_symbol_fanout_or_date_key_from_rest_rows_can_be_optional(
     role: str, spec: KeySpec
 ) -> None:
     with pytest.raises(
-        ValueError, match=r"only a symbol or fanout key read from a REST path's rows"
+        ValueError, match=r"only a symbol, fanout, or date key read from a REST path's rows"
     ):
         with_role(role, spec)
+
+
+def test_only_a_tick_can_lack_its_date() -> None:
+    # The library dates a tick by its time; any other dataset has no other date to give.
+    undated = {(R, "/v3/reference/exchanges"): SourceKeys(date=KeySpec("Id", required=False))}
+    with pytest.raises(ValueError, match=r"only a tick can be dated without its date key$"):
+        dataclasses.replace(EXCHANGES, keys=undated)
+    dataclasses.replace(EXCHANGES, keys=undated, row_times=RowTimes.TICK)
 
 
 def test_a_rest_fanout_key_can_be_optional() -> None:
@@ -500,7 +507,9 @@ def test_row_times_follow_the_kind_unless_declared() -> None:
 
 def test_a_stream_symbol_cannot_be_optional() -> None:
     optional = keys(KeySpec("Ticker", required=False), "SipTimestamp")
-    with pytest.raises(ValueError, match=r"only a symbol or fanout key read from a REST path's"):
+    with pytest.raises(
+        ValueError, match=r"only a symbol, fanout, or date key read from a REST path's"
+    ):
         dataclasses.replace(STOCK_TRADES, keys={**STOCK_TRADES.keys, (W, "stocks/T"): optional})
 
 
@@ -1381,12 +1390,7 @@ class Deferral:
     issue: int
 
 
-DEFERRED: Mapping[tuple[Transport, str], Deferral] = {
-    **{
-        key: Deferral("FLEX option trades, live and past; needs a new dataset.", 922)
-        for key in ((Transport.REST, "/options/v1/flex-trades"), (Transport.WS, "options/FT"))
-    },
-}
+DEFERRED: Mapping[tuple[Transport, str], Deferral] = {}
 """Generated sources no dataset reads yet, by `(transport, source key)`.
 
 A source key is the generated key the catalog uses: a REST path template, a WebSocket
@@ -1850,13 +1854,23 @@ def test_the_poll_keys_gate_reads_only_a_dataset_with_poll() -> None:
             Transport.REST,
             "a fanout key that is no instrument",
         ),
-        (KeySpec("s", required=False), "symbol", Transport.WS, "only a symbol or fanout key"),
-        (KeySpec("t", required=False), "time", Transport.REST, "only a symbol or fanout key"),
+        (
+            KeySpec("s", required=False),
+            "symbol",
+            Transport.WS,
+            "only a symbol, fanout, or date key",
+        ),
+        (
+            KeySpec("t", required=False),
+            "time",
+            Transport.REST,
+            "only a symbol, fanout, or date key",
+        ),
         (
             KeySpec("s", from_request=True, required=False),
             "symbol",
             Transport.REST,
-            "only a symbol or fanout key",
+            "only a symbol, fanout, or date key",
         ),
     ],
     ids=[

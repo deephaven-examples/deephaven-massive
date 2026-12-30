@@ -34,7 +34,8 @@ as sent, and the futures
 
 **The windows.**
 
-- **Tick.** `Date` is the trading day of `Timestamp` (`trading_days`); for futures it is Massive's
+- **Tick.** `Date` is the trading day of `Timestamp` (`trading_days`), or Massive's own date where
+  the source sends one (the FLEX trades' archive); for futures it is Massive's
   `session_end_date`, or on the WebSocket, which sends none, the 17:00 Chicago rule corrected
   by the schedules (`SessionDates`), null for a row they cannot place.
 - **Intraday bar of n units.** `TimestampStart` is Massive's start and `TimestampEnd` Massive's
@@ -232,7 +233,7 @@ class RowTimes(StrEnum):
 
     TICK = "tick"
     """An event at one instant: `Date` and `Timestamp`. The trades, quotes, index values,
-    FMV, LULD, imbalances, and options admin messages."""
+    FMV, LULD, imbalances, and the options admin messages and FLEX trades."""
     BAR = "bar"
     """A window of the query's timespan and multiplier: `Date`, `TimestampStart`, and
     `TimestampEnd`. The bars and the indicators, one value per bar."""
@@ -709,13 +710,12 @@ class TimeRule:
         The batch is in the dataset's schema. Its `Timestamp` or `TimestampStart` is Massive's
         (for bars of a day or longer, a known stamp already moved to 00:00 of its day by
         `StampRule.stamp`, and any other marked for the transport to withhold), its `Date` the
-        futures session or open-close date where the source sends one (else null), and its
-        `TimestampEnd`
-        Massive's WebSocket bar end where the source sends one (else null). This computes the
-        rest by the table of the module docstring and sets every row's `TimestampInsert` to
-        `received`. A daily summary whose `IsUtc` is false (the crypto open-close) gets the
-        widest window its date has in any time zone and logs one WARNING per dataset per
-        session (`_daily`).
+        futures session, open-close date, or FLEX trade date where the source sends one (else
+        null), and its `TimestampEnd` Massive's WebSocket bar end where the source sends one (else
+        null). This computes the rest by the table of the module docstring and sets every row's
+        `TimestampInsert` to `received`. A daily summary whose `IsUtc` is false (the crypto
+        open-close) gets the widest window its date has in any time zone and logs one WARNING per
+        dataset per session (`_daily`).
 
         Args:
             rows: The batch, a `pyarrow.RecordBatch` or `pyarrow.Table` of the dataset's schema.
@@ -744,7 +744,9 @@ class TimeRule:
         return rows
 
     def _tick(self, rows: _Rows, session_dates: SessionDates | None) -> _Rows:
-        """Fill a tick's `Date`: the trading day of `Timestamp`, or its futures session.
+        """Fill a tick's `Date`: Massive's where the source sends one, else the library's.
+
+        The library's is the trading day of `Timestamp`, or the futures session.
 
         Args:
             rows: The batch.
@@ -756,7 +758,10 @@ class TimeRule:
         ns = _to_int(rows.column(TIMESTAMP))
         if self._futures:
             return _set(rows, DATE, self._sessions(rows, ns, session_dates))
-        return _set(rows, DATE, trading_days(ns, self.asset_class))
+        sent = _column(rows, DATE)
+        if rows.num_rows and sent.null_count == 0:
+            return rows
+        return _set(rows, DATE, pc.coalesce(sent, trading_days(ns, self.asset_class)))
 
     def _sessions(self, rows: _Rows, ns: pa.Array, session_dates: SessionDates | None) -> pa.Array:
         """Return the futures session of each row: Massive's, else the rule's, corrected.

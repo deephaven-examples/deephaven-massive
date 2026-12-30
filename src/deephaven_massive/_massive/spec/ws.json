@@ -238,6 +238,8 @@
    "key": "options/FT",
    "hosts": [{"feed": "Real-Time", "host": "socket.massive.com"}],
    "fields": [
+    {"column": "Price", "conversion": null, "required": false, "type": "double", "unit": null, "wire_key": "p"},
+    {"column": "Size", "conversion": null, "required": false, "type": "long", "unit": null, "wire_key": "s"},
     {"column": "MessageId", "conversion": null, "required": false, "type": "string", "unit": null, "wire_key": "i"},
     {"column": "SipTimestamp", "conversion": null, "required": false, "type": "epoch", "unit": "ns", "wire_key": "t"},
     {"column": "SequenceNumber", "conversion": null, "required": false, "type": "long", "unit": null, "wire_key": "q"},
@@ -247,11 +249,9 @@
     {"column": "RecordType", "conversion": null, "required": false, "type": "string", "unit": null, "wire_key": "rec"},
     {"column": "StrikePrice", "conversion": null, "required": false, "type": "double", "unit": null, "wire_key": "k"},
     {"column": "ContractType", "conversion": null, "required": false, "type": "string", "unit": null, "wire_key": "ct"},
-    {"column": "ExpirationDate", "conversion": null, "required": false, "type": "string", "unit": null, "wire_key": "exp"},
+    {"column": "ExpirationDate", "conversion": "text-date", "required": false, "type": "date", "unit": null, "wire_key": "exp"},
     {"column": "Settlement", "conversion": null, "required": false, "type": "string", "unit": null, "wire_key": "st"},
     {"column": "ExerciseStyle", "conversion": null, "required": false, "type": "string", "unit": null, "wire_key": "es"},
-    {"column": "Size", "conversion": null, "required": false, "type": "long", "unit": null, "wire_key": "s"},
-    {"column": "Price", "conversion": null, "required": false, "type": "double", "unit": null, "wire_key": "p"},
     {"column": "PriceFormat", "conversion": null, "required": false, "type": "string", "unit": null, "wire_key": "pf"},
     {"column": "ClearingSymbol", "conversion": null, "required": false, "type": "string", "unit": null, "wire_key": "cs"},
     {"column": "PriceType", "conversion": null, "required": false, "type": "string", "unit": null, "wire_key": "pty"},
@@ -270,7 +270,9 @@
     {"column": "Message", "conversion": null, "required": false, "type": "string", "unit": null, "wire_key": "m"},
     {"column": "Retransmission", "conversion": null, "required": false, "type": "bool", "unit": null, "wire_key": "rt"}
    ],
-   "memberships": []
+   "memberships": [
+    {"group": "options", "kind": "flex_trades", "position": 1, "projection": null}
+   ]
   },
   {
    "key": "options/FMV",

@@ -264,7 +264,10 @@ def test_the_venues_are_the_library_s_futures_venues() -> None:
 
 
 def test_every_kind_lists_each_source_once_per_group() -> None:
-    kinds = {"trades", "quotes", "bars", "values", "luld", "imbalances", "fmv", "admin_messages"}
+    kinds = {
+        *("trades", "quotes", "bars", "values", "luld", "imbalances", "fmv"),
+        *("admin_messages", "flex_trades"),
+    }
     assert kinds == set(overrides.KINDS)
     for groups in overrides.KINDS.values():
         for sources in groups.values():

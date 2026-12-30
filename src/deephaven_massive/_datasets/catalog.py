@@ -84,9 +84,10 @@ Massive counts reference requests in a rate-limit bucket of their own, whatever 
 _FROM_REQUEST_ROLES: Final = frozenset({"symbol", "fanout"})
 """The key roles a source may leave out of its rows, filled from the request instead."""
 
-_OPTIONAL_ROLES: Final = frozenset({"symbol", "fanout"})
+_OPTIONAL_ROLES: Final = frozenset({"symbol", "fanout", "date"})
 """The key roles a REST path's rows may lack (`KeySpec.required` False): a ticker Massive sends
-only "if available", and the underlying that only the options rows of a mixed snapshot carry."""
+only "if available", the underlying that only the options rows of a mixed snapshot carry, and the
+trade date of a tick, which the library reads from its time instead."""
 
 _SORT_SUFFIXES: Final = frozenset({"asc", "desc"})
 """The direction suffixes a part of a comma-separated `sort` may carry."""
@@ -144,11 +145,11 @@ class KeySpec:
             without it, counted in its payload's drift, never a null key. False lets such a
             row through with a null key column; it is for a symbol Massive documents as
             present only "if available", such as a filing's `ticker`, and for an underlying
-            only some rows have, such as the options rows of the unified snapshot. Only a
-            `symbol` or `fanout` key read from a REST path's rows may set it False: a flat
-            file and a stream filter and route rows by their symbol, and the `time`, `end`, and
-            `date` keys are always required (`DatasetSpec` rejects the rest, when it is
-            created).
+            only some rows have, such as the options rows of the unified snapshot. A `date` key
+            may set it False where the library can date the row itself, by its `Timestamp`
+            (`RowTimes.TICK`). Only these keys read from a REST path's rows may set it False: a
+            flat file and a stream filter and route rows by their symbol, and the `time` and
+            `end` keys are always required (`DatasetSpec` rejects the rest, when it is created).
     """
 
     column: str
@@ -169,8 +170,8 @@ class KeySpec:
             ValueError: If a key other than `symbol` or `fanout` is filled from the request; a
                 key other than `fanout` is marked as no instrument; a fan-out key that is no
                 instrument is filled from the request (it would have no column to keep); or a
-                key other than a `symbol` or `fanout` key read from a REST path's rows is
-                optional.
+                key other than a `symbol`, `fanout`, or `date` key read from a REST path's rows
+                is optional.
         """
         if self.from_request and role not in _FROM_REQUEST_ROLES:
             raise ValueError(f"{where}: the {role} key cannot come from the request")
@@ -186,7 +187,8 @@ class KeySpec:
         )
         if not self.required and not optional_ok:
             raise ValueError(
-                f"{where}: only a symbol or fanout key read from a REST path's rows can be optional"
+                f"{where}: only a symbol, fanout, or date key read from a REST path's rows can be "
+                "optional"
             )
 
 
@@ -211,11 +213,11 @@ class SourceKeys:
             to `Underlying`, or, with `KeySpec.instrument` False, another identifier (a filer
             CIK), which keeps its column.
         date: The row's trading day as the source sends it: the futures `session_end_date`, a
-            daily summary's `from` or `day`, the `date` of the options open interest and
-            greeks; renamed to `Date`, and required, so a row without it is withheld
-            (`unreadable_keys`). Its column must be a `date` field of the source
-            (`source_columns.rename` refuses the rest). Only `symbol` and `fanout` may come
-            from the request.
+            daily summary's `from` or `day`, the `date` of the options open interest, greeks,
+            and FLEX trades; renamed to `Date`, and required unless `KeySpec.required` is False, so
+            a row without it is withheld (`unreadable_keys`). Its column must be a `date` field of
+            the source (`source_columns.rename` refuses the rest). Only `symbol` and `fanout` may
+            come from the request.
     """
 
     symbol: KeySpec | None = None
@@ -335,9 +337,9 @@ class DatasetSpec:
             (`holds_bars`).
         kind: The dataset kind its rows share a schema with, across asset classes and
             transports (`"trades"`, `"quotes"`, `"bars"`, `"values"`, `"luld"`,
-            `"imbalances"`, `"fmv"`, `"admin_messages"`), or None for a dataset in no kind. The
-            sources of a kind dataset are exactly those holding a membership of `(kind, asset
-            class)` in the generated files (the kind-membership gate).
+            `"imbalances"`, `"fmv"`, `"admin_messages"`, `"flex_trades"`), or None for a dataset in
+            no kind. The sources of a kind dataset are exactly those holding a membership of `(kind,
+            asset class)` in the generated files (the kind-membership gate).
         fetch_path: The REST path behind `fetch()` and `poll()`, such as
             `"/v2/last/trade/{stocksTicker}"`; never set together with channels or a history
             source.
@@ -680,8 +682,8 @@ class DatasetSpec:
         """Which of the library's time columns the rows carry: `row_times`, or derived from it.
 
         `BAR` for a dataset of bars (`holds_bars`), `TICK` for any other dataset in a
-        kind (trades, quotes, values, LULD, imbalances, FMV, admin messages), and `NONE` for the
-        rest, unless `row_times` says otherwise.
+        kind (trades, quotes, values, LULD, imbalances, FMV, admin messages, FLEX trades), and
+        `NONE` for the rest, unless `row_times` says otherwise.
         """
         if self.row_times is not RowTimes.BY_KIND:
             return self.row_times
@@ -892,6 +894,9 @@ class DatasetSpec:
                 raise ValueError(f"{where}: only a bars dataset declares an end key")
             for role, spec in declared.declared():
                 spec.check(role, transport, where=where)
+            undated = declared.date is not None and not declared.date.required
+            if undated and times is not RowTimes.TICK:
+                raise ValueError(f"{where}: only a tick can be dated without its date key")
 
     def _check_symbol_free(self) -> None:
         """Check that a dataset whose rows name no instrument is a stream, with its archive.

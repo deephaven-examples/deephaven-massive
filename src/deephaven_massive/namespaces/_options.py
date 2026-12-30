@@ -2,8 +2,9 @@
 
 Datasets: `trades`, `last_trade` (each contract's latest trade), `quotes`, `bars`,
 `previous_day_bar` (each contract's bar of the previous session), `fmv` (fair market value),
-`admin_messages` (OPRA's administrative messages and FLEX trade notices), `chain` (one underlying's
-option chain), `snapshots` (the current state of chosen contracts), `contracts` (the contracts
+`admin_messages` (OPRA's administrative messages and FLEX trade notices), `flex_trades` (the FLEX
+trades Massive parses from them), `chain` (one underlying's option chain), `snapshots` (the
+current state of chosen contracts), `contracts` (the contracts
 list), `contract_details` (named contracts' reference data), `daily_open_close`, `open_interest`
 (each contract's open interest by day), `open_interest_by_underlying` (each underlying's open
 interest by day, every contract summed), `greeks` (each contract's end-of-day greeks and implied
@@ -23,9 +24,9 @@ Every method that takes contracts takes only that form (`check_symbol` in
 forms. Every options dataset whose rows name a contract also has `OptionRoot`, the OCC root read
 from the symbol (`SPXW`, `AAPL1`), or Massive's own `root` where the rows carry one (the open
 interest, the greeks, and the unusual trades). The admin messages name none: Massive sends them
-per exchange,
-so the stream subscribes every exchange (`AD.*`) and `history()` reads every exchange's archive,
-the rows have no `Symbol`, and their text is kept as OPRA sends it. The rows of the
+per exchange, so the stream subscribes every exchange (`AD.*`) and `history()` reads every
+exchange's archive, the rows have no `Symbol`, and their text is kept as OPRA sends it. The FLEX
+trades name none either, since their contracts have no ticker. The rows of the
 chain, the snapshots, and the contract reference data carry the instrument Massive links the
 contract to as `Underlying`, a canonical ticker: it names the linked instrument, not the
 deliverable, so an adjusted contract (root `AAPL1`) may deliver more or less than 100 shares
@@ -133,6 +134,7 @@ _EXPOSURE_BY_STRIKE: Final = "/options/v1/analytics/strike"
 _EXPOSURE_BY_EXPIRATION: Final = "/options/v1/analytics/expiration"
 _UNUSUAL_TRADES: Final = "/options/v1/unusual-trades"
 _ADMIN_MESSAGES: Final = "/options/v1/admin-messages"
+_FLEX_TRADES: Final = "/options/v1/flex-trades"
 
 _TRADE_FILES: Final = "us_options_opra/trades_v1"
 _QUOTE_FILES: Final = "us_options_opra/quotes_v1"
@@ -316,6 +318,33 @@ ADMIN_MESSAGES: Final = DatasetSpec(
         "Exchange": "Massive lists the exchange IDs at "
         "https://massive.com/docs/rest/options/market-operations/exchanges.",
         "Retransmission": "Null on an original message.",
+    },
+)
+
+FLEX_TRADES: Final = DatasetSpec(
+    name="options.flex_trades",
+    summary="FLEX options trades, with the legs of each package linked, live and past.",
+    asset_class=AssetClass.OPTIONS,
+    kind="flex_trades",
+    history_path=_FLEX_TRADES,
+    channels={NotBars.ANY: "FT"},
+    keys={
+        (_REST, _FLEX_TRADES): SourceKeys(
+            # Massive does not promise the trade date on every row; a row without one gets the
+            # New York date of its time, as a streamed row does.
+            time=KeySpec("SipTimestamp"),
+            date=KeySpec("Date", required=False),
+        ),
+        (_WS, "options/FT"): SourceKeys(time=KeySpec("SipTimestamp")),
+    },
+    time_axis=("timestamp.gte", "timestamp.lt"),
+    # A FLEX contract has no ticker in the row, only its terms. The library asks for every
+    # underlying (`FT.*`): Massive sends the header of a package whose legs span underlyings on
+    # that subscription alone, so one underlying's would leave its legs without their header.
+    names_symbols=False,
+    column_notes={
+        "UnderlyingTicker": "An index has no `I:` prefix here: `SPX`, where "
+        "`m.options.contracts()` has `I:SPX`.",
     },
 )
 
@@ -559,6 +588,7 @@ DATASETS: Final[tuple[DatasetSpec, ...]] = (
     PREVIOUS_DAY_BAR,
     FMV,
     ADMIN_MESSAGES,
+    FLEX_TRADES,
     CHAIN,
     SNAPSHOTS,
     CONTRACTS,
@@ -710,6 +740,7 @@ class OptionsNamespace(Namespace):
     - each contract's open interest and greeks, and each underlying's open interest, by
       trading day;
     - the unusual trades Massive flags;
+    - FLEX trades;
     - OPRA's administrative messages.
 
     A contract's ticker is `O:` followed by its OCC symbol, such as `O:AAPL250117C00150000`. A
@@ -1000,7 +1031,8 @@ class OptionsNamespace(Namespace):
         Each row holds one message from one exchange: the text exactly as OPRA sends it in
         `Message`, the exchange's ID in `Exchange`, and its sequence number and SIP timestamp.
         The library never parses the text, so a FLEX trade's details stay in it, as in
-        Massive's sample `TEXT CFLEX SPY LST PM EUR 4 LEGS 1 @ 733.36`.
+        Massive's sample `TEXT CFLEX SPY LST PM EUR 4 LEGS 1 @ 733.36`. `flex_trades()` has
+        the FLEX trades of Cboe as columns.
 
         The call takes no symbols. The stream methods follow every exchange's messages live.
         `history()` reads every exchange's past messages from Massive's archive. To keep one
@@ -1027,6 +1059,65 @@ class OptionsNamespace(Namespace):
         """
         return build_query(
             self._core, ADMIN_MESSAGES, query_type=NoSymbolStreamHistoryQuery, on_error=on_error
+        )
+
+    @raises_through(check_policy)
+    def flex_trades(self, *, on_error: ErrorPolicy | None = None) -> NoSymbolStreamHistoryQuery:
+        """FLEX options trades, with the legs of each package linked, live and past.
+
+        A FLEX option is an exchange-traded contract whose strike, expiration, exercise style,
+        and settlement the two parties negotiate. Massive parses each trade from one of OPRA's
+        administrative messages: `Message` keeps its text, and `MessageId` is its `MessageId` in
+        `admin_messages()`. So far Massive parses only Cboe's trades. The other exchanges' are in
+        `admin_messages()` alone.
+
+        `RecordType` says what a row is:
+
+        - `single_leg`: a trade of one contract.
+        - `package`: the header of a trade of several contracts, with the net price of them all.
+          It has no strike, expiration, or contract type.
+        - `package_leg`: one FLEX contract of a package. Its `PackageId` is the header's
+          `MessageId`.
+
+        Read the price with these columns:
+
+        - `PriceFormat`: `Price` and `StrikePrice` are in dollars, or in percent of the
+          underlying's closing price.
+        - `PriceType`: the `Price` of a `delta_adjusted_initial` row is provisional. After the
+          close, a `delta_adjusted_final` or `percent_adjusted` row has the final premium in
+          `FinalPrice`, and its `AdjustsId` is the first row's `MessageId`. Its `FinalPrice` is
+          null when Massive can't compute a real premium.
+
+        The call takes no symbols, since a FLEX contract has no ticker. The stream subscribes to
+        every underlying (`FT.*`): a package whose legs are on different underlyings has a header
+        that names none, and Massive sends that header on no single underlying's subscription. To
+        keep one underlying, filter on `UnderlyingTicker`, which drops such headers. The rows
+        have no `Symbol` column, so the query has no `last_by()`.
+
+        Args:
+            on_error: What a bad row does in this call (`dm.ErrorPolicy`). None, the default,
+                takes each cause from the session's `MassiveConfig.on_error`.
+
+        Returns:
+            A query. Its columns, plans, and methods:
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/options.flex_trades.md.
+
+        Raises:
+            TypeError: If `on_error` isn't a `dm.ErrorPolicy`.
+
+        Example:
+            ::
+
+                flex = m.options.flex_trades().append_only()
+                spy = flex.where("UnderlyingTicker = `SPY`")
+                past = m.options.flex_trades().history("2026-10-23", "2026-10-23")
+                headers = past.where("RecordType = `package`").last_by("MessageId")
+                legs = past.where("RecordType = `package_leg`").natural_join(
+                    headers, "PackageId = MessageId", "PackagePrice = Price"
+                )
+        """
+        return build_query(
+            self._core, FLEX_TRADES, query_type=NoSymbolStreamHistoryQuery, on_error=on_error
         )
 
     @raises_through(build_query, list_params, _contract_type, _chain_underlying, value_table)
@@ -1347,8 +1438,10 @@ class OptionsNamespace(Namespace):
     ) -> FetchQuery:
         """The open, high, low, close, and volume of each options contract on one day.
 
-        Each row holds one contract's day, with its pre-market and after-hours prices. Massive
-        doesn't say here whether the prices are adjusted, so the library can't check `adjusted`.
+        Each row holds one contract's day, with its pre-market and after-hours prices.
+        `OvernightTrading` is its first price in overnight trading, or null when Massive sends
+        none. Massive doesn't say here whether the prices are adjusted, so the library can't check
+        `adjusted`.
 
         Args:
             symbols: Option contracts. `dm.ALL` is refused; for every contract's bar of one day, use

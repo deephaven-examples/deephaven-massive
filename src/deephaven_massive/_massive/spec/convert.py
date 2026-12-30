@@ -537,6 +537,7 @@ def _decimal_text_number(value: object) -> float:
 _NAMED: Mapping[Conversion, Callable[[object], object]] = MappingProxyType(
     {
         Conversion.ISO_TEXT_INSTANT: _instant,
+        Conversion.TEXT_DATE: _date,
         Conversion.ISO_DATE_TEXT: _date,
         Conversion.QUOTED_INTEGER: _quoted_integer,
         Conversion.TEXT_OR_INTEGER_ID: _identifier,

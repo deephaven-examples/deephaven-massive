@@ -22,10 +22,10 @@ connection to try:
   nothing is guessed: a refused snapshot, an undocumented label, or no label at all streams
   from the real-time host, and a refusal from Massive fails the refused streams.
 
-A dataset whose pages document one host (fair market value, the options admin messages, the
-limit-up-limit-down bands; `feeds.dataset_hosts`) gets its family's decision like any other
-stream: the FMV family's host is its page's, and the others follow their class's feed. Whether
-Massive serves it there is Massive's answer, so a refused subscription fails the stream with
+A dataset whose pages document one host (fair market value, the options admin messages and
+FLEX trades, the limit-up-limit-down bands; `feeds.dataset_hosts`) gets its family's decision like
+any other stream: the FMV family's host is its page's, and the others follow their class's feed.
+Whether Massive serves it there is Massive's answer, so a refused subscription fails the stream with
 Massive's text and the documented host (`refusal_note`), and the library never refuses it first.
 
 Recency comes from Massive's answers and the user's settings, never from a host's name: the

@@ -143,7 +143,7 @@ ARGUMENT_RULES: Final = MappingProxyType(
             "\n"
             "| The day | What `history()` does |\n"
             "| --- | --- |\n"
-            "| A weekend day from before those dates | Returns no rows for it, with no "
+            "| A Sunday or Saturday from before those dates | Returns no rows for it, with no "
             "warning. |\n"
             "| Any other day, and the feed has a file later in the range or up to a week after it "
             "| Skips the day for that feed. A warning "
@@ -154,10 +154,11 @@ ARGUMENT_RULES: Final = MappingProxyType(
             "If you leave `feeds` out:\n"
             "\n"
             "- One-minute and one-day bars have combined files for the same days as the feeds. "
-            "`history()` reads a missing day from REST. If REST can't serve the read, or you "
-            "pass `source=dm.HistorySource.FLAT_FILES`, the table above applies.\n"
+            "A weekend day from before those dates returns no rows. `history()` reads any other "
+            "missing day from REST. If REST can't serve the read, such as one of `dm.ALL`, or "
+            "you pass `source=dm.HistorySource.FLAT_FILES`, the table above applies.\n"
             "- Index values have no combined files for weekends. Those days return no rows, with "
-            "no warning."
+            "no warning. A missing weekday follows the table above."
         ),
         "on_error": (
             "A `dm.ErrorPolicy` that sets what each kind of problem does in this call, such as "

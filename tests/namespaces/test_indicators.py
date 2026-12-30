@@ -324,6 +324,33 @@ def test_each_symbol_class_is_served_by_its_own_path(
     assert aapl["TimestampEnd"] == start + timedelta(hours=1)
 
 
+def test_an_hourly_stock_value_counts_in_the_trading_day_from_the_evening_before(
+    *,
+    rest_session: dm.MassiveSession,
+    fake_rest: FakeRestServer,
+    dh_to_pylist: Callable[[Table], list[dict[str, Any]]],
+) -> None:
+    # Since 2026-12-07 a stock day opens at 21:00 New York time on the evening before; a crypto
+    # pair keeps the UTC day.
+    opens = datetime(2026, 12, 22, 2, tzinfo=UTC)
+    stamp = int(opens.timestamp() * 1000)
+    reply = Reply(envelope({"values": [{"timestamp": stamp, "value": 1.0}]}))
+    fake_rest.reply("/v1/indicators/sma/AAPL", reply)
+    fake_rest.reply("/v1/indicators/sma/X%3ABTCUSD", reply)
+    out = dh_to_pylist(
+        rest_session.indicators.sma(
+            ["AAPL", "X:BTCUSD"], timespan=dm.Timespan.HOUR, start="2026-12-22"
+        ).fetch(wait=True)
+    )
+    assert {r["Symbol"]: r["Date"] for r in out} == {"AAPL": "2026-12-22", "X:BTCUSD": "2026-12-22"}
+    sent = {path: query["timestamp.gte"] for path, query in fake_rest.get_queries()}
+    midnight = int(datetime(2026, 12, 22, tzinfo=UTC).timestamp() * 1000)
+    assert sent == {
+        "/v1/indicators/sma/AAPL": [str(stamp)],
+        "/v1/indicators/sma/X:BTCUSD": [str(midnight)],
+    }
+
+
 def test_a_daily_value_takes_the_day_of_its_symbols_class(
     *,
     rest_session: dm.MassiveSession,

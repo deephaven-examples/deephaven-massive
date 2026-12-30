@@ -17,11 +17,11 @@ a Monday get, and which range of dates returns it?
 
 ## Ruling
 
-From 2026-12-07 a stock's trades, quotes, and other ticks, and its second, minute, and hour bars,
-count in the trading day the market gives them. That day starts at 21:00 New York time on the evening
-before. `Date`, date ranges, and flat-file reads all follow it. Earlier days, daily and longer bars,
-and other asset classes keep their days. Decided on 2026-12-30 in the project's chat, on a decision
-card for issue #796.
+From 2026-12-07 a stock's trades, quotes, and other ticks, its second, minute, and hour bars,
+and the indicators computed on those bars count in the trading day the market gives them. That day
+starts at 21:00 New York time on the evening before. `Date`, date ranges, and flat-file reads all
+follow it. Earlier days, daily and longer bars, and other asset classes keep their days. Decided on
+2026-12-30 in the project's chat, on a decision card for issue #796.
 
 ## Reason
 

@@ -223,7 +223,8 @@ class HistoryQuery(Query):
         Args:
             start: The first day, or the first time included.
             end: The last day included, or the first time excluded. Leave it out to read through
-                now.
+                now. A day's flat file comes out the next day, so a read that only flat files can
+                serve needs an `end` before today.
             source: `dm.HistorySource.AUTO`, the default, picks the source; `REST` or `FLAT_FILES`
                 forces one.
             reread: For a watchlist, whether a symbol you delete and add back is downloaded again
@@ -256,8 +257,8 @@ class HistoryQuery(Query):
             MassiveError: With `wait=True`, if:
                 - a request fails;
                 - adjusted bars come back unadjusted, or the reverse;
-                - a day's flat file is missing, no later day's file exists, and REST can't serve
-                  that day;
+                - a day's flat file is missing, with no file in the week after it, and the call
+                  can't read that day from REST;
                 - for a watchlist, every symbol's read failed.
 
         Without `wait=True`, an error from Massive fails the table instead of raising: it is

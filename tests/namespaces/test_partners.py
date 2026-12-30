@@ -55,6 +55,9 @@ DATASETS = {
     "partners.benzinga.earnings": ("/benzinga/v1/earnings", "ticker"),
     "partners.benzinga.firms": ("/benzinga/v1/firms", None),
     "partners.benzinga.news": ("/benzinga/v2/news", None),
+    "partners.benzinga.calls": ("/benzinga/v1/calls", "ticker"),
+    "partners.benzinga.transcripts": ("/benzinga/v1/transcripts", "ticker"),
+    "partners.benzinga.live_transcripts": ("/benzinga/v1/live-transcripts", "ticker"),
     "partners.etf_global.analytics": ("/etf-global/v1/analytics", "composite_ticker"),
     "partners.etf_global.constituents": ("/etf-global/v1/constituents", "composite_ticker"),
     "partners.etf_global.fund_flows": ("/etf-global/v1/fund-flows", "composite_ticker"),
@@ -64,6 +67,15 @@ DATASETS = {
     "partners.fable.merchant_aggregates": ("/consumer-spending/eu/v1/merchant-aggregates", None),
     "partners.fable.merchant_hierarchy": ("/consumer-spending/eu/v1/merchant-hierarchy", None),
 }
+# The wire field each timed dataset's `Timestamp` comes from.
+TIMES = {
+    "partners.benzinga.news": "published",
+    "partners.benzinga.calls": "start_time",
+    "partners.benzinga.transcripts": "start_time",
+    "partners.benzinga.live_transcripts": "last_updated",
+}
+# The datasets whose `poll()` appends the rows it has not seen.
+APPENDING = {"partners.benzinga.news", "partners.benzinga.live_transcripts"}
 # The datasets with the list parameters `sort`, `order`, and `limit`.
 LIST_DATASETS = [n for n in DATASETS if n != "partners.benzinga.consensus_ratings"]
 WITH_SYMBOLS = [name for name, (_, symbol) in DATASETS.items() if symbol is not None]
@@ -167,13 +179,21 @@ def test_the_partner_datasets_pass_every_catalog_gate() -> None:
 
 # Pages kept below the documented maximum because each row carries long text.
 TEXT_PAGES = {"partners.benzinga.news": 1_000, "partners.benzinga.analyst_insights": 5_000}
+# The conference calls' documented maximums.
+CALL_PAGES = {
+    "partners.benzinga.calls": 1_000,
+    "partners.benzinga.transcripts": 100,
+    "partners.benzinga.live_transcripts": 1_000,
+}
 
 
 @pytest.mark.parametrize("name", DATASETS)
 def test_the_page_size_is_the_documented_maximum_unless_rows_carry_long_text(name: str) -> None:
     expected = 5_000 if name in SMALL_PAGES else 50_000
     path, _ = DATASETS[name]
-    assert page_size(spec_of(name), CATALOG.rest_path(path)) == TEXT_PAGES.get(name, expected)
+    assert page_size(spec_of(name), CATALOG.rest_path(path)) == {**TEXT_PAGES, **CALL_PAGES}.get(
+        name, expected
+    )
 
 
 # The schemas the declarations yield.
@@ -196,9 +216,7 @@ def test_symbol_is_the_one_instrument_of_a_row(name: str) -> None:
         assert fields[symbol] not in names  # renamed, not repeated
         assert CATALOG.takes_symbols(spec_of(name))
     # Every other generated field is a column under its generated name.
-    others = {column for key, column in fields.items() if key != symbol}
-    if name == "partners.benzinga.news":
-        others -= {"Published"}
+    others = {column for key, column in fields.items() if key not in {symbol, TIMES.get(name)}}
     assert others <= set(names)
 
 
@@ -218,8 +236,8 @@ def test_news_keeps_its_tickers_and_is_timed_by_publication() -> None:
     assert spec.symbol_param == "tickers.any_of"
 
 
-@pytest.mark.parametrize("name", [n for n in DATASETS if n != "partners.benzinga.news"])
-def test_only_news_has_a_timestamp(name: str) -> None:
+@pytest.mark.parametrize("name", [n for n in DATASETS if n not in TIMES])
+def test_only_news_and_calls_have_a_timestamp(name: str) -> None:
     assert "Timestamp" not in CATALOG.dataset_schema(spec_of(name)).column_names
 
 
@@ -238,10 +256,10 @@ def test_a_calendar_date_keeps_its_own_column(name: str, column: str) -> None:
 
 
 @pytest.mark.parametrize("name", DATASETS)
-def test_poll_keys_are_columns_and_news_appends(name: str) -> None:
+def test_poll_keys_are_columns_and_news_and_sentences_append(name: str) -> None:
     spec = spec_of(name)
     assert set(spec.poll_keys) <= set(CATALOG.dataset_schema(spec).column_names)
-    expected = PollMode.APPEND if name == "partners.benzinga.news" else PollMode.REPLACE
+    expected = PollMode.APPEND if name in APPENDING else PollMode.REPLACE
     assert spec.poll_mode is expected
 
 
@@ -255,8 +273,12 @@ ETF_KEYS = ("Symbol", "EffectiveDate", "ProcessedDate")
         *(
             (n, ("BenzingaId",))
             for n in LIST_DATASETS
-            if n.startswith("partners.benzinga.") and n != "partners.benzinga.news"
+            if n.startswith("partners.benzinga.") and n not in TIMES
         ),
+        ("partners.benzinga.calls", ("BenzingaCallId",)),
+        # A call's live and post-call transcripts are separate rows.
+        ("partners.benzinga.transcripts", ("BenzingaCallId", "TranscriptionMode")),
+        ("partners.benzinga.live_transcripts", ("BenzingaCallId", "Status", "Sequence")),
         # A news article is listed once under each named ticker it lists.
         ("partners.benzinga.news", ("BenzingaId", "Symbol")),
         ("partners.benzinga.consensus_ratings", ("Symbol",)),
@@ -684,8 +706,8 @@ def test_fetch_returns_every_fixture_value(
     columns = {f.wire_key: f.column for f in sources(Transport.REST)[path].fields}
     if symbol is not None:
         columns[symbol] = "Symbol"
-    if name == "partners.benzinga.news":
-        columns["published"] = "Timestamp"
+    if name in TIMES:
+        columns[TIMES[name]] = "Timestamp"
     types = {c.name: c.type for c in schema.columns}
     for got, row in zip(out, rows, strict=True):
         for key, value in row.items():
@@ -915,5 +937,67 @@ def test_a_benzinga_row_without_a_ticker_has_a_null_symbol(
     rows = [{key: value for key, value in rows[0].items() if key != "ticker"}]
     fake_rest.reply(path, Reply(envelope(rows)))
     table = factory(rest_session, name)().fetch(wait=True)
-    out = dh_to_pylist(table.view(["Symbol", "BenzingaId"]))
-    assert out == [{"Symbol": None, "BenzingaId": rows[0]["benzinga_id"]}]
+    column = spec_of(name).poll_keys[0]
+    key = next(f.wire_key for f in sources(Transport.REST)[path].fields if f.column == column)
+    out = dh_to_pylist(table.view(["Symbol", column]))
+    assert out == [{"Symbol": None, column: rows[0][key]}]
+
+
+# The conference calls.
+
+
+@pytest.mark.parametrize(
+    ("name", "axis"),
+    [("calls", "start_time"), ("transcripts", "start_time"), ("live_transcripts", "last_updated")],
+)
+def test_call_dates_bound_the_time_in_timestamp(
+    rest_session: dm.MassiveSession, fake_rest: FakeRestServer, *, name: str, axis: str
+) -> None:
+    dataset = f"partners.benzinga.{name}"
+    path, _ = DATASETS[dataset]
+    fake_rest.reply(path, Reply(envelope([])))
+    make = factory(rest_session, dataset)
+    make(["AAPL", "MSFT"], start="2026-11-13", end="2026-11-13").fetch(wait=True)
+    assert fake_rest.get_queries(one_value=True) == [
+        (
+            path,
+            {
+                "ticker.any_of": "AAPL,MSFT",
+                f"{axis}.gte": "2026-11-13T05:00:00Z",
+                f"{axis}.lt": "2026-11-14T05:00:00Z",
+                "limit": str(CALL_PAGES[dataset]),
+            },
+        )
+    ]
+
+
+def test_live_sentences_append_with_the_rows_that_mark_a_call(
+    *,
+    rest_session: dm.MassiveSession,
+    fake_rest: FakeRestServer,
+    load_fixture: Callable[[str, str], bytes],
+    dh_to_pylist: Callable[[Table], list[dict[str, Any]]],
+    rows_when: Callable[[Table, Callable[[list[dict[str, Any]]], bool]], list[dict[str, Any]]],
+) -> None:
+    name = "partners.benzinga.live_transcripts"
+    path, _ = DATASETS[name]
+    first, second = fixture_rows(load_fixture, name)
+    marker = {**{k: v for k, v in first.items() if k != "sentence"}, "words": []}
+    # A mark may share a sentence's number.
+    started = {**marker, "status": "started", "sequence": 153}
+    ended = {**marker, "status": "live_completed", "sequence": 154}
+    corrected = {**first, "sentence": "In your prepared remarks?"}
+    fake_rest.reply(
+        path,
+        Reply(envelope([started, first])),
+        Reply(envelope([started, corrected, second, ended])),
+    )
+    table = rest_session.partners.benzinga.live_transcripts("ECC", start="2026-11-13").poll(1)
+    out = rows_when(table, lambda arrived: len(arrived) == 4)
+    assert [(r["Status"], r["Sequence"], r["Sentence"]) for r in out] == [
+        ("started", 153, None),
+        ("in_progress", 153, first["sentence"]),  # the first text stays
+        ("in_progress", 154, second["sentence"]),
+        ("live_completed", 154, None),
+    ]
+    rest_session.release(table)

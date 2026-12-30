@@ -3,7 +3,8 @@
 Partner datasets stay nested by vendor, one class each:
 
 - `m.partners.benzinga` (`PartnersBenzingaNamespace`): analysts, analyst insights, ratings,
-  consensus ratings, bulls-and-bears summaries, guidance, earnings, firms, and news;
+  consensus ratings, bulls-and-bears summaries, guidance, earnings, firms, news, and conference
+  calls with their transcripts;
 - `m.partners.etf_global` (`PartnersEtfGlobalNamespace`): ETF analytics, constituents, fund flows,
   profiles, and taxonomies;
 - `m.partners.tmx` (`PartnersTmxNamespace`): corporate events;
@@ -18,8 +19,8 @@ touches no network; the request runs only when a query method is called.
 This module owns the partners' `DatasetSpec`s, exported as `DATASETS` and composed into the
 dataset catalog (`CATALOG` in `_session.py`). A spec names its REST path and the facts the
 generated wire schemas cannot give: which column holds the row's instrument (`Symbol`) and, for
-news, its time (`Timestamp`), the wire parameters behind `symbols`, `start`, and `end`, the
-keys of a keyed `poll()` table, and the page size, which is each endpoint's documented maximum.
+news and calls, its time (`Timestamp`), the wire parameters behind `symbols`, `start`, and `end`,
+the keys of a keyed `poll()` table, and the page size, which is each endpoint's documented maximum.
 Columns, types, and descriptions come from the generated schemas, never from this module.
 
 Instruments. The Benzinga datasets that take tickers and the ETF Global datasets take Massive's
@@ -279,6 +280,47 @@ BENZINGA_NEWS: Final = _list_spec(
     page_size=1_000,
 )
 
+BENZINGA_CALLS: Final = _list_spec(
+    "partners.benzinga.calls",
+    "/benzinga/v1/calls",
+    summary="Earnings and conference calls of US companies from Benzinga: planned, live, and past.",
+    asset_class=AssetClass.STOCKS,
+    # A deleted call keeps only its ID and start time, so its ticker is optional.
+    symbol=KeySpec("Ticker", required=False),
+    symbol_param="ticker.any_of",
+    time="StartTime",
+    time_axis=("start_time.gte", "start_time.lt"),
+    poll_keys=("BenzingaCallId",),
+)
+BENZINGA_TRANSCRIPTS: Final = _list_spec(
+    "partners.benzinga.transcripts",
+    "/benzinga/v1/transcripts",
+    summary="Benzinga's transcripts of earnings and conference calls, in full, with a summary.",
+    asset_class=AssetClass.STOCKS,
+    symbol=KeySpec("Ticker", required=False),
+    symbol_param="ticker.any_of",
+    time="StartTime",
+    time_axis=("start_time.gte", "start_time.lt"),
+    # A call's live and post-call transcripts are separate rows.
+    poll_keys=("BenzingaCallId", "TranscriptionMode"),
+    nullable_poll_keys={"TranscriptionMode": "a call with no transcript yet has no mode"},
+)
+BENZINGA_LIVE_TRANSCRIPTS: Final = _list_spec(
+    "partners.benzinga.live_transcripts",
+    "/benzinga/v1/live-transcripts",
+    summary="Benzinga's live transcripts of calls in progress, one row per spoken sentence.",
+    asset_class=AssetClass.STOCKS,
+    symbol=KeySpec("Ticker", required=False),
+    symbol_param="ticker.any_of",
+    # The one time the endpoint filters by, and the one its page says to follow new rows with.
+    time="LastUpdated",
+    time_axis=("last_updated.gte", "last_updated.lt"),
+    poll_mode=PollMode.APPEND,
+    # Massive doesn't say how the rows that mark a call's start and end are numbered, so their
+    # status keeps them apart from the sentences.
+    poll_keys=("BenzingaCallId", "Status", "Sequence"),
+)
+
 ETF_GLOBAL_ANALYTICS: Final = _etf_global(
     "analytics",
     "/etf-global/v1/analytics",
@@ -362,6 +404,9 @@ DATASETS: Final[tuple[DatasetSpec, ...]] = (
     BENZINGA_EARNINGS,
     BENZINGA_FIRMS,
     BENZINGA_NEWS,
+    BENZINGA_CALLS,
+    BENZINGA_TRANSCRIPTS,
+    BENZINGA_LIVE_TRANSCRIPTS,
     ETF_GLOBAL_ANALYTICS,
     ETF_GLOBAL_CONSTITUENTS,
     ETF_GLOBAL_FUND_FLOWS,
@@ -379,8 +424,8 @@ class PartnersBenzingaNamespace(Namespace):
 
     Each method returns a query of one dataset, and together they cover analyst profiles and their
     firms, analyst insights, rating actions and their consensus, bull and bear cases, corporate
-    guidance, earnings, and news. A method reads nothing, so it never blocks. You can call
-    it from any thread.
+    guidance, earnings, news, and conference calls with their transcripts. A method reads nothing,
+    so it never blocks. You can call it from any thread.
     You reach it through a session and never construct it. Import it as
     `from deephaven_massive.namespaces import PartnersBenzingaNamespace` to annotate your own code.
 
@@ -889,6 +934,222 @@ class PartnersBenzingaNamespace(Namespace):
         return list_query(
             self._core,
             BENZINGA_NEWS,
+            all_alternative=_NO_TICKER_FILTER,
+            symbols=symbols,
+            start=start,
+            end=end,
+            sort=sort,
+            order=order,
+            limit=limit,
+            filters=filters,
+            on_error=on_error,
+        )
+
+    @raises_through(list_query)
+    def calls(
+        self,
+        symbols: SymbolsLike | None = None,
+        *,
+        start: DateLike | None = None,
+        end: DateLike | None = None,
+        sort: str | None = None,
+        order: Order | None = None,
+        limit: int | None = None,
+        filters: Mapping[str, FilterValue] | None = None,
+        on_error: ErrorPolicy | None = None,
+    ) -> FetchQuery:
+        """Earnings and conference calls of US companies from Benzinga: planned, live, and past.
+
+        Each row holds one call, with its start time in `Timestamp`, its `Status`, and its fiscal
+        period. A scheduled call has a start time in the future, so a read with no `end` includes
+        planned calls. A call Benzinga deletes keeps only its ID, its start time, and the status
+        `deleted`, so its `Symbol` is null and a read of chosen `symbols` leaves it out.
+        `transcripts()` has the text of each call.
+
+        Args:
+            symbols: US stock tickers. Leave it out for every call; `dm.ALL` is refused.
+            start: The earliest start time of a call.
+            end: The end of the range.
+            sort: Any field of the rows, such as `"start_time"`.
+            order: The direction of `sort`.
+            limit: The most rows to return, in total. A watchlist's `fetch()` caps every request
+                instead.
+            filters: Further endpoint parameters, such as `{"status": "scheduled"}`.
+            on_error: What a bad symbol or row does in this call (`dm.ErrorPolicy`). None,
+                the default, takes each cause from the session's `MassiveConfig.on_error`.
+
+        Returns:
+            A query. Its columns, plans, and methods:
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/partners.benzinga.calls.md.
+
+        Raises:
+            TypeError: If an argument has the wrong type.
+            ValueError: If:
+                - `symbols` is `dm.ALL` or empty;
+                - a ticker isn't Massive's exact ticker;
+                - a bound isn't a date or a time with a time zone;
+                - the range ends before it starts;
+                - `limit` isn't positive;
+                - a filter isn't one the dataset takes, or its value doesn't fit.
+
+        Example:
+            ::
+
+                planned = m.partners.benzinga.calls(
+                    start="2026-12-29", filters={"status": "scheduled"}
+                ).fetch()
+        """
+        return list_query(
+            self._core,
+            BENZINGA_CALLS,
+            all_alternative=_NO_TICKER_FILTER,
+            symbols=symbols,
+            start=start,
+            end=end,
+            sort=sort,
+            order=order,
+            limit=limit,
+            filters=filters,
+            on_error=on_error,
+        )
+
+    @raises_through(list_query)
+    def transcripts(
+        self,
+        symbols: SymbolsLike | None = None,
+        *,
+        start: DateLike | None = None,
+        end: DateLike | None = None,
+        sort: str | None = None,
+        order: Order | None = None,
+        limit: int | None = None,
+        filters: Mapping[str, FilterValue] | None = None,
+        on_error: ErrorPolicy | None = None,
+    ) -> FetchQuery:
+        """Benzinga's transcripts of earnings and conference calls, in full, with a summary.
+
+        Each row holds one transcript of one call, with the call's start time in `Timestamp` and the
+        whole text in `TranscriptText`. A call can have two rows, told apart by `TranscriptionMode`:
+        `live`, which Benzinga updates about once a minute during the call, and `non_live`, made
+        from the recording afterwards and more accurate. `Segments` holds the timed segments as
+        JSON text. A call with no transcript yet has one row with neither a mode nor a text. A
+        call Benzinga deletes keeps its last status here. Only `calls()` shows it as `deleted`.
+        For single sentences as they are spoken, use `live_transcripts()`.
+
+        A row holds the text of a whole call, so narrow a read with `symbols`, `start`, or
+        `limit`.
+
+        Args:
+            symbols: US stock tickers. Leave it out for every call; `dm.ALL` is refused.
+            start: The earliest start time of a call.
+            end: The end of the range.
+            sort: Any field of the rows, such as `"start_time"`.
+            order: The direction of `sort`.
+            limit: The most rows to return, in total. A watchlist's `fetch()` caps every request
+                instead.
+            filters: Further endpoint parameters, such as `{"transcription_mode": "non_live"}`.
+            on_error: What a bad symbol or row does in this call (`dm.ErrorPolicy`). None,
+                the default, takes each cause from the session's `MassiveConfig.on_error`.
+
+        Returns:
+            A query. Its columns, plans, and methods:
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/partners.benzinga.transcripts.md.
+
+        Raises:
+            TypeError: If an argument has the wrong type.
+            ValueError: If:
+                - `symbols` is `dm.ALL` or empty;
+                - a ticker isn't Massive's exact ticker;
+                - a bound isn't a date or a time with a time zone;
+                - the range ends before it starts;
+                - `limit` isn't positive;
+                - a filter isn't one the dataset takes, or its value doesn't fit.
+
+        Example:
+            ::
+
+                final = m.partners.benzinga.transcripts(
+                    "AAPL", start="2026-10-01", filters={"transcription_mode": "non_live"}
+                ).fetch()
+        """
+        return list_query(
+            self._core,
+            BENZINGA_TRANSCRIPTS,
+            all_alternative=_NO_TICKER_FILTER,
+            symbols=symbols,
+            start=start,
+            end=end,
+            sort=sort,
+            order=order,
+            limit=limit,
+            filters=filters,
+            on_error=on_error,
+        )
+
+    @raises_through(list_query)
+    def live_transcripts(
+        self,
+        symbols: SymbolsLike | None = None,
+        *,
+        start: DateLike | None = None,
+        end: DateLike | None = None,
+        sort: str | None = None,
+        order: Order | None = None,
+        limit: int | None = None,
+        filters: Mapping[str, FilterValue] | None = None,
+        on_error: ErrorPolicy | None = None,
+    ) -> FetchQuery:
+        """Benzinga's live transcripts of calls in progress, one row per spoken sentence.
+
+        Each row holds one `Sentence`, with its place in the call in `Sequence` and the time Massive
+        last updated it in `Timestamp`. A row of `Status` `started` marks the start of a call, and
+        one of `live_completed`, with no sentence, its end. Massive keeps the rows for 48 hours
+        after the call; `transcripts()` has older calls. `Words` holds each word's timing as JSON
+        text.
+
+        To follow calls as they happen, use `poll()`. It adds only sentences it hasn't seen, so it
+        needs a `start` or a `limit`. Sort by `last_updated` in ascending order to add them in the
+        order Massive updated them; `Sequence` gives the spoken order within a call. With a `limit`,
+        leave the order out, since a read then takes the newest rows first and an ascending one
+        would never reach them. A sentence that Benzinga corrects later keeps its first text. Use
+        `poll(5, mode=dm.PollMode.UPSERT)` to follow corrections.
+
+        Args:
+            symbols: US stock tickers. Leave it out for every call; `dm.ALL` is refused.
+            start: The earliest update time of a row.
+            end: The end of the range.
+            sort: Any field of the rows, such as `"last_updated"`.
+            order: The direction of `sort`.
+            limit: The most rows to return, in total. A watchlist's `fetch()` caps every request
+                instead.
+            filters: Further endpoint parameters, such as `{"status": "in_progress"}`.
+            on_error: What a bad symbol or row does in this call (`dm.ErrorPolicy`). None,
+                the default, takes each cause from the session's `MassiveConfig.on_error`.
+
+        Returns:
+            A query. Its columns, plans, and methods:
+            https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/datasets/partners.benzinga.live_transcripts.md.
+
+        Raises:
+            TypeError: If an argument has the wrong type.
+            ValueError: If:
+                - `symbols` is `dm.ALL` or empty;
+                - a ticker isn't Massive's exact ticker;
+                - a bound isn't a date or a time with a time zone;
+                - the range ends before it starts;
+                - `limit` isn't positive;
+                - a filter isn't one the dataset takes, or its value doesn't fit.
+
+        Example:
+            ::
+
+                sentences = m.partners.benzinga.live_transcripts(
+                    "AAPL", start="2026-12-29", sort="last_updated", order=dm.Order.ASC
+                ).poll(5)
+        """
+        return list_query(
+            self._core,
+            BENZINGA_LIVE_TRANSCRIPTS,
             all_alternative=_NO_TICKER_FILTER,
             symbols=symbols,
             start=start,

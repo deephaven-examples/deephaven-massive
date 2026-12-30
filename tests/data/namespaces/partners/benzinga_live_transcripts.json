@@ -1,0 +1,107 @@
+{
+  "count": 2,
+  "request_id": 1,
+  "results": [
+    {
+      "benzinga_call_id": "6ae3ba295ba051d9855284ba",
+      "benzinga_transcript_id": "780317d1-9b63-46e4-b902-51062b2a85d2",
+      "call_start_time": "2026-11-13T15:00:00Z",
+      "call_title": "ECC Conference Call",
+      "company_name": "Eagle Point Credit Co",
+      "confidence_score": 0.451777,
+      "created": "2026-11-13T15:20:38Z",
+      "cusip": "269808101",
+      "end_offset_ms": 1237200,
+      "exchange": "NYSE",
+      "fiscal_period": "Q3",
+      "fiscal_year": 2026,
+      "isin": "US2698081013",
+      "last_updated": "2026-11-13T15:20:38Z",
+      "sentence": "In your prepared remarks.",
+      "sequence": 153,
+      "speaker": "John Smith",
+      "start_offset_ms": 1236400,
+      "status": "in_progress",
+      "ticker": "ECC",
+      "transcription_mode": "live",
+      "webcast_url": "https://viavid.webcasts.com/starthere.jsp?ei=1728974&tp_key=0e0251e19e",
+      "words": [
+        {
+          "confidence": 0.629061,
+          "end": 1236480,
+          "start": 1236400,
+          "text": "In"
+        },
+        {
+          "confidence": 0.95626,
+          "end": 1236560,
+          "start": 1236480,
+          "text": "your"
+        },
+        {
+          "confidence": 0.976344,
+          "end": 1236720,
+          "start": 1236640,
+          "text": "prepared"
+        },
+        {
+          "confidence": 0.62419,
+          "end": 1237200,
+          "start": 1236960,
+          "text": "remarks."
+        }
+      ]
+    },
+    {
+      "benzinga_call_id": "6ae3ba295ba051d9855284ba",
+      "benzinga_transcript_id": "780317d1-9b63-46e4-b902-51062b2a85d2",
+      "call_start_time": "2026-11-13T15:00:00Z",
+      "call_title": "ECC Conference Call",
+      "company_name": "Eagle Point Credit Co",
+      "confidence_score": 0.451777,
+      "created": "2026-11-13T15:20:38Z",
+      "cusip": "269808101",
+      "end_offset_ms": 1237200,
+      "exchange": "NYSE",
+      "fiscal_period": "Q3",
+      "fiscal_year": 2026,
+      "isin": "US2698081013",
+      "last_updated": "2026-11-13T15:20:38Z",
+      "sentence": "In your prepared remarks.",
+      "sequence": 154,
+      "speaker": "John Smith",
+      "start_offset_ms": 1236400,
+      "status": "in_progress",
+      "ticker": "ECC",
+      "transcription_mode": "live",
+      "webcast_url": "https://viavid.webcasts.com/starthere.jsp?ei=1728974&tp_key=0e0251e19e",
+      "words": [
+        {
+          "confidence": 0.629061,
+          "end": 1236480,
+          "start": 1236400,
+          "text": "In"
+        },
+        {
+          "confidence": 0.95626,
+          "end": 1236560,
+          "start": 1236480,
+          "text": "your"
+        },
+        {
+          "confidence": 0.976344,
+          "end": 1236720,
+          "start": 1236640,
+          "text": "prepared"
+        },
+        {
+          "confidence": 0.62419,
+          "end": 1237200,
+          "start": 1236960,
+          "text": "remarks."
+        }
+      ]
+    }
+  ],
+  "status": "OK"
+}

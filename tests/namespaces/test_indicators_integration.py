@@ -1,9 +1,10 @@
-"""Live checks of the indicators' argument values against Massive.
+"""Live checks of the indicators against Massive: which values a range returns, and bad arguments.
 
-Each test sends a value the library could refuse before any request straight to Massive's
+`test_stock_values_keep_their_days_across_the_evening_open` asserts its answer. Each other test
+sends a value the library could refuse before any request straight to Massive's
 REST endpoint through the wire client, and records Massive's status, message, and row count
 (`evidence`), ending with a verdict line: ERROR, EMPTY, or DATA (`tests/_live/bad_values.py`).
-The tests are marked `settles`: they assert only that Massive answered, and the owner reads
+Those are marked `settles`: they assert only that Massive answered, and the owner reads
 the verdict. ERROR means Massive judges the value itself; EMPTY, or DATA that does not answer
 the request, means it would return wrong or empty data with no error. How to run these tests
 is in `docs/live-tests.md`.
@@ -11,15 +12,21 @@ is in `docs/live-tests.md`.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+import itertools
+from datetime import UTC, date, datetime, time, timedelta
+from typing import TYPE_CHECKING, Any
 
 import pytest
 
+import deephaven_massive as dm
 from tests._live import bad_values
+from tests._live.calendar import NEW_YORK, is_trading_day
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Mapping
     from typing import TypeAlias
+
+    from deephaven.table import Table
 
     from deephaven_massive._massive import RestClient
 
@@ -27,6 +34,77 @@ pytestmark = pytest.mark.integration
 
 # Fixture types, repeated in each live module: test modules may not import from conftest.
 Evidence: TypeAlias = "Callable[[str], None]"
+RestRows: TypeAlias = (
+    "Callable[[str, Mapping[str, object], Mapping[str, object]], list[dict[str, Any]]]"
+)
+TableRows: TypeAlias = "Callable[[Table], list[dict[str, Any]]]"
+
+_RANGE = "/v2/aggs/ticker/{stocksTicker}/range/{multiplier}/{timespan}/{from}/{to}"
+
+
+def _trading_day(millis: int) -> date:
+    """Return the trading day of a raw stock day bar, whose stamp may be the evening before.
+
+    Returns:
+        The New York date three hours after the stamp: a day opens at 00:00, or from 2026-12-07 at
+        21:00 on the evening before.
+    """
+    opens = datetime.fromtimestamp(millis / 1000, UTC) + timedelta(hours=3)
+    return opens.astimezone(NEW_YORK).date()
+
+
+@pytest.mark.verifies("61")
+@pytest.mark.requests(2)
+@pytest.mark.parametrize(
+    ("timespan", "first", "last"),
+    [
+        pytest.param(dm.Timespan.DAY, date(2026, 12, 2), date(2026, 12, 24), id="days-across"),
+        pytest.param(dm.Timespan.DAY, date(2026, 12, 8), date(2026, 12, 10), id="days-after"),
+        pytest.param(dm.Timespan.WEEK, date(2026, 11, 16), date(2026, 12, 25), id="weeks-across"),
+    ],
+)
+def test_stock_values_keep_their_days_across_the_evening_open(
+    live_session: dm.MassiveSession,
+    *,
+    timespan: dm.Timespan,
+    first: date,
+    last: date,
+    rest_rows: RestRows,
+    table_rows: TableRows,
+    evidence: Evidence,
+) -> None:
+    """Whether daily and weekly stock values stay on their days across 2026-12-07.
+
+    From that day Massive stamps a stock value at 21:00 New York time on the evening before, and
+    compares a request's bounds with that stamp. Reads AAPL's as-traded 2-bar moving averages
+    through the library for a range of dates. Passes when it returns one value for every trading
+    day of the range, or every week that starts in it, on that day, or on the week's Monday, and
+    each value is the mean of the last two closes of Massive's raw 1-day bars. A missing first
+    value, or one from after the range, fails. 2 requests for each range.
+    """
+    query = live_session.indicators.sma(
+        "AAPL", 2, timespan=timespan, adjusted=False, start=first, end=last, order=dm.Order.ASC
+    )
+    rows = table_rows(query.fetch(wait=True))
+    params = {"stocksTicker": "AAPL", "multiplier": 1, "timespan": "day"}
+    params |= {"from": first - timedelta(days=21), "to": last}
+    raw = rest_rows(_RANGE, params, {"adjusted": False, "sort": "asc", "limit": 50_000})
+    closes = {_trading_day(bar["t"]): float(bar["c"]) for bar in raw}
+    if timespan is dm.Timespan.WEEK:
+        # Each day's close replaces the one before it in the same week, so the week's last stays.
+        closes = {day - timedelta(days=day.weekday()): close for day, close in closes.items()}
+        days = [first + timedelta(days=n) for n in range(0, (last - first).days, 7)]
+    else:
+        every = [first + timedelta(days=n) for n in range((last - first).days + 1)]
+        days = [day for day in every if is_trading_day(day)]
+    means = {day: (closes[before] + closes[day]) / 2 for before, day in itertools.pairwise(closes)}
+    found = [(r["TimestampStart"], r["Value"]) for r in rows]
+    evidence(f"{timespan.value} values from {first} to {last}: {found}")
+    midnights = [datetime.combine(day, time(), NEW_YORK).timestamp() for day in days]
+    assert [start for start, _ in found] == [round(m) * 1_000_000_000 for m in midnights]
+    for day, (_, value) in zip(days, found, strict=True):
+        evidence(f"{day}: value {value}, mean of closes {means[day]}")
+        assert value == pytest.approx(means[day], rel=1e-9), f"the value of {day}"
 
 
 @pytest.mark.settles("90")

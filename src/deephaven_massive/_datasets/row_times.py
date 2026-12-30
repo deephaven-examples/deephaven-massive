@@ -1073,9 +1073,9 @@ class StampRule:
             in `zone`; empty for every other timespan.
         months: For month, quarter, and year bars, the months whose 1st Massive is known to
             stamp a bar on in `zone`; empty for every other timespan.
-        evening_since: For stock bars of one day, a week, or longer, the first trading day
-            Massive may stamp at 21:00 on the evening before; None, absent, for every other row,
-            bars of several days included.
+        evening_since: For stock bars and indicator values of one day, a week, or longer, the
+            first trading day Massive may stamp at 21:00 on the evening before; None, absent, for
+            every other row, bars of several days included.
     """
 
     zone: tzinfo
@@ -1333,8 +1333,8 @@ def stamp_rule(
     bars' stamps (Massive's samples show the underlying aggregates at 00:00 New York time for
     stocks and midnight in Chicago for indices), so an indicator value of a day or longer is
     checked by the range's rule for its symbols' class: 00:00 in the class's bar zone, on its
-    period's first day. A value stamped otherwise is withheld and warns like
-    a bar.
+    period's first day, or a stock's evening open from 2026-12-07. A value stamped otherwise is
+    withheld and warns like a bar.
 
     Args:
         spec: The dataset.
@@ -1375,7 +1375,8 @@ def stamp_rule(
         )
     known = _LONGER_STAMPS[cls]
     what = "indicator value" if indicator else "bar"
-    evening = cls is AssetClass.STOCKS and not indicator and timespan is not Timespan.DAY
+    # An indicator has one value a unit, so only a bar can span several days.
+    evening = cls is AssetClass.STOCKS and (indicator or timespan is not Timespan.DAY)
     return StampRule(
         zone,
         known,

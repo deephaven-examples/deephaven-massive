@@ -147,7 +147,12 @@ ARGUMENT_RULES: Final = MappingProxyType(
             "| Any other day, and the feed has a later file | Skips the day for that feed. A warning "
             "in the log names the file. |\n"
             "| Any other day, and the feed has no later file | Fails. The error names the day and "
-            "the feed, and says whether to try again later. |"
+            "the feed, and says whether to try again later. |\n"
+            "\n"
+            "The combined files of one-minute and one-day bars exist for the same days. "
+            "`history()` treats a missing one the same way when it can read only flat files, and "
+            "otherwise reads the day from REST. The combined files of index values have none for "
+            "weekends, so those days return no rows, with no warning."
         ),
         "on_error": (
             "A `dm.ErrorPolicy` that sets what each kind of problem does in this call, such as "

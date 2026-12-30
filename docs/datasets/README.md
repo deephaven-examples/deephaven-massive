@@ -334,13 +334,13 @@ The index providers' feeds whose own flat files `history()` reads, as a set of `
 - An index in two of the feeds you name has rows from each. Such indices are rare: `I:DWCCTR` is in `CME_DOW_JONES` and `NASDAQ_GIDS`.
 - Streams cover every feed your plan includes, whatever you name.
 
-A feed has a file for every weekday, market holidays included. A file has no rows when the feed sent nothing that day. Weekend data starts on Sunday 2024-08-25 and Saturday 2025-01-04. When a feed you name has no file for a day:
+A feed has a file for every weekday since 2023-02-14, market holidays included. A file has no rows when the feed sent nothing that day. Weekend data starts on Sunday 2024-08-25 and Saturday 2025-01-04. When a feed you name has no file for a day:
 
 | The day | What `history()` does |
 | --- | --- |
 | A weekend day from before that data starts | Returns no rows for it, with no warning. |
-| Any other day, and the feed has a later file | Skips the day for that feed. A warning in the log names the file. |
-| Any other day, and the feed has no later file | Fails. The error names the day and the feed, and says whether to try again later. |
+| Any other day, and the feed has a file later in the range or up to a week after it | Skips the day for that feed. A warning in the log names the file. |
+| Any other day, and the feed has no such file | Fails. The error names the day and the feed, and says whether to try again later. |
 
 The combined files of one-minute and one-day bars exist for the same days. `history()` treats a missing one the same way when it can read only flat files, and otherwise reads the day from REST. The combined files of index values have none for weekends, so those days return no rows, with no warning.
 

@@ -224,7 +224,7 @@ class HistoryQuery(Query):
             start: The first day, or the first time included.
             end: The last day included, or the first time excluded. Leave it out to read through
                 now. A day's flat file comes out the next day, so a read that only flat files can
-                serve needs an `end` before today.
+                serve needs an `end` whose file is out.
             source: `dm.HistorySource.AUTO`, the default, picks the source; `REST` or `FLAT_FILES`
                 forces one.
             reread: For a watchlist, whether a symbol you delete and add back is downloaded again

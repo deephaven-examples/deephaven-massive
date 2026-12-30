@@ -344,7 +344,7 @@ A feed has a file for every weekday since 2023-02-14, market holidays included. 
 
 If you leave `feeds` out:
 
-- One-minute and one-day bars have combined files for the same days as the feeds. `history()` reads a missing day from REST. If REST can't serve the read, the table above applies.
+- One-minute and one-day bars have combined files for the same days as the feeds. `history()` reads a missing day from REST. If REST can't serve the read, or you pass `source=dm.HistorySource.FLAT_FILES`, the table above applies.
 - Index values have no combined files for weekends. Those days return no rows, with no warning.
 
 <a id="on_error"></a>

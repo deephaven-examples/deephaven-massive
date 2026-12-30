@@ -154,8 +154,8 @@ ARGUMENT_RULES: Final = MappingProxyType(
             "If you leave `feeds` out:\n"
             "\n"
             "- One-minute and one-day bars have combined files for the same days as the feeds. "
-            "`history()` reads a missing day from REST. If REST can't serve the read, the table "
-            "above applies.\n"
+            "`history()` reads a missing day from REST. If REST can't serve the read, or you "
+            "pass `source=dm.HistorySource.FLAT_FILES`, the table above applies.\n"
             "- Index values have no combined files for weekends. Those days return no rows, with "
             "no warning."
         ),

@@ -31,9 +31,11 @@ from datetime import date, datetime, timedelta
 from enum import Enum, auto
 from typing import TYPE_CHECKING, Final, TypeAlias, assert_never
 
+from deephaven_massive._datasets.bar_periods import first_stamp, intraday
 from deephaven_massive._datasets.dates import day_class, instant_bound, is_trading_day
 from deephaven_massive._datasets.filters import filter_key, param_base, takes_instants
 from deephaven_massive._datasets.history_source import session_date_param
+from deephaven_massive._datasets.row_times import RowTimes
 from deephaven_massive._datasets.symbols import AllSymbols, forex_codes, symbol_class
 from deephaven_massive._datasets.wire_symbols import contracts_underlying
 from deephaven_massive._enums import AssetClass, ClassFromPrefix, Timespan
@@ -233,6 +235,43 @@ def axis_query(
         else:
             query[name] = value.isoformat()
     return query
+
+
+def _stamp_bounds(
+    spec: DatasetSpec,
+    request: Request,
+    *,
+    axis: Mapping[str, object],
+    asset_class: AssetClass | ClassFromPrefix,
+) -> dict[str, object]:
+    """Return an indicator's time bounds as bounds on Massive's stamps.
+
+    `start` and `end` bound `TimestampStart`, the start of a value's window, and Massive compares
+    them with its own stamp, which can be earlier for a value of a day or longer
+    (`bar_periods.first_stamp`).
+
+    Args:
+        spec: The dataset.
+        request: The normalized arguments, whose timespan says how long a value's window is.
+        axis: The time-axis parameters (`axis_query`), an inclusive lower and an exclusive upper
+            instant for the indicators.
+        asset_class: The class of the request's symbols (`dates.day_class`).
+
+    Returns:
+        The parameters to send; as given for every other dataset and for intraday values.
+    """
+    timespan = request.timespan
+    values = spec.times is RowTimes.BAR and not spec.holds_bars
+    if not values or timespan is None or intraday(timespan):
+        return dict(axis)
+    return {
+        name: first_stamp(
+            asset_class,
+            required_instance(value, datetime, f"{spec.name}'s bound {name}"),
+            timespan=timespan,
+        )
+        for name, value in axis.items()
+    }
 
 
 def _filter_days(
@@ -872,7 +911,8 @@ def plan_calls(
             path.
 
     Returns:
-        The calls, in result order: per symbol, or per chunk of symbols, or one. Each call's
+        The calls, in result order: per symbol, or per chunk of symbols, or one. An indicator's
+        bounds become bounds on Massive's stamps (`_stamp_bounds`). Each call's
         dates (its time axis and its date filters on instant parameters) follow the day rules
         `dates.day_class` picks: the dataset's class, or for a dataset with a path per symbol
         class (the indicators) the class of the call's own symbols, so a crypto indicator gets
@@ -900,6 +940,7 @@ def plan_calls(
     for symbol, own, own_path, own_query, unsplit in parts:
         zone_class = day_class(spec, map(symbol_class, own))
         axis = axis_query(spec, rest_path, dates=dates, asset_class=zone_class)
+        axis = _stamp_bounds(spec, request, axis=axis, asset_class=zone_class)
         sent = _filter_days(rest_path, {**query, **axis}, zone_class)
         sent_query = {**sent, **(extra or {}), **own_query}
         calls.append(Call({**path, **own_path}, sent_query, symbol, unsplit, symbols=own))

@@ -33,7 +33,8 @@ can. This module holds the rest, each entry with its reason, and nothing else:
   WebSocket sources;
 - `PROJECTIONS`: the fields a source contributes to one kind, under the kind's names;
 - `TRANSPORT_ONLY`: the columns of a kind's group legitimately on one transport only;
-- `VENUES`: the futures venues folded into a flat-file prefix's `{venue}` template;
+- `VENUES` and `INDEX_FEEDS`: the futures venues and the index feeds folded into a flat-file
+  prefix's `{venue}` or `{feed}` template;
 - `SPELLINGS`: the long name an object or field takes from another endpoint where Massive
   spells one field two ways (`strike_price` flat in `/v3/reference/options/contracts`,
   `details.strike_price` in the option chain), so the field has one column name in every
@@ -82,6 +83,7 @@ _V = TypeVar("_V")
 
 __all__ = [
     "DESCRIPTION_FIXES",
+    "INDEX_FEEDS",
     "KEY_FIXES",
     "KINDS",
     "NAMES",
@@ -570,18 +572,6 @@ _NS_FILES_SAMPLE = Unit(
     reason="The description names no unit; the example rows have 19 digits, as do the "
     "file's other times.",
 )
-# The prefixes of the index files Massive publishes per feed, beside the combined `us_indices`.
-_INDEX_FEEDS: tuple[str, ...] = (
-    "us_indices_cboe_cccy",
-    "us_indices_cboe_cgi",
-    "us_indices_cboe_ftse",
-    "us_indices_cboe_inav",
-    "us_indices_cboe_main",
-    "us_indices_cboe_msci",
-    "us_indices_cboe_mstar",
-    "us_indices_cme_dow_jones",
-    "us_indices_nasdaq_gids",
-)
 # Every flat file of tick or aggregate rows, and the timestamps each carries.
 _FILE_TIMES: tuple[tuple[str, tuple[str, ...]], ...] = (
     *(
@@ -590,7 +580,7 @@ _FILE_TIMES: tuple[tuple[str, tuple[str, ...]], ...] = (
             "us_stocks_sip",
             "us_options_opra",
             "us_indices",
-            *_INDEX_FEEDS,
+            "us_indices_{feed}",
             "global_forex",
             "global_crypto",
         )
@@ -780,7 +770,7 @@ UNITS: Mapping[tuple[str, str], Unit] = MappingProxyType(
             ("us_futures_{venue}/quotes_v1",), ("ask_timestamp", "bid_timestamp"), _NS_FILES_SAMPLE
         ),
         **_for(
-            tuple(f"{prefix}/values_v1" for prefix in ("us_indices", *_INDEX_FEEDS)),
+            ("us_indices/values_v1", "us_indices_{feed}/values_v1"),
             ("timestamp",),
             Unit(
                 unit=WireUnit.MS_OR_NS,
@@ -1604,6 +1594,8 @@ KINDS: Mapping[str, Mapping[str, Sequence[str]]] = MappingProxyType(
                 "indices/A",
                 "us_indices/minute_aggs_v1",
                 "us_indices/day_aggs_v1",
+                "us_indices_{feed}/minute_aggs_v1",
+                "us_indices_{feed}/day_aggs_v1",
             ],
             "forex": [
                 *_bars("forexTicker", grouped="global/market/fx"),
@@ -1621,7 +1613,7 @@ KINDS: Mapping[str, Mapping[str, Sequence[str]]] = MappingProxyType(
             ],
         },
         "values": {
-            "indices": ["indices/V", "us_indices/values_v1"],
+            "indices": ["indices/V", "us_indices/values_v1", "us_indices_{feed}/values_v1"],
         },
         "luld": {"stocks": ["stocks/LULD"]},
         "imbalances": {"stocks": ["stocks/NOI"]},
@@ -1819,6 +1811,25 @@ VENUES: Mapping[str, str] = MappingProxyType(
     }
 )
 """The futures venues folded into the `{venue}` template of a flat-file prefix, with reasons."""
+
+INDEX_FEEDS: Mapping[str, str] = MappingProxyType(
+    {
+        feed: f"{name}; the indices overview lists a us_indices_{feed} prefix for every index "
+        "dataset, beside the combined us_indices."
+        for feed, name in {
+            "cboe_cccy": "Cboe CCCY",
+            "cboe_cgi": "Cboe Global Indices (CGI)",
+            "cboe_ftse": "Cboe FTSE",
+            "cboe_inav": "Cboe iNAV",
+            "cboe_main": "Cboe Main",
+            "cboe_msci": "Cboe MSCI",
+            "cboe_mstar": "Cboe Morningstar",
+            "cme_dow_jones": "CME Dow Jones",
+            "nasdaq_gids": "Nasdaq GIDS",
+        }.items()
+    }
+)
+"""The index feeds folded into the `{feed}` template of a flat-file prefix, with reasons."""
 
 
 @dataclass(frozen=True, kw_only=True)

@@ -24,8 +24,8 @@ gate, and what to do when a refresh adds something new.
   - `refresh/lexicon.py`: lexicon entries, `SHAPES`, and `IDENTITY`;
   - `refresh/overrides.py`: `NAMES`, `UNITS`, `TAG_CONFLICTS`, `TYPE_FIXES`, `KEY_FIXES`,
     `UNDECLARED_FIELDS`, `OPTIONAL_FIELDS`, `DESCRIPTION_FIXES`, `RESULT_KEYS`,
-    `PARAM_UNITS`, `KINDS`, `PROJECTIONS`, `TRANSPORT_ONLY`, `VENUES`, and `SPELLINGS` and
-    `SHARED_DESCRIPTIONS`, which give one field one name across datasets;
+    `PARAM_UNITS`, `KINDS`, `PROJECTIONS`, `TRANSPORT_ONLY`, `VENUES`, `INDEX_FEEDS`, and
+    `SPELLINGS` and `SHARED_DESCRIPTIONS`, which give one field one name across datasets;
   - `refresh/exclusions.py`: `EXCLUSIONS`, `SAMPLE_ERRORS`, `IGNORED_KEYS`, and
     `ANSWER_FIELDS`.
 - **The dataset reference**, `docs/datasets/`: an index, `README.md`, and one page per dataset,

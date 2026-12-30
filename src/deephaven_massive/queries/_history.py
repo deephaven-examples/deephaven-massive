@@ -24,7 +24,9 @@ from deephaven_massive._datasets.history_source import (
     HISTORY_TRANSPORTS,
     choose_source,
     file_dates,
+    flat_file_prefix,
     history_window,
+    leave_feeds_out,
     rest_history_problem,
     warn_unfilled,
 )
@@ -156,11 +158,16 @@ class HistoryQuery(Query):
         Raises:
             ValueError: If the dataset has no REST history endpoint, or the symbols are
                 `dm.ALL` and the request is not daily bars with a grouped-daily endpoint
-                (`rest_history_problem`); the message names `HistorySource.FLAT_FILES`.
+                (`rest_history_problem`), or the call names index feeds; the message names
+                `HistorySource.FLAT_FILES`, or says to leave `feeds` out where no file serves
+                the bars either.
         """
         problem = rest_history_problem(self._spec, self._request)
         if problem is not None:
-            raise ValueError(user_defect(problem, "Pass source=dm.HistorySource.FLAT_FILES"))
+            fix = "Pass source=dm.HistorySource.FLAT_FILES"
+            if self._request.feeds and flat_file_prefix(self._spec, self._request) is None:
+                fix = leave_feeds_out(self._request)
+            raise ValueError(user_defect(problem, fix))
 
     @_verb
     @raises_through(
@@ -202,9 +209,9 @@ class HistoryQuery(Query):
         is excluded. A bar is included only when its whole window is in the range and has ended.
 
         Rows come from REST or from Massive's flat files. By default, the library picks the source
-        and reads from REST any day the flat files can't serve. The table's description says which
-        source it read. Each flat file holds a whole day of data, and a flat-file read downloads
-        all of it, however few symbols or short a range you ask for.
+        and reads from REST any day the flat files can't serve, unless you name index `feeds`. The
+        table's description says which source it read. Each flat file holds a whole day of data,
+        and a flat-file read downloads all of it, however few symbols or short a range you ask for.
 
         A static table of symbols is read once, when you call. A watchlist is followed over the
         range fixed at the call: a symbol you add arrives with all its rows, and one you delete
@@ -216,7 +223,8 @@ class HistoryQuery(Query):
         Args:
             start: The first day, or the first time included.
             end: The last day included, or the first time excluded. Leave it out to read through
-                now.
+                now. A day's flat file comes out the next day, so a read that only flat files can
+                serve needs an `end` whose file is out.
             source: `dm.HistorySource.AUTO`, the default, picks the source; `REST` or `FLAT_FILES`
                 forces one.
             reread: For a watchlist, whether a symbol you delete and add back is downloaded again
@@ -249,7 +257,8 @@ class HistoryQuery(Query):
             MassiveError: With `wait=True`, if:
                 - a request fails;
                 - adjusted bars come back unadjusted, or the reverse;
-                - a trading day's flat file is missing and REST can't serve that day;
+                - a day has no flat file, no later day up to a week after the range has one, and
+                  the call can't read that day from REST;
                 - for a watchlist, every symbol's read failed.
 
         Without `wait=True`, an error from Massive fails the table instead of raising: it is

@@ -81,6 +81,7 @@ class HandInput:
         transport_only: `(kind, group, column)` to why the column is on one transport only
             in that group.
         venues: The futures venues folded into a flat-file prefix's `{venue}` template.
+        index_feeds: The index feeds folded into a flat-file prefix's `{feed}` template.
         ignored_keys: The undeclared keys the decoders drop without reporting drift.
         answer_fields: The declared fields left out because they carry Massive's answer about
             a row instead of its data.
@@ -135,5 +136,6 @@ class HandInput:
         default_factory=lambda: overrides.TRANSPORT_ONLY
     )
     venues: Mapping[str, str] = field(default_factory=lambda: overrides.VENUES)
+    index_feeds: Mapping[str, str] = field(default_factory=lambda: overrides.INDEX_FEEDS)
     ignored_keys: Sequence[IgnoredKey] = field(default_factory=lambda: exclusions.IGNORED_KEYS)
     answer_fields: Sequence[AnswerField] = field(default_factory=lambda: exclusions.ANSWER_FIELDS)

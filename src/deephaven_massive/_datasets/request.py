@@ -28,7 +28,7 @@ if TYPE_CHECKING:
     from deephaven.table import Table
 
     from deephaven_massive._datasets.symbols import NormalizedSymbols
-    from deephaven_massive._enums import FuturesVenue, OnError, Timespan
+    from deephaven_massive._enums import FuturesVenue, IndexFeed, OnError, Timespan
 
 __all__ = ["ParamValue", "Request", "StreamKey", "ValueTable"]
 
@@ -112,6 +112,10 @@ class Request:
             cannot serve the call (`FlatFileHistory.history`). For venues the call named, the
             policy's `refused_venues` (`on_error`); `LOG` when the call left `venues` out, so
             the read skips each refused venue with a warning. None for a dataset without venues.
+        feeds: The index feeds whose own flat files `history()` reads, in `IndexFeed` order, in
+            place of the combined files; None when the call named none, and for a dataset
+            without feed files. A request with feeds is never served by REST, whose rows aren't
+            limited to a feed (`history_source.rest_history_problem`). They never pick a stream.
         adjusted: Whether bars are adjusted for splits, for datasets with an `adjusted`
             parameter; None for datasets without one. Flat files hold only unadjusted bars.
             The REST transport sends it, when not None, as the `adjusted` query parameter;
@@ -144,6 +148,7 @@ class Request:
     multiplier: int = 1
     venues: tuple[FuturesVenue, ...] | None = None
     refused_venues: OnError | None = None
+    feeds: tuple[IndexFeed, ...] | None = None
     adjusted: bool | None = None
     start: date | datetime | None = None
     end: date | datetime | None = None

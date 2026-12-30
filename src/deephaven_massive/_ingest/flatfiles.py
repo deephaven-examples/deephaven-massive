@@ -37,27 +37,29 @@ to keep.
   holds about `PARSE_THREADS + 1` chunks of decompressed text and their rows, plus at most
   `_TABLE_BLOCKS` blocks of surviving rows, whatever the file's length.
 
-Rows come in partition-date order, then (for futures) venue order (CME, CBOT, NYMEX, COMEX),
-then file order: this module never sorts them by time, so a futures read's rows are not in time
-order across venues. A `history()` whose missing days REST serves sorts the joined rows by time
-(`_ingest/history_reads.py`), so that read comes back in time order. Only an empty CSV field is
+Rows come in partition-date order, then (for futures) venue order (CME, CBOT, NYMEX, COMEX) or
+(for a call that names index feeds) `IndexFeed` order, then file order: this module never sorts
+them by time, so a futures read's rows are not in time order across venues. A `history()` whose
+missing days REST serves sorts the joined rows by time (`_ingest/history_reads.py`), so that read
+comes back in time order. Only an empty CSV field is
 null: text such as `NA` or `NULL` is data (both are valid tickers).
 
 A missing file is judged by what exists, never by the clock, since Massive's publication time
-varies. On a day without trading (a weekend for every class but crypto, which trades every
-day) it is skipped silently. A missing trading day's file depends on whether another source
-can serve the call (`infer_holidays`, which the query sets). When REST can, the read does not
-guess: it returns every such day as unread (`FlatFileRead.unread`), keeping no row of it, and
-the query reads each from REST, where no rows means a day without trading. When nothing else
-can serve the call, Massive's order decides: it writes a day's file after the day ends, in date
-order, so a missing trading day's file with a later day's file after it (in the range, or
-looked for in the `ROLL_LIMIT`, 7 days, after the range's end, and before the current day) is a
-day without trading, a holiday, and is skipped with a WARNING. With no later file, a missing day
-within `ROLL_LIMIT` of the current day may simply not be published yet, and an older one has no
-file at all; the query raises, saying which. A futures exchange holiday folds
-into the next session, so in that case a futures range named by instants reads the later
-session file found too: its early-opened hours may lie inside the range. A range named by
-session dates never rolls forward: a date names its own session's file exactly.
+varies. On a day without trading (a weekend for every class but crypto, which trades every day) it
+is skipped silently. An index feed's own files are the exception: Massive writes one for every day,
+weekends included since `_WEEKEND_FILES_SINCE`, so each of those counts as a trading day's. A
+missing trading day's file depends on whether another source can serve the call (`infer_holidays`,
+which the query sets). When REST can, the read does not guess: it returns every such day as unread
+(`FlatFileRead.unread`), keeping no row of it, and the query reads each from REST, where no rows
+means a day without trading. When nothing else can serve the call, Massive's order decides: it
+writes a day's file after the day ends, in date order, so a missing trading day's file with a later
+day's file after it (in the range, or looked for in the `ROLL_LIMIT`, 7 days, after the range's
+end, and before the current day) is a day without trading, a holiday, and is skipped with a
+WARNING. With no later file, a missing day within `ROLL_LIMIT` of the current day may simply not be
+published yet, and an older one has no file at all; the query raises, saying which. A futures
+exchange holiday folds into the next session, so in that case a futures range named by instants
+reads the later session file found too: its early-opened hours may lie inside the range. A range
+named by session dates never rolls forward: a date names its own session's file exactly.
 
 A missing file is one S3 answers with HTTP 404 and the S3 error code `NoSuchKey`. Any other
 404 (another S3 code, or a page that is not S3's at all, such as the HTML "404 Not Found" page
@@ -103,6 +105,11 @@ instead, every file of it over the whole range, and the read names it
 (`_ingest/refused_venues.py`); a call whose every venue is refused still raises. A 403 that
 rejects the S3 credentials themselves raises `AuthenticationError` for every class.
 
+Index files are published twice: combined (`us_indices/values_v1`) and once per provider's feed
+(`us_indices_cboe_main/values_v1`). A call that names `feeds` reads those feeds' files and no
+others, REST included, and a refused feed always raises `EntitlementError` naming it. A call that
+names none reads the combined files, whose refusal says to name the feeds.
+
 Each futures row keeps its own session (`session_end_date`) in `Date`, whichever file it came
 from, since Massive's documentation does not state that a file holds only the session of its
 date; a call named by dates keeps the rows of the requested sessions, and a file that holds
@@ -125,6 +132,7 @@ rules.
 
 from __future__ import annotations
 
+import calendar
 import contextlib
 import functools
 import logging
@@ -133,15 +141,15 @@ import time
 import traceback
 from concurrent.futures import FIRST_EXCEPTION, CancelledError, ThreadPoolExecutor, wait
 from dataclasses import dataclass, field
-from datetime import timedelta
+from datetime import date, timedelta
 from http import HTTPStatus
+from types import MappingProxyType
 from typing import TYPE_CHECKING, Final
 
 import pyarrow as pa
 import pyarrow.compute as pc
 
 from deephaven_massive._datasets.bar_periods import intraday
-from deephaven_massive._datasets.catalog import timespan_key
 from deephaven_massive._datasets.column_descriptions import OPTION_ROOT
 from deephaven_massive._datasets.dates import DaySpan, TimeRange, is_trading_day
 from deephaven_massive._datasets.epoch import epoch_ns
@@ -149,6 +157,7 @@ from deephaven_massive._datasets.history_source import (
     FileDays,
     current_partition,
     file_days,
+    flat_file_prefix,
 )
 from deephaven_massive._datasets.row_times import (
     DATE,
@@ -171,7 +180,7 @@ from deephaven_massive._datasets.wire_symbols import (
     unreadable_symbol_reason,
     wire_spellings,
 )
-from deephaven_massive._enums import AssetClass, FuturesVenue, OnError
+from deephaven_massive._enums import AssetClass, FuturesVenue, IndexFeed, OnError
 from deephaven_massive._error_policy import policy_hint
 from deephaven_massive._errors import (
     READ_STOPPED,
@@ -236,7 +245,6 @@ from deephaven_massive._tables.withheld import (
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping, Sequence
     from concurrent.futures import Future
-    from datetime import date
 
     from deephaven.execution_context import ExecutionContext
     from deephaven.table import Table
@@ -295,12 +303,15 @@ class _Key:
     Attributes:
         key: The object key, such as `us_stocks_sip/trades_v1/2025/03/2025-03-03.csv.gz`.
         day: The file's partition date (for futures, its trading session).
-        venue: The futures venue of a futures key; None otherwise.
+        part: The futures venue or index feed whose file it is; None for a file that is neither.
+        by_feed: True for a combined file of a dataset that also has a file per index feed, so
+            a refusal says to name the feeds.
     """
 
     key: str
     day: date
-    venue: FuturesVenue | None
+    part: FuturesVenue | IndexFeed | None
+    by_feed: bool = False
 
 
 def _symbol_filter(file_class: AssetClass, symbols: NormalizedSymbols | None) -> pa.Array | None:
@@ -430,26 +441,28 @@ def _ends_at_an_instant(spec: DatasetSpec, window: HistoryWindow) -> bool:
 
 
 def _keys(
-    prefix: str, venues: tuple[FuturesVenue, ...] | None, dates: Sequence[date]
+    spec: DatasetSpec, request: Request, *, prefix: str, dates: Sequence[date]
 ) -> tuple[_Key, ...]:
-    """Return the S3 objects a request reads, by date and then by venue.
+    """Return the S3 objects a request reads, by date and then by venue or index feed.
 
     Args:
-        prefix: The dataset's prefix for the request; a futures prefix holds `{venue}`.
-        venues: The futures venues to read, in `FuturesVenue` order (`Request.venues`), for
-            a futures prefix; None for any other dataset, whose prefix holds no `{venue}`.
+        spec: The dataset.
+        request: The request, for its venues (`Request.venues`) or feeds (`Request.feeds`).
+        prefix: The dataset's prefix for the request, with its `{venue}` or `{feed}`
+            placeholder when the request has venues or feeds.
         dates: The partition dates.
 
     Returns:
-        One `_Key` per date, or per date and venue (in the order of `venues`) for a futures
-        prefix.
+        One `_Key` per date, or per date and venue or feed, in the request's order of them.
     """
-    read: tuple[FuturesVenue | None, ...] = (None,) if venues is None else venues
+    read: tuple[FuturesVenue | IndexFeed | None, ...]
+    read = request.venues or request.feeds or (None,)
+    by_feed = bool(spec.feed_file_prefixes) and request.feeds is None
     keys = []
     for day in dates:
         for each in read:
             name = None if each is None else each.value
-            keys.append(_Key(object_key(prefix, day, name), day, each))
+            keys.append(_Key(object_key(prefix, day, name), day, each, by_feed))
     return tuple(keys)
 
 
@@ -490,8 +503,8 @@ class _OtherSessions:
     def __init__(self) -> None:
         """Start having seen no other session."""
         self._lock = threading.Lock()
-        self._earlier: set[FuturesVenue | None] = set()
-        self._later: set[FuturesVenue | None] = set()
+        self._earlier: set[FuturesVenue | IndexFeed | None] = set()
+        self._later: set[FuturesVenue | IndexFeed | None] = set()
 
     def saw(self, others: pa.Array, key: _Key) -> None:
         """Record a file's rows of other sessions.
@@ -505,9 +518,9 @@ class _OtherSessions:
         later = bool(pc.any(pc.greater(others, own)).as_py())
         with self._lock:
             if earlier:
-                self._earlier.add(key.venue)
+                self._earlier.add(key.part)
             if later:
-                self._later.add(key.venue)
+                self._later.add(key.part)
 
     def uncertain(
         self, sessions: DaySpan | None, *, dropped: tuple[FuturesVenue, ...] = ()
@@ -1007,7 +1020,7 @@ class FlatFileHistory:
         value that does not parse, and a withheld row are not errors: they log a WARNING once
         per header, and per dataset for withheld rows, each session.
         """
-        prefix = spec.flat_file_prefixes[timespan_key(request.timespan)]
+        prefix = required(flat_file_prefix(spec, request), "the request's flat-file prefix")
         transform = _Transform.build(
             self._core.catalog,
             spec,
@@ -1019,7 +1032,7 @@ class FlatFileHistory:
             tally=tally,
         )
         tiled = not infer_holidays and _tiles(spec, request, window)
-        keys = _keys(prefix, request.venues, dates)
+        keys = _keys(spec, request, prefix=prefix, dates=dates)
         threads = f"{self._core.thread_prefix} call-{call} files"
         refusals = None
         policy = request.refused_venues
@@ -1186,7 +1199,7 @@ class FlatFileHistory:
         raises the failure of the earliest file (an interrupt is re-raised as is). If the
         session was closed meanwhile, it raises `"This session is closed. ..."`, whatever the
         reads returned: a request in flight at the close may have been answered with any
-        outcome. A missing file of a day without trading (`dates.is_trading_day`) is skipped
+        outcome. A missing file of a day without trading (`_has_file_day`) is skipped
         silently. A missing trading day's file is judged by `infer_holidays`. When it is set
         (no other source can serve the call), `_after_missing` decides: the day is skipped with
         a WARNING when a later day's file exists (a day without trading, such as a holiday),
@@ -1268,8 +1281,8 @@ class FlatFileHistory:
             # A look past the range's end may have met a refusal of a venue not refused before.
             refusals.report(spec.name, problems=self._core.problems, stream_id=transform.call)
             keys, parts = _without_refused(keys, parts, refusals=refusals, dataset=spec.name)
-            missing = [key for key in missing if key.venue not in refusals]
-        trading = sorted({key.day for key in missing if is_trading_day(spec.asset_class, key.day)})
+            missing = [key for key in missing if key.part not in refusals]
+        trading = sorted({key.day for key in missing if _has_file_day(spec, key)})
         if infer_holidays:
             unread = () if unpublished is None else (unpublished,)
             holidays = [
@@ -1322,6 +1335,7 @@ class FlatFileHistory:
             absent,
             tuple(holidays),
             refused,
+            _feed_gaps(spec, missing),
         )
 
     def _empty(self, transform: _Transform) -> Table:
@@ -1404,14 +1418,14 @@ class FlatFileHistory:
         unpublished: date | None = None
         absent: set[date] = set()
         tables: list[tuple[date, Table]] = []
-        for venue in dict.fromkeys(key.venue for key in keys):
-            own = [key for key in keys if key.venue == venue]
+        for venue in dict.fromkeys(key.part for key in keys):
+            own = [key for key in keys if key.part == venue]
             run: list[_Key] = []
             for key in reversed(own):
                 if key not in missing:
                     break
                 run.append(key)
-            trading = [key for key in run if is_trading_day(spec.asset_class, key.day)]
+            trading = [key for key in run if _has_file_day(spec, key)]
             if not trading:
                 continue
             first = trading[-1]  # the run is newest first
@@ -1476,12 +1490,12 @@ class FlatFileHistory:
             MassiveError: `"<dataset> history: the read was stopped ..."` once `cancel` is set;
                 a failed request or read raises the public error `_read_key` raises.
         """
-        name = None if first.venue is None else first.venue.value
+        name = None if first.part is None else first.part.value
         day, limit = after, after + ROLL_LIMIT
         while (day := day + timedelta(days=1)) < current and day <= limit:
-            if not is_trading_day(spec.asset_class, day):
+            key = _Key(object_key(prefix, day, name), day, first.part, first.by_feed)
+            if not _has_file_day(spec, key):
                 continue
-            key = _Key(object_key(prefix, day, name), day, first.venue)
             try:
                 found = (
                     self._read_key(transform, key, cancel=cancel, refusals=refusals)
@@ -1493,7 +1507,7 @@ class FlatFileHistory:
                 raise MassiveError(
                     f"{spec.name} history: {READ_STOPPED}", source=ErrorSource.USER
                 ) from None
-            if refusals is not None and first.venue in refusals:
+            if refusals is not None and first.part in refusals:
                 return None
             if found is not None:
                 logger.info(
@@ -1609,7 +1623,7 @@ class FlatFileHistory:
         Returns:
             The file's tables, or None if the file does not exist or its venue was refused.
         """
-        if refusals is not None and key.venue in refusals:
+        if refusals is not None and key.part in refusals:
             logger.debug("skipping %s: S3 refused its venue earlier in the call", key.key)
             return None
         retry = 0
@@ -2007,6 +2021,50 @@ def _malformed_message(dataset: str, file: FlatFile) -> str:
     )
 
 
+_WEEKEND_FILES_SINCE: Final[Mapping[int, date]] = MappingProxyType(
+    {calendar.SATURDAY: date(2025, 1, 4), calendar.SUNDAY: date(2024, 8, 25)}
+)
+"""The first Saturday and the first Sunday that an index feed's folder has a file for."""
+
+
+def _has_file_day(spec: DatasetSpec, key: _Key) -> bool:
+    """Tell whether Massive publishes a file for a key's day, barring a holiday.
+
+    An index feed has a file for every weekday, and for the weekends since
+    `_WEEKEND_FILES_SINCE`, with only a header when the feed sent nothing
+    (`docs/dev/verification-items/`, item 155). Any other prefix has one for each day its class
+    trades.
+
+    Args:
+        spec: The dataset.
+        key: The file.
+
+    Returns:
+        False when the file's absence is normal, so a read skips it silently.
+    """
+    if is_trading_day(spec.asset_class, key.day):
+        return True
+    return isinstance(key.part, IndexFeed) and key.day >= _WEEKEND_FILES_SINCE[key.day.weekday()]
+
+
+def _feed_gaps(spec: DatasetSpec, missing: Sequence[_Key]) -> tuple[tuple[date, IndexFeed], ...]:
+    """Return the days and named index feeds whose files are missing (`FlatFileRead.feed_gaps`).
+
+    Args:
+        spec: The dataset.
+        missing: The files S3 reported as missing, in date order.
+
+    Returns:
+        Each day that should have a file (`_has_file_day`) and feed; empty for a read that
+        named no feed.
+    """
+    return tuple(
+        (key.day, key.part)
+        for key in missing
+        if isinstance(key.part, IndexFeed) and _has_file_day(spec, key)
+    )
+
+
 def _warn_if_none_exist(spec: DatasetSpec, keys: Sequence[_Key], missing: Sequence[_Key]) -> None:
     """Warn when not one of several trading days' files exists: the address may be wrong.
 
@@ -2020,7 +2078,7 @@ def _warn_if_none_exist(spec: DatasetSpec, keys: Sequence[_Key], missing: Sequen
         keys: Every file the call read, in date order.
         missing: The files S3 reported as missing.
     """
-    trading = [key for key in keys if is_trading_day(spec.asset_class, key.day)]
+    trading = [key for key in keys if _has_file_day(spec, key)]
     absent = set(missing)
     if len(trading) > 1 and all(key in absent for key in trading):
         logger.warning(
@@ -2060,7 +2118,8 @@ def _public(error: WireError, key: _Key, dataset: str) -> MassiveError:
     """Return the public error for a wire error of one file, with the user's remedy.
 
     A rejected credential names the settings to check; a refusal names the plan and, for a
-    futures file, the venue, `venues=`, and the `refused_venues` cause; a 404 (a missing
+    futures file, the venue, `venues=`, and the `refused_venues` cause, or, for an index file,
+    the feed and `feeds=`; a 404 (a missing
     bucket, since a missing file is no error) names the bucket and endpoint settings. Every
     other wire error becomes its public counterpart through `_errors.from_wire`. Each keeps the
     wire error's status and request id.
@@ -2082,13 +2141,27 @@ def _public(error: WireError, key: _Key, dataset: str) -> MassiveError:
             request_id=error.request_id,
         )
     if isinstance(error, WireEntitlementError):
-        if key.venue is None:
+        if isinstance(key.part, IndexFeed):
+            feed = key.part.name
             return EntitlementError(
-                f"{dataset}: Massive refused its flat files. {error.message}",
+                f"{dataset}: Massive refused the flat files of {feed}. {error.message} Name in "
+                "feeds only the feeds your plan includes.",
                 status=error.status,
                 request_id=error.request_id,
             )
-        venue = key.venue.name
+        if key.part is None:
+            hint = (
+                " If your plan includes only some index feeds, name them to read their own "
+                "files, such as feeds={dm.IndexFeed.CBOE_MAIN}."
+                if key.by_feed
+                else ""
+            )
+            return EntitlementError(
+                f"{dataset}: Massive refused its flat files. {error.message}{hint}",
+                status=error.status,
+                request_id=error.request_id,
+            )
+        venue = key.part.name
         hint = policy_hint(
             OnError.LOG,
             "refused_venues",
@@ -2142,8 +2215,12 @@ def _recorded(error: WireError, key: _Key, refusals: RefusedVenues | None) -> bo
         True when the error is a refusal (`WireEntitlementError`, never a rejected
         credential) of a futures file and `refusals` recorded its venue; False to raise it.
     """
-    venue = key.venue
-    if isinstance(error, WireEntitlementError) and refusals is not None and venue is not None:
+    venue = key.part
+    if (
+        isinstance(error, WireEntitlementError)
+        and refusals is not None
+        and isinstance(venue, FuturesVenue)
+    ):
         refusals.add(venue, error)
         return True
     return False
@@ -2175,9 +2252,9 @@ def _without_refused(
             (`RefusedVenues.every_venue_refused`).
     """
     refused = refusals.venues()
-    if refused and {key.venue for key in keys} <= set(refused):
+    if refused and {key.part for key in keys} <= set(refused):
         raise refusals.every_venue_refused(dataset)
-    kept = [(key, part) for key, part in zip(keys, parts, strict=True) if key.venue not in refused]
+    kept = [(key, part) for key, part in zip(keys, parts, strict=True) if key.part not in refused]
     return [key for key, _ in kept], [part for _, part in kept]
 
 

@@ -535,92 +535,44 @@
    "us_indices/day_aggs_v1": [
     "https://massive.com/docs/flat-files/indices/day-aggregates/all-feeds.md"
    ],
-   "us_indices_cboe_main/day_aggs_v1": [
-    "https://massive.com/docs/flat-files/indices/day-aggregates/cboe-main.md"
-   ],
-   "us_indices_cboe_cgi/day_aggs_v1": [
-    "https://massive.com/docs/flat-files/indices/day-aggregates/cboe-cgi.md"
-   ],
-   "us_indices_cboe_ftse/day_aggs_v1": [
-    "https://massive.com/docs/flat-files/indices/day-aggregates/cboe-ftse.md"
-   ],
-   "us_indices_cboe_msci/day_aggs_v1": [
-    "https://massive.com/docs/flat-files/indices/day-aggregates/cboe-msci.md"
-   ],
-   "us_indices_cboe_cccy/day_aggs_v1": [
-    "https://massive.com/docs/flat-files/indices/day-aggregates/cboe-cccy.md"
-   ],
-   "us_indices_cboe_inav/day_aggs_v1": [
-    "https://massive.com/docs/flat-files/indices/day-aggregates/cboe-inav.md"
-   ],
-   "us_indices_cboe_mstar/day_aggs_v1": [
-    "https://massive.com/docs/flat-files/indices/day-aggregates/cboe-mstar.md"
-   ],
-   "us_indices_nasdaq_gids/day_aggs_v1": [
+   "us_indices_{feed}/day_aggs_v1": [
+    "https://massive.com/docs/flat-files/indices/day-aggregates/cboe-cccy.md",
+    "https://massive.com/docs/flat-files/indices/day-aggregates/cboe-cgi.md",
+    "https://massive.com/docs/flat-files/indices/day-aggregates/cboe-ftse.md",
+    "https://massive.com/docs/flat-files/indices/day-aggregates/cboe-inav.md",
+    "https://massive.com/docs/flat-files/indices/day-aggregates/cboe-main.md",
+    "https://massive.com/docs/flat-files/indices/day-aggregates/cboe-msci.md",
+    "https://massive.com/docs/flat-files/indices/day-aggregates/cboe-mstar.md",
+    "https://massive.com/docs/flat-files/indices/day-aggregates/cme-dow-jones.md",
     "https://massive.com/docs/flat-files/indices/day-aggregates/nasdaq-gids.md"
-   ],
-   "us_indices_cme_dow_jones/day_aggs_v1": [
-    "https://massive.com/docs/flat-files/indices/day-aggregates/cme-dow-jones.md"
    ],
    "us_indices/minute_aggs_v1": [
     "https://massive.com/docs/flat-files/indices/minute-aggregates/all-feeds.md"
    ],
-   "us_indices_cboe_main/minute_aggs_v1": [
-    "https://massive.com/docs/flat-files/indices/minute-aggregates/cboe-main.md"
-   ],
-   "us_indices_cboe_cgi/minute_aggs_v1": [
-    "https://massive.com/docs/flat-files/indices/minute-aggregates/cboe-cgi.md"
-   ],
-   "us_indices_cboe_ftse/minute_aggs_v1": [
-    "https://massive.com/docs/flat-files/indices/minute-aggregates/cboe-ftse.md"
-   ],
-   "us_indices_cboe_msci/minute_aggs_v1": [
-    "https://massive.com/docs/flat-files/indices/minute-aggregates/cboe-msci.md"
-   ],
-   "us_indices_cboe_cccy/minute_aggs_v1": [
-    "https://massive.com/docs/flat-files/indices/minute-aggregates/cboe-cccy.md"
-   ],
-   "us_indices_cboe_inav/minute_aggs_v1": [
-    "https://massive.com/docs/flat-files/indices/minute-aggregates/cboe-inav.md"
-   ],
-   "us_indices_cboe_mstar/minute_aggs_v1": [
-    "https://massive.com/docs/flat-files/indices/minute-aggregates/cboe-mstar.md"
-   ],
-   "us_indices_nasdaq_gids/minute_aggs_v1": [
+   "us_indices_{feed}/minute_aggs_v1": [
+    "https://massive.com/docs/flat-files/indices/minute-aggregates/cboe-cccy.md",
+    "https://massive.com/docs/flat-files/indices/minute-aggregates/cboe-cgi.md",
+    "https://massive.com/docs/flat-files/indices/minute-aggregates/cboe-ftse.md",
+    "https://massive.com/docs/flat-files/indices/minute-aggregates/cboe-inav.md",
+    "https://massive.com/docs/flat-files/indices/minute-aggregates/cboe-main.md",
+    "https://massive.com/docs/flat-files/indices/minute-aggregates/cboe-msci.md",
+    "https://massive.com/docs/flat-files/indices/minute-aggregates/cboe-mstar.md",
+    "https://massive.com/docs/flat-files/indices/minute-aggregates/cme-dow-jones.md",
     "https://massive.com/docs/flat-files/indices/minute-aggregates/nasdaq-gids.md"
-   ],
-   "us_indices_cme_dow_jones/minute_aggs_v1": [
-    "https://massive.com/docs/flat-files/indices/minute-aggregates/cme-dow-jones.md"
    ],
    "us_indices/values_v1": [
     "https://massive.com/docs/flat-files/indices/values/all-feeds.md"
    ],
-   "us_indices_cboe_main/values_v1": [
-    "https://massive.com/docs/flat-files/indices/values/cboe-main.md"
-   ],
-   "us_indices_cboe_cgi/values_v1": [
-    "https://massive.com/docs/flat-files/indices/values/cboe-cgi.md"
-   ],
-   "us_indices_cboe_ftse/values_v1": [
-    "https://massive.com/docs/flat-files/indices/values/cboe-ftse.md"
-   ],
-   "us_indices_cboe_msci/values_v1": [
-    "https://massive.com/docs/flat-files/indices/values/cboe-msci.md"
-   ],
-   "us_indices_cboe_cccy/values_v1": [
-    "https://massive.com/docs/flat-files/indices/values/cboe-cccy.md"
-   ],
-   "us_indices_cboe_inav/values_v1": [
-    "https://massive.com/docs/flat-files/indices/values/cboe-inav.md"
-   ],
-   "us_indices_cboe_mstar/values_v1": [
-    "https://massive.com/docs/flat-files/indices/values/cboe-mstar.md"
-   ],
-   "us_indices_nasdaq_gids/values_v1": [
+   "us_indices_{feed}/values_v1": [
+    "https://massive.com/docs/flat-files/indices/values/cboe-cccy.md",
+    "https://massive.com/docs/flat-files/indices/values/cboe-cgi.md",
+    "https://massive.com/docs/flat-files/indices/values/cboe-ftse.md",
+    "https://massive.com/docs/flat-files/indices/values/cboe-inav.md",
+    "https://massive.com/docs/flat-files/indices/values/cboe-main.md",
+    "https://massive.com/docs/flat-files/indices/values/cboe-msci.md",
+    "https://massive.com/docs/flat-files/indices/values/cboe-mstar.md",
+    "https://massive.com/docs/flat-files/indices/values/cme-dow-jones.md",
     "https://massive.com/docs/flat-files/indices/values/nasdaq-gids.md"
-   ],
-   "us_indices_cme_dow_jones/values_v1": [
-    "https://massive.com/docs/flat-files/indices/values/cme-dow-jones.md"
    ],
    "us_options_opra/day_aggs_v1": [
     "https://massive.com/docs/flat-files/options/day-aggregates.md"
@@ -3201,76 +3153,12 @@
     "ticker": "The exchange symbol that this item is traded under.",
     "window_start": "The Unix nanosecond timestamp for the start of the aggregate window."
    },
-   "us_indices_cboe_main/day_aggs_v1": {
-    "ticker": "The exchange symbol that this item is traded under.",
+   "us_indices_{feed}/day_aggs_v1": {
     "open": "The open price for the symbol in the given time period.",
-    "close": "The close price for the symbol in the given time period.",
     "high": "The highest price for the symbol in the given time period.",
     "low": "The lowest price for the symbol in the given time period.",
-    "window_start": "The Unix nanosecond timestamp for the start of the aggregate window."
-   },
-   "us_indices_cboe_cgi/day_aggs_v1": {
-    "ticker": "The exchange symbol that this item is traded under.",
-    "open": "The open price for the symbol in the given time period.",
     "close": "The close price for the symbol in the given time period.",
-    "high": "The highest price for the symbol in the given time period.",
-    "low": "The lowest price for the symbol in the given time period.",
-    "window_start": "The Unix nanosecond timestamp for the start of the aggregate window."
-   },
-   "us_indices_cboe_ftse/day_aggs_v1": {
     "ticker": "The exchange symbol that this item is traded under.",
-    "open": "The open price for the symbol in the given time period.",
-    "close": "The close price for the symbol in the given time period.",
-    "high": "The highest price for the symbol in the given time period.",
-    "low": "The lowest price for the symbol in the given time period.",
-    "window_start": "The Unix nanosecond timestamp for the start of the aggregate window."
-   },
-   "us_indices_cboe_msci/day_aggs_v1": {
-    "ticker": "The exchange symbol that this item is traded under.",
-    "open": "The open price for the symbol in the given time period.",
-    "close": "The close price for the symbol in the given time period.",
-    "high": "The highest price for the symbol in the given time period.",
-    "low": "The lowest price for the symbol in the given time period.",
-    "window_start": "The Unix nanosecond timestamp for the start of the aggregate window."
-   },
-   "us_indices_cboe_cccy/day_aggs_v1": {
-    "ticker": "The exchange symbol that this item is traded under.",
-    "open": "The open price for the symbol in the given time period.",
-    "close": "The close price for the symbol in the given time period.",
-    "high": "The highest price for the symbol in the given time period.",
-    "low": "The lowest price for the symbol in the given time period.",
-    "window_start": "The Unix nanosecond timestamp for the start of the aggregate window."
-   },
-   "us_indices_cboe_inav/day_aggs_v1": {
-    "ticker": "The exchange symbol that this item is traded under.",
-    "open": "The open price for the symbol in the given time period.",
-    "close": "The close price for the symbol in the given time period.",
-    "high": "The highest price for the symbol in the given time period.",
-    "low": "The lowest price for the symbol in the given time period.",
-    "window_start": "The Unix nanosecond timestamp for the start of the aggregate window."
-   },
-   "us_indices_cboe_mstar/day_aggs_v1": {
-    "ticker": "The exchange symbol that this item is traded under.",
-    "open": "The open price for the symbol in the given time period.",
-    "close": "The close price for the symbol in the given time period.",
-    "high": "The highest price for the symbol in the given time period.",
-    "low": "The lowest price for the symbol in the given time period.",
-    "window_start": "The Unix nanosecond timestamp for the start of the aggregate window."
-   },
-   "us_indices_nasdaq_gids/day_aggs_v1": {
-    "ticker": "The exchange symbol that this item is traded under.",
-    "open": "The open price for the symbol in the given time period.",
-    "close": "The close price for the symbol in the given time period.",
-    "high": "The highest price for the symbol in the given time period.",
-    "low": "The lowest price for the symbol in the given time period.",
-    "window_start": "The Unix nanosecond timestamp for the start of the aggregate window."
-   },
-   "us_indices_cme_dow_jones/day_aggs_v1": {
-    "ticker": "The exchange symbol that this item is traded under.",
-    "open": "The open price for the symbol in the given time period.",
-    "close": "The close price for the symbol in the given time period.",
-    "high": "The highest price for the symbol in the given time period.",
-    "low": "The lowest price for the symbol in the given time period.",
     "window_start": "The Unix nanosecond timestamp for the start of the aggregate window."
    },
    "us_indices/minute_aggs_v1": {
@@ -3281,76 +3169,12 @@
     "ticker": "The exchange symbol that this item is traded under.",
     "window_start": "The Unix nanosecond timestamp for the start of the aggregate window."
    },
-   "us_indices_cboe_main/minute_aggs_v1": {
-    "ticker": "The exchange symbol that this item is traded under.",
+   "us_indices_{feed}/minute_aggs_v1": {
     "open": "The open price for the symbol in the given time period.",
-    "close": "The close price for the symbol in the given time period.",
     "high": "The highest price for the symbol in the given time period.",
     "low": "The lowest price for the symbol in the given time period.",
-    "window_start": "The Unix nanosecond timestamp for the start of the aggregate window."
-   },
-   "us_indices_cboe_cgi/minute_aggs_v1": {
-    "ticker": "The exchange symbol that this item is traded under.",
-    "open": "The open price for the symbol in the given time period.",
     "close": "The close price for the symbol in the given time period.",
-    "high": "The highest price for the symbol in the given time period.",
-    "low": "The lowest price for the symbol in the given time period.",
-    "window_start": "The Unix nanosecond timestamp for the start of the aggregate window."
-   },
-   "us_indices_cboe_ftse/minute_aggs_v1": {
     "ticker": "The exchange symbol that this item is traded under.",
-    "open": "The open price for the symbol in the given time period.",
-    "close": "The close price for the symbol in the given time period.",
-    "high": "The highest price for the symbol in the given time period.",
-    "low": "The lowest price for the symbol in the given time period.",
-    "window_start": "The Unix nanosecond timestamp for the start of the aggregate window."
-   },
-   "us_indices_cboe_msci/minute_aggs_v1": {
-    "ticker": "The exchange symbol that this item is traded under.",
-    "open": "The open price for the symbol in the given time period.",
-    "close": "The close price for the symbol in the given time period.",
-    "high": "The highest price for the symbol in the given time period.",
-    "low": "The lowest price for the symbol in the given time period.",
-    "window_start": "The Unix nanosecond timestamp for the start of the aggregate window."
-   },
-   "us_indices_cboe_cccy/minute_aggs_v1": {
-    "ticker": "The exchange symbol that this item is traded under.",
-    "open": "The open price for the symbol in the given time period.",
-    "close": "The close price for the symbol in the given time period.",
-    "high": "The highest price for the symbol in the given time period.",
-    "low": "The lowest price for the symbol in the given time period.",
-    "window_start": "The Unix nanosecond timestamp for the start of the aggregate window."
-   },
-   "us_indices_cboe_inav/minute_aggs_v1": {
-    "ticker": "The exchange symbol that this item is traded under.",
-    "open": "The open price for the symbol in the given time period.",
-    "close": "The close price for the symbol in the given time period.",
-    "high": "The highest price for the symbol in the given time period.",
-    "low": "The lowest price for the symbol in the given time period.",
-    "window_start": "The Unix nanosecond timestamp for the start of the aggregate window."
-   },
-   "us_indices_cboe_mstar/minute_aggs_v1": {
-    "ticker": "The exchange symbol that this item is traded under.",
-    "open": "The open price for the symbol in the given time period.",
-    "close": "The close price for the symbol in the given time period.",
-    "high": "The highest price for the symbol in the given time period.",
-    "low": "The lowest price for the symbol in the given time period.",
-    "window_start": "The Unix nanosecond timestamp for the start of the aggregate window."
-   },
-   "us_indices_nasdaq_gids/minute_aggs_v1": {
-    "ticker": "The exchange symbol that this item is traded under.",
-    "open": "The open price for the symbol in the given time period.",
-    "close": "The close price for the symbol in the given time period.",
-    "high": "The highest price for the symbol in the given time period.",
-    "low": "The lowest price for the symbol in the given time period.",
-    "window_start": "The Unix nanosecond timestamp for the start of the aggregate window."
-   },
-   "us_indices_cme_dow_jones/minute_aggs_v1": {
-    "ticker": "The exchange symbol that this item is traded under.",
-    "open": "The open price for the symbol in the given time period.",
-    "close": "The close price for the symbol in the given time period.",
-    "high": "The highest price for the symbol in the given time period.",
-    "low": "The lowest price for the symbol in the given time period.",
     "window_start": "The Unix nanosecond timestamp for the start of the aggregate window."
    },
    "us_indices/values_v1": {
@@ -3358,49 +3182,9 @@
     "ticker": "The exchange symbol that this item is traded under.",
     "timestamp": "The timestamp in Unix MS."
    },
-   "us_indices_cboe_main/values_v1": {
-    "ticker": "The exchange symbol that this item is traded under.",
+   "us_indices_{feed}/values_v1": {
     "value": "The value of the index.",
-    "timestamp": "The timestamp in Unix MS."
-   },
-   "us_indices_cboe_cgi/values_v1": {
     "ticker": "The exchange symbol that this item is traded under.",
-    "value": "The value of the index.",
-    "timestamp": "The timestamp in Unix MS."
-   },
-   "us_indices_cboe_ftse/values_v1": {
-    "ticker": "The exchange symbol that this item is traded under.",
-    "value": "The value of the index.",
-    "timestamp": "The timestamp in Unix MS."
-   },
-   "us_indices_cboe_msci/values_v1": {
-    "ticker": "The exchange symbol that this item is traded under.",
-    "value": "The value of the index.",
-    "timestamp": "The timestamp in Unix MS."
-   },
-   "us_indices_cboe_cccy/values_v1": {
-    "ticker": "The exchange symbol that this item is traded under.",
-    "value": "The value of the index.",
-    "timestamp": "The timestamp in Unix MS."
-   },
-   "us_indices_cboe_inav/values_v1": {
-    "ticker": "The exchange symbol that this item is traded under.",
-    "value": "The value of the index.",
-    "timestamp": "The timestamp in Unix MS."
-   },
-   "us_indices_cboe_mstar/values_v1": {
-    "ticker": "The exchange symbol that this item is traded under.",
-    "value": "The value of the index.",
-    "timestamp": "The timestamp in Unix MS."
-   },
-   "us_indices_nasdaq_gids/values_v1": {
-    "ticker": "The exchange symbol that this item is traded under.",
-    "value": "The value of the index.",
-    "timestamp": "The timestamp in Unix MS."
-   },
-   "us_indices_cme_dow_jones/values_v1": {
-    "ticker": "The exchange symbol that this item is traded under.",
-    "value": "The value of the index.",
     "timestamp": "The timestamp in Unix MS."
    },
    "us_options_opra/day_aggs_v1": {

@@ -63,6 +63,7 @@ NO_HAND = HandInput(
     shared_descriptions={},
     transport_only={},
     venues={},
+    index_feeds={},
     undeclared_fields={},
     optional_fields={},
     ignored_keys=(),

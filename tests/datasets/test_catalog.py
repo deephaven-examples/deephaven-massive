@@ -134,9 +134,11 @@ INDEX_VALUES = DatasetSpec(
     kind="values",
     channels={NotBars.ANY: "V"},
     flat_file_prefixes={NotBars.ANY: "us_indices/values_v1"},
+    feed_file_prefixes={NotBars.ANY: "us_indices_{feed}/values_v1"},
     keys={
         (W, "indices/V"): keys("Ticker", "Timestamp"),
         (F, "us_indices/values_v1"): keys("Ticker", "Timestamp"),
+        (F, "us_indices_{feed}/values_v1"): keys("Ticker", "Timestamp"),
     },
 )
 FOREX_LAST_QUOTE = DatasetSpec(
@@ -581,6 +583,20 @@ def test_flat_files_declare_symbol_and_time_from_their_own_columns() -> None:
         dataclasses.replace(
             STOCK_TRADES, keys={**STOCK_TRADES.keys, prefix: keys(request("x"), "SipTimestamp")}
         )
+
+
+def test_feed_files_match_the_combined_files() -> None:
+    # A call that names feeds must find a file wherever the combined files have one, and its
+    # reads filter on the same key columns.
+    with pytest.raises(ValueError, match=r"must have the keys of flat_file_prefixes$"):
+        dataclasses.replace(
+            INDEX_VALUES,
+            flat_file_prefixes={},
+            keys={k: v for k, v in INDEX_VALUES.keys.items() if k != (F, "us_indices/values_v1")},
+        )
+    prefix = (F, "us_indices_{feed}/values_v1")
+    with pytest.raises(ValueError, match=r"us_indices_\{feed\}/values_v1 must declare the \["):
+        dataclasses.replace(INDEX_VALUES, keys={**INDEX_VALUES.keys, prefix: keys("Ticker")})
 
 
 def test_futures_flat_files_declare_their_session() -> None:
@@ -1375,23 +1391,6 @@ class Deferral:
 
 
 DEFERRED: Mapping[tuple[Transport, str], Deferral] = {
-    **{
-        (Transport.FLAT_FILES, f"us_indices_{feed}/{files}"): Deferral(
-            "One feed of the index files; needs an argument that picks the feeds.", 921
-        )
-        for feed in (
-            "cboe_cccy",
-            "cboe_cgi",
-            "cboe_ftse",
-            "cboe_inav",
-            "cboe_main",
-            "cboe_msci",
-            "cboe_mstar",
-            "cme_dow_jones",
-            "nasdaq_gids",
-        )
-        for files in ("values_v1", "minute_aggs_v1", "day_aggs_v1")
-    },
     **{
         (Transport.REST, f"/benzinga/v1/{path}"): Deferral(
             "Benzinga's conference calls; needs a new dataset.", 923

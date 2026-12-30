@@ -47,6 +47,7 @@ _PREFIX_CLASSES = {
     "global_forex": dm.AssetClass.FOREX,
     "us_futures_{venue}": dm.AssetClass.FUTURES,
     "us_indices": dm.AssetClass.INDICES,
+    "us_indices_{feed}": dm.AssetClass.INDICES,
     "us_options_opra": dm.AssetClass.OPTIONS,
     "us_stocks_sip": dm.AssetClass.STOCKS,
 }
@@ -161,9 +162,10 @@ def test_ticker_spellings_of_every_flat_file(
     """How each flat file spells its tickers, beside REST's canonical forms.
 
     Reads the first block of every flat-file prefix for the most recent published Monday (futures
-    from `cme`) and records the first tickers of each, any header the generated schema lacks, and
-    Massive's refusal of each prefix it refuses. The crypto and forex files spell pairs with a dash
-    (`X:BTC-USD`, `C:EUR-USD`) and the library reads each row's ticker into its canonical form.
+    from `cme`, the index files of one feed from `cboe_main`) and records the first tickers of
+    each, any header the generated schema lacks, and Massive's refusal of each prefix it refuses.
+    The crypto and forex files spell pairs with a dash (`X:BTC-USD`, `C:EUR-USD`) and the library
+    reads each row's ticker into its canonical form.
     Passes when at least one file was read and the library reads every recorded ticker of each
     file (futures as written); a spelling it cannot read must join the symbol's wire spellings
     before symbol filters match those rows. Skips, quoting Massive's first refusal, when Massive
@@ -174,9 +176,9 @@ def test_ticker_spellings_of_every_flat_file(
     refused: list[str] = []
     failed: list[str] = []
     for prefix in sources(Transport.FLAT_FILES):
-        venue = "cme" if "{venue}" in prefix else None
+        part = "cme" if "{venue}" in prefix else "cboe_main" if "{feed}" in prefix else None
         try:
-            result = flat_file_head(prefix, recent_monday, venue)
+            result = flat_file_head(prefix, recent_monday, part)
         except WireEntitlementError as error:
             refused.append(refusals.refusal_line(error))
             evidence(f"{prefix}: refused: {refused[-1]}")

@@ -1390,14 +1390,7 @@ class Deferral:
     issue: int
 
 
-DEFERRED: Mapping[tuple[Transport, str], Deferral] = {
-    **{
-        (Transport.REST, f"/benzinga/v1/{path}"): Deferral(
-            "Benzinga's conference calls; needs a new dataset.", 923
-        )
-        for path in ("calls", "live-transcripts", "transcripts")
-    },
-}
+DEFERRED: Mapping[tuple[Transport, str], Deferral] = {}
 """Generated sources no dataset reads yet, by `(transport, source key)`.
 
 A source key is the generated key the catalog uses: a REST path template, a WebSocket

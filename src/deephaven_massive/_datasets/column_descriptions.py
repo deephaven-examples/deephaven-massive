@@ -155,6 +155,19 @@ _KEPT_STAMP: Final = (
 )
 """What happens to a bar whose stamp the library does not expect, said on `TimestampStart`."""
 
+_STOCK_EVENING: Final = (
+    "From 2026-12-07 a stock trading day runs from 21:00 New York time on the evening before to "
+    "20:00. A stock bar of a day or longer holds the trades of whole trading days, so Tuesday's "
+    "bar starts at 00:00 on Tuesday but includes Monday's trades from 21:00."
+)
+"""Which evening trades a stock bar holds, said on its `TimestampStart`."""
+
+_STOCK_ONE_DAY: Final = (
+    "From 2026-12-07 the {row} counts the trades from 21:00 New York time on the evening before "
+    "its day to 20:00 on its day."
+)
+"""Which evening trades a row of one stock trading day holds, `{row}` naming the row."""
+
 _ANY_ZONE: Final = (
     "A summary whose `IsUtc` is false covers its date's day in a zone Massive does not name, "
     "so its window is the widest that day has in any zone: from 14 hours before 00:00 UTC of "
@@ -214,7 +227,8 @@ def _date_sentence(spec: DatasetSpec) -> str:
     times = spec.times
     if times is RowTimes.DAY:
         zone = "Chicago" if spec.asset_class is AssetClass.INDICES else zone
-        return f"The day the summary covers, as ISO yyyy-MM-dd text: a {zone} calendar day."
+        kind = "trading" if spec.asset_class is AssetClass.STOCKS else "calendar"
+        return f"The day the summary covers, as ISO yyyy-MM-dd text: a {zone} {kind} day."
     if spec.asset_class is AssetClass.FUTURES:
         if times is RowTimes.TICK:
             return (
@@ -272,10 +286,14 @@ def _start_sentence(spec: DatasetSpec) -> str:
                 f"{_INDEX_MIDNIGHT} of `Date`, where the index day bar of that date starts. "
                 f"{_CHICAGO_DAYS}"
             )
-        utc = f" {_ANY_ZONE}" if spec.asset_class is AssetClass.CRYPTO else ""
+        note = ""
+        if spec.asset_class is AssetClass.CRYPTO:
+            note = f" {_ANY_ZONE}"
+        elif spec.asset_class is AssetClass.STOCKS:
+            note = f" {_STOCK_ONE_DAY.format(row='summary')}"
         return (
             "The start of the day the summary covers, as an Instant: 00:00 "
-            f"{_ZONE_CLOCKS[str(zone)]} of `Date`.{utc}"
+            f"{_ZONE_CLOCKS[str(zone)]} of `Date`.{note}"
         )
     if spec.asset_class is AssetClass.FUTURES:
         return "The start of the bar's window, as an Instant: Massive's own window start."
@@ -284,7 +302,7 @@ def _start_sentence(spec: DatasetSpec) -> str:
             "The start of the bar the value is computed at, as an Instant. A bar of a day or "
             "longer starts at 00:00 of its window's first day in the day zone of the symbol's "
             f"class (UTC for forex and crypto, New York otherwise), or for an index at "
-            f"{_INDEX_MIDNIGHT}, where Massive stamps it. {_KEPT_STAMP}"
+            f"{_INDEX_MIDNIGHT}, where Massive stamps it. {_STOCK_EVENING} {_KEPT_STAMP}"
         )
     first = (
         "a week's Monday, a month's, quarter's, or year's first weekday"
@@ -298,11 +316,15 @@ def _start_sentence(spec: DatasetSpec) -> str:
             f"{_CHICAGO_DAYS} {_KEPT_STAMP} Every other stamp, as each source sends it (quoted "
             "next), is moved there."
         )
+    evening = ""
+    if spec.asset_class is AssetClass.STOCKS:
+        # Only `bars()` has bars longer than a day: `previous_day_bar()` holds one day's.
+        evening = f" {_STOCK_EVENING if spec.is_bars else _STOCK_ONE_DAY.format(row='bar')}"
     return (
         "The start of the bar's window, as an Instant. A bar of a day or longer starts at "
         f"00:00 {_ZONE_CLOCKS[zone]} of its window's first day ({first}), whichever source "
-        f"serves it. {_KEPT_STAMP} Every other stamp, as each source sends it (quoted next), "
-        "is moved there."
+        f"serves it.{evening} {_KEPT_STAMP} Every other stamp, as each source sends "
+        "it (quoted next), is moved there."
     )
 
 

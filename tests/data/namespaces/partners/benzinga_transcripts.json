@@ -1,0 +1,97 @@
+{
+  "count": 2,
+  "request_id": 1,
+  "results": [
+    {
+      "benzinga_call_id": "6a0000000000000000000001",
+      "benzinga_transcript_id": "00000000-0000-4000-8000-000000000001",
+      "call_title": "Example Corp Q3 2026 Earnings Call",
+      "company_name": "Example Corp",
+      "confidence_score": 0.95,
+      "created": "2026-11-06T12:00:00Z",
+      "description": "Example Corp third quarter 2026 results.",
+      "duration": 58,
+      "end_time": "2026-11-13T15:58:20Z",
+      "exchange": "NASDAQ",
+      "fiscal_period": "Q3",
+      "fiscal_year": 2026,
+      "headline": "Example Corp reports higher quarterly revenue and raises full-year guidance.",
+      "language": "en-US",
+      "last_updated": "2026-11-13T16:05:12Z",
+      "segments": [
+        {
+          "confidence": 0.97,
+          "end_time": "6480",
+          "segment_id": 0,
+          "sentiment": 0.5,
+          "speaker": "Operator",
+          "start_time": "160",
+          "text": "Good morning and welcome to the Example Corp third quarter call."
+        },
+        {
+          "confidence": 0.95,
+          "end_time": "12040",
+          "segment_id": 1,
+          "sentiment": 0.8,
+          "speaker": "Jane Doe",
+          "start_time": "6720",
+          "text": "Revenue grew in every region..."
+        }
+      ],
+      "start_time": "2026-11-13T15:00:00Z",
+      "status": "completed",
+      "summary": "Example Corp reported higher third quarter revenue, with growth in every region.\nThe company raised its full-year guidance.",
+      "summary_sentiment": 0.8,
+      "ticker": "EXMP",
+      "transcript_text": "Good morning and welcome to the Example Corp third quarter call. Revenue grew in every region...",
+      "transcription_mode": "non_live",
+      "webcast_url": "https://example.com/webcast/exmp-q3-2026"
+    },
+    {
+      "benzinga_call_id": "6a0000000000000000000001",
+      "benzinga_transcript_id": "00000000-0000-4000-8000-000000000001",
+      "call_title": "Example Corp Q3 2026 Earnings Call",
+      "company_name": "Example Corp",
+      "confidence_score": 0.95,
+      "created": "2026-11-06T12:00:00Z",
+      "description": "Example Corp third quarter 2026 results.",
+      "duration": 58,
+      "end_time": "2026-11-13T15:58:20Z",
+      "exchange": "NASDAQ",
+      "fiscal_period": "Q3",
+      "fiscal_year": 2026,
+      "headline": "Example Corp reports higher quarterly revenue and raises full-year guidance.",
+      "language": "en-US",
+      "last_updated": "2026-11-13T16:05:12Z",
+      "segments": [
+        {
+          "confidence": 0.97,
+          "end_time": "6480",
+          "segment_id": 0,
+          "sentiment": 0.5,
+          "speaker": "Operator",
+          "start_time": "160",
+          "text": "Good morning and welcome to the Example Corp third quarter call."
+        },
+        {
+          "confidence": 0.95,
+          "end_time": "12040",
+          "segment_id": 1,
+          "sentiment": 0.8,
+          "speaker": "Jane Doe",
+          "start_time": "6720",
+          "text": "Revenue grew in every region..."
+        }
+      ],
+      "start_time": "2026-11-13T15:00:00Z",
+      "status": "completed",
+      "summary": "Example Corp reported higher third quarter revenue, with growth in every region.\nThe company raised its full-year guidance.",
+      "summary_sentiment": 0.8,
+      "ticker": "EXMP",
+      "transcript_text": "Good morning and welcome to the Example Corp third quarter call. Revenue grew in every region...",
+      "transcription_mode": "live",
+      "webcast_url": "https://example.com/webcast/exmp-q3-2026"
+    }
+  ],
+  "status": "OK"
+}

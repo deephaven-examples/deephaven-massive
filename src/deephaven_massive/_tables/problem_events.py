@@ -235,6 +235,8 @@ CAUSES: Final[Mapping[ProblemCause, CauseTraits]] = MappingProxyType(
             summary="Massive sent a row with a value the library can't read as its column's type. "
             "The row is left out.",
             fix="`Detail` gives what Massive sent and why, for a report to Massive. "
+            "If `Detail` says no bar shows the first trading day of the range, don't report it. "
+            "Start the range on a day the stock traded. "
             "To quiet it or fail the table, set `unconvertible_values` in "
             "[`on_error`](configuration.md#on-error).",
         ),

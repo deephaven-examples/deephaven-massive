@@ -24,7 +24,7 @@ A linked argument follows its rule under [shared arguments](README.md#shared-arg
 | [`symbols`](README.md#symbols) | Indices with the `I:` prefix, or `dm.ALL` for every index. `history()` reads `dm.ALL` from the minute and day flat files. |
 | [`timespan`](README.md#timespan) | The bar's unit. Massive refuses `dm.Timespan.SESSION`, a futures unit. |
 | [`multiplier`](README.md#multiplier) | Units per bar. |
-| [`feeds`](README.md#feeds) | The providers' feeds whose own flat files `history()` reads, for one-minute and one-day bars. `history()` of any other bars raises `ValueError` with it. Left out, a flat-file read takes Massive's combined files, which hold every feed. |
+| [`feeds`](README.md#feeds) | The providers' feeds whose own flat files `history()` reads, for one-minute and one-day bars. With `feeds`, `history()` of any other bars raises `ValueError`. Left out, a flat-file read takes Massive's combined files, which hold every feed. |
 | [`on_error`](README.md#on_error) | What a bad symbol or row does in this call (`dm.ErrorPolicy`). None, the default, takes each cause from the session's `MassiveConfig.on_error`. |
 
 ## Plans

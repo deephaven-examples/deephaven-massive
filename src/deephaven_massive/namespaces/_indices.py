@@ -282,8 +282,8 @@ class IndicesNamespace(Namespace):
             timespan: The bar's unit. Massive refuses `dm.Timespan.SESSION`, a futures unit.
             multiplier: Units per bar.
             feeds: The providers' feeds whose own flat files `history()` reads, for one-minute and
-                one-day bars. `history()` of any other bars raises `ValueError` with it. Left out,
-                a flat-file read takes Massive's combined files, which hold every feed.
+                one-day bars. With `feeds`, `history()` of any other bars raises `ValueError`.
+                Left out, a flat-file read takes Massive's combined files, which hold every feed.
             on_error: What a bad symbol or row does in this call (`dm.ErrorPolicy`). None,
                 the default, takes each cause from the session's `MassiveConfig.on_error`.
 

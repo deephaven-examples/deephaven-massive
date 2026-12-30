@@ -185,7 +185,9 @@ class ErrorPolicy:
             - a value of another type, or a whole number that a `double` column would round;
             - a time outside 1990 to 2100 in any column but the row's own time;
             - the start of a bar of a day or longer stamped at a time Massive isn't known to
-              use.
+              use;
+            - the start of a stock bar of several days whose dates Massive's time doesn't show,
+              such as in a range that starts on a market holiday.
 
             In those other columns a time of 0 is a null, as Massive means it, and the row is
             kept.

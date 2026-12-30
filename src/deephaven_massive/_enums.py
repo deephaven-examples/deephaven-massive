@@ -19,7 +19,7 @@ class of a dataset whose symbols span classes, each read from its prefix; and `N
 plain `Enum` too (so it never equals a `Timespan` value), whose one member `ANY` keys the one
 WebSocket channel and flat-file prefix of a dataset that is not bars.
 
-The twenty public enums are re-exported by `deephaven_massive/__init__.py`; this module is
+The twenty-one public enums are re-exported by `deephaven_massive/__init__.py`; this module is
 private. `subscription_of` maps an asset class to the subscription that covers it.
 """
 
@@ -38,6 +38,7 @@ __all__ = [
     "Direction",
     "FuturesVenue",
     "HistorySource",
+    "IndexFeed",
     "IndexPrefix",
     "Locale",
     "Market",
@@ -239,6 +240,34 @@ class FuturesVenue(StrEnum):
     CBOT = "cbot"
     NYMEX = "nymex"
     COMEX = "comex"
+
+
+class IndexFeed(StrEnum):
+    """A provider's feed of indices, which picks the flat files an index `history()` reads.
+
+    The `feeds` argument of `m.indices.values()` and `m.indices.bars()` takes a set of members.
+    Left out, a flat-file read takes Massive's combined files, which hold every feed. With it,
+    `history()` reads only those feeds' files, never REST. Streams cover every feed.
+    Massive's flat-file overview lists the feeds:
+    https://massive.com/docs/flat-files/indices/overview.
+
+    Example:
+        ::
+
+            import deephaven_massive as dm
+
+            assert dm.IndexFeed("cboe_main") is dm.IndexFeed.CBOE_MAIN
+    """
+
+    CBOE_CCCY = "cboe_cccy"
+    CBOE_CGI = "cboe_cgi"
+    CBOE_FTSE = "cboe_ftse"
+    CBOE_INAV = "cboe_inav"
+    CBOE_MAIN = "cboe_main"
+    CBOE_MSCI = "cboe_msci"
+    CBOE_MSTAR = "cboe_mstar"
+    CME_DOW_JONES = "cme_dow_jones"
+    NASDAQ_GIDS = "nasdaq_gids"
 
 
 class Direction(StrEnum):

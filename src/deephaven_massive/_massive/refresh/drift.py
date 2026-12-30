@@ -56,7 +56,7 @@ from typing import TYPE_CHECKING, Final
 
 from deephaven_massive._massive.flatfiles.client import FlatFileClient
 from deephaven_massive._massive.refresh import docs, fetch, generate, knowledge_base, ws_sources
-from deephaven_massive._massive.refresh.flat_file_sources import venue_template
+from deephaven_massive._massive.refresh.flat_file_sources import folded_names, folded_template
 from deephaven_massive._massive.refresh.gates import Gate, Problem, RefreshError
 from deephaven_massive._massive.refresh.hand_input import HandInput
 from deephaven_massive._massive.refresh.snapshot import OPENAPI, WEBSOCKET, Snapshot
@@ -574,7 +574,7 @@ def _unaccounted(
                 detail="documented, but neither generated nor excluded",
             )
     rows = _overview_rows(after)
-    templates = {venue_template(prefix, list(hand.venues))[0] for _, prefix in rows}
+    templates = {folded_template(prefix, folded_names(hand))[0] for _, prefix in rows}
     for template in sorted(templates - committed.flat_files - excluded[Transport.FLAT_FILES]):
         yield Drift(
             section=Section.UNACCOUNTED,
@@ -763,8 +763,8 @@ def unnamed_prefixes(
     """Find the bucket's top-level prefixes that nothing names.
 
     A prefix is named when it is the first segment of a prefix a live overview row names, of
-    a committed flat-file source, or of a flat-file exclusion, with each `{venue}` template
-    filled with every venue.
+    a committed flat-file source, or of a flat-file exclusion, with each `{venue}` and
+    `{feed}` template filled with every venue and index feed.
 
     Args:
         prefixes: The bucket's top-level prefixes (`FlatFileClient.prefixes`).
@@ -778,10 +778,12 @@ def unnamed_prefixes(
     known = [prefix for _, prefix in _overview_rows(after)]
     known += committed.flat_files
     known += [e.item for e in hand.exclusions if e.kind is Transport.FLAT_FILES]
-    named = {
-        prefix.partition("/")[0].replace("{venue}", venue)
-        for prefix in known
-        for venue in (*hand.venues, "")
+    heads = {prefix.partition("/")[0] for prefix in known}
+    named = heads | {
+        head.replace(placeholder, name)
+        for head in heads
+        for placeholder, names in folded_names(hand).items()
+        for name in names
     }
     return _ordered(
         Drift(

@@ -222,6 +222,26 @@ def test_the_real_pages_show_massives_plan_tables() -> None:
     )
 
 
+def test_the_real_index_pages_show_the_feeds_files_in_one_column() -> None:
+    values = rendered()["indices.values.md"]
+    assert (
+        "| Plan | Values - All Feeds (flat files) | Value (WebSocket) | "
+        "Values - By Feed (flat files) |\n" in values
+    )
+    # One text when every feed's page agrees, else each text with its feeds.
+    plans = [line for line in values.splitlines() if line.startswith("| Indices Advanced |")]
+    assert plans == [
+        "| Indices Advanced | End-of-day, All history | Real-time | End-of-day, All history |"
+    ]
+    assert (
+        "| Cboe MSCI Feed (Real-Time) |  | Real-time | End-of-day, All history: Cboe MSCI |\n"
+        in values
+    )
+    bars = rendered()["indices.bars.md"]
+    by_feed = "Day Aggregates - By Feed (flat files) | Minute Aggregates - By Feed (flat files) |"
+    assert by_feed in bars
+
+
 def test_the_wire_columns_follow_the_order_of_every_supplied_by() -> None:
     # The page orders the wire-field columns by transport; every column of the real catalog
     # lists its transports in that same order.

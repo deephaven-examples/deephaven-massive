@@ -35,6 +35,7 @@ EXPECTED_EXPORTS = [
     "Timespan",
     "PollMode",
     "HistorySource",
+    "IndexFeed",
     "Reread",
     "FuturesVenue",
     "Direction",
@@ -79,7 +80,7 @@ def test_version_is_the_installed_distribution_version() -> None:
 
 
 def test_all_is_exactly_the_public_api() -> None:
-    assert len(EXPECTED_EXPORTS) == 50
+    assert len(EXPECTED_EXPORTS) == 51
     assert sorted(dm.__all__) == sorted(EXPECTED_EXPORTS)
 
 
@@ -113,13 +114,13 @@ def test_the_argument_aliases_are_the_ones_the_library_reads() -> None:
     assert dm.FilterValue is filters.FilterValue
 
 
-def test_twenty_one_enums_are_exported() -> None:
+def test_twenty_two_enums_are_exported() -> None:
     enums = [
         n
         for n in dm.__all__
         if isinstance(getattr(dm, n), type) and issubclass(getattr(dm, n), StrEnum)
     ]
-    assert len(enums) == 21
+    assert len(enums) == 22
 
 
 def test_exception_hierarchy() -> None:

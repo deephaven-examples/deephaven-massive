@@ -87,12 +87,14 @@ range, `/prev`, and the day files stamp its 1-day bar (grouped daily stamps the 
 after-hours session, 20:00 or on a short day 17:00). The range stamps a stock week there for
 its first trading day, on the Sunday evening, and is presumed to stamp a longer period so; that
 stamp moves to the period's first day (`bar_periods.first_period_day`), a week's Sunday or the
-1st. A stamp already there, such as an index's midnight in Chicago, stays as Massive sent it. A
-stamp at a time or on a day Massive is not known to use for the class and timespan cannot be
-placed: which day it covers would be a guess, and a wrong guess could end the window before the
-data closed, a look-ahead. `StampRule.stamp` returns such rows for the transports to withhold
-(`unconvertible_values`), before `TimeRule.fill` sees them, and logs one WARNING per form of
-stamp per session that names the symbol and the stamp and asks for it to be reported.
+1st, and a stock bar of several days to the day it is counted from, when the request's bars show
+one (`bar_periods.first_counted_day`). A stamp already there, such as an index's midnight in
+Chicago, stays as Massive sent it. A stamp at a time or on a day Massive is not known to use for
+the class and timespan cannot be placed: which day it covers would be a guess, and a wrong guess
+could end the window before the data closed, a look-ahead. `StampRule.stamp` returns such rows
+for the transports to withhold (`unconvertible_values`), before `TimeRule.fill` sees them, and
+logs one WARNING per form of stamp per session that names the symbol and the stamp and asks for
+it to be reported.
 `stamp_rule` decides which stamps each class is known to use.
 
 **Zones.** Day boundaries are computed with `zoneinfo`, once per distinct UTC day of a batch
@@ -123,6 +125,7 @@ import pyarrow.compute as pc
 
 from deephaven_massive._datasets.bar_periods import (
     bar_days,
+    first_counted_day,
     first_period_day,
     futures_bar_ended,
     futures_session_unit,
@@ -138,6 +141,7 @@ from deephaven_massive._datasets.dates import (
     day_zone,
     is_trading_day,
     midnight,
+    stock_day_bar_open,
 )
 from deephaven_massive._datasets.epoch import DAY_NS, EPOCH, epoch_instant, epoch_ns
 from deephaven_massive._datasets.futures_sessions import (
@@ -1031,6 +1035,7 @@ def time_rule(
     *,
     asset_class: AssetClass | ClassFromPrefix,
     warnings: BoundedLog,
+    requested_from: date | None = None,
 ) -> TimeRule:
     """Return how the time columns of a request's rows are computed.
 
@@ -1042,6 +1047,8 @@ def time_rule(
             dataset's own, or for a dataset of every class (the indicators) its symbols'.
         warnings: The session's once-per-session warnings, which a daily summary's rule logs
             to (`TimeRule._daily`), and which its bars' stamp rule holds.
+        requested_from: The first day an aggregates range is requested from (`stamp_rule`); None
+            for every other request.
 
     Returns:
         The rule: of the request's timespan and multiplier for bars and indicators, with
@@ -1056,7 +1063,13 @@ def time_rule(
             asset_class,
             request.timespan,
             request.multiplier,
-            stamps=stamp_rule(spec, request, warnings=warnings, asset_class=asset_class),
+            stamps=stamp_rule(
+                spec,
+                request,
+                warnings=warnings,
+                asset_class=asset_class,
+                requested_from=requested_from,
+            ),
         )
     if times is RowTimes.DAY:
         return TimeRule(spec.name, times, asset_class, Timespan.DAY, warnings=warnings)
@@ -1084,9 +1097,11 @@ class StampRule:
             in `zone`; empty for every other timespan.
         months: For month, quarter, and year bars, the months whose 1st Massive is known to
             stamp a bar on in `zone`; empty for every other timespan.
-        evening_since: For stock bars and indicator values of one day, a week, or longer, the
-            first trading day Massive may stamp at 21:00 on the evening before; None, absent, for
-            every other row, bars of several days included.
+        evening_since: For stock bars and indicator values of a day or longer, the first trading
+            day Massive may stamp at 21:00 on the evening before; None, absent, for every other
+            row, and for bars of several days without `requested_from`.
+        requested_from: For stock bars of several days, the first day requested, a New York date;
+            None, absent, for every other row.
     """
 
     zone: tzinfo
@@ -1098,6 +1113,7 @@ class StampRule:
     weekdays: frozenset[int] = frozenset()
     months: frozenset[int] = frozenset()
     evening_since: date | None = None
+    requested_from: date | None = None
 
     def stamp(
         self, label: str, rows: _Rows, *, source: str, warn: bool = True
@@ -1106,7 +1122,9 @@ class StampRule:
 
         A stamp at another time of day than 00:00, one of `known`, or the evening open of the
         bar's first trading day from `evening_since`, or on a day `weekdays` or `months` rules out,
-        cannot be placed: its row is returned for the caller to withhold, and, unless `warn` is
+        cannot be placed. Neither can an evening stamp of a bar of several days when no bar of the
+        batch shows which day they are counted from (`bar_periods.first_counted_day`). The row of
+        such a stamp is returned for the caller to withhold, and, unless `warn` is
         False, logs one WARNING per form of stamp per session through `warnings` (`_warn`). The
         WARNING names the dataset, the symbol and the stamp, and the stamps expected; says the row
         is withheld; and asks for the stamp to be reported at `ISSUES_URL`. Each batch with such a
@@ -1126,14 +1144,28 @@ class StampRule:
             they were; and the mask of the rows with an odd stamp.
         """
         values = _column(rows, START)
+        counted_from = self._counted_from(values)
+        evening_since = self.evening_since
+        if self.requested_from is not None and counted_from is None:
+            evening_since = None
+
+        def first_day(day: date) -> date:
+            return first_period_day(
+                AssetClass.STOCKS,
+                day,
+                timespan=self.timespan,
+                multiplier=self.multiplier,
+                counted_from=counted_from,
+            )
+
         starts, odd = day_starts(
             values,
             zone=self.zone,
             known=self.known,
             weekdays=self.weekdays,
             months=self.months,
-            evening_since=self.evening_since,
-            first_day=self._first_day,
+            evening_since=evening_since,
+            first_day=first_day,
         )
         if pc.any(odd).as_py():
             ns = _to_int(values)
@@ -1156,26 +1188,52 @@ class StampRule:
                 self._warn(label, epoch_instant(value), symbols[row].as_py())
         return _set(rows, START, starts), odd
 
-    def _first_day(self, day: date) -> date:
-        """Return the first calendar day of the bar unit that holds a stock trading day.
+    def _counted_from(self, values: pa.Array) -> date | None:
+        """Return a day the batch's stock bars of several days are counted from.
 
         Args:
-            day: The trading day.
+            values: The bars' `TimestampStart` column, Massive's stamps.
 
         Returns:
-            The day (`bar_periods.first_period_day`); `day` itself for a 1-day bar.
+            The day (`bar_periods.first_counted_day`), or None when no bar shows it, and for every
+            other bar.
         """
-        return first_period_day(AssetClass.STOCKS, day, timespan=self.timespan)
+        if self.requested_from is None:
+            return None
+        sent = pc.drop_null(pc.unique(_to_int(values))).to_pylist()
+        return first_counted_day(
+            self.requested_from, (epoch_instant(ns).astimezone(self.zone) for ns in sent)
+        )
+
+    def _uncounted(self, stamp: datetime) -> bool:
+        """Tell whether a withheld stamp is an evening open of a stock bar of several days.
+
+        Args:
+            stamp: The stamp of a bar that could not be placed, an aware `datetime`.
+
+        Returns:
+            True when the stamp opens a trading day, so only the days the bar covers are unknown.
+        """
+        if self.requested_from is None:
+            return False
+        after = stamp.astimezone(self.zone).date() + timedelta(days=1)
+        return is_trading_day(AssetClass.STOCKS, after) and stamp == stock_day_bar_open(after)
 
     def reason(self, stamp: int) -> str:
-        """Say why a bar with a stamp Massive is not known to use is withheld.
+        """Say why a bar with a stamp that cannot be placed is withheld.
 
         Args:
             stamp: The stamp, epoch nanoseconds.
 
         Returns:
-            The stamp and the bar it is not known for.
+            The stamp and the bar it is not known for, or whose days it does not show.
         """
+        if self._uncounted(epoch_instant(stamp)):
+            return (
+                f"stamped at {epoch_instant(stamp).isoformat()}, which does not show the days a "
+                f"{self.multiplier}-day bar covers, since no bar shows the first trading day of "
+                "the range"
+            )
         return (
             f"stamped at {epoch_instant(stamp).isoformat()}, which Massive is not known to use "
             f"for a {self.multiplier}-{self.timespan.value} bar"
@@ -1187,7 +1245,9 @@ class StampRule:
         A form is the dataset, the zone, the bar length, and the stamp's wall-clock time of day
         in `zone`, with its weekday for week bars and its day of the month for month, quarter,
         and year bars: each distinct odd stamp warns once, and a form Massive repeats every day
-        does not warn again.
+        does not warn again. A bar of several days whose first day no bar shows (`_uncounted`)
+        warns once per first day requested instead, however many symbols the read names, and says
+        how to choose the range.
 
         Args:
             label: The dataset, such as `"stocks.bars"`.
@@ -1198,6 +1258,21 @@ class StampRule:
         """
         zone = self.zone
         local_stamp = stamp.astimezone(zone)
+        if self._uncounted(stamp):
+            self.warnings.log(
+                f"uncounted bar {label} {self.multiplier} {self.requested_from}",
+                "%s: Massive sent a bar of %s stamped %s (%s in %s). Massive counts bars of %d "
+                "days from the first trading day of the range, and no bar shows which day that "
+                "was, so the library cannot tell which days this one covers and withholds it. "
+                "Start the range on a day when every symbol read traded.",
+                label,
+                symbol,
+                stamp.isoformat(),
+                local_stamp.isoformat(),
+                zone,
+                self.multiplier,
+            )
+            return
         form = local_stamp.time().isoformat("milliseconds")
         if self.weekdays:
             form += f" {_WEEKDAY_NAMES[local_stamp.weekday()]}"
@@ -1315,6 +1390,7 @@ def stamp_rule(
     *,
     warnings: BoundedLog,
     asset_class: AssetClass | ClassFromPrefix = ClassFromPrefix.ANY,
+    requested_from: date | None = None,
 ) -> StampRule | None:
     """Return how the transports stamp a request's bars, or None to keep the stamps as sent.
 
@@ -1332,9 +1408,9 @@ def stamp_rule(
     Sunday, a longer period's 1st), and from 2026-12-07 a stock week at the evening open of its
     first trading day, which moves to that same first day; a longer stock period is presumed to
     follow. A stock bar of several
-    days is stamped at the evening open of its first trading day too, but not placed: Massive
-    counts such bars from the first trading day of the range requested, which the library cannot
-    know without a holiday calendar, so where the bar ends would be a guess. A bar at any other
+    days is stamped at the evening open of its first trading day too. Massive counts such bars from
+    the first trading day of the range requested, so one moves to the day it starts on only when a
+    bar of the same answer shows that day. A bar at any other
     stamp is returned for the transports to withhold, with one WARNING per form of stamp per session
     (`StampRule.stamp`): such a bar may cover other days than the one its stamp falls on (the
     documented crypto REST samples sit at midnight New York time, another day cut), so which
@@ -1355,6 +1431,8 @@ def stamp_rule(
         asset_class: For a dataset of every class whose rows are bars (the indicators), the
             class of the request's symbols (`dates.day_class`); ignored for every other
             dataset.
+        requested_from: For stock bars of several days, the first day requested, a New York date,
+            or None when the request names none; ignored for every other request.
 
     Returns:
         The rule, for bars and indicator values of a day or longer of stocks, options,
@@ -1385,9 +1463,10 @@ def stamp_rule(
             evening_since=evening_since,
         )
     known = _LONGER_STAMPS[cls]
+    several_days = timespan is Timespan.DAY and request.multiplier > 1
+    first = requested_from if several_days and cls is AssetClass.STOCKS else None
     what = "indicator value" if indicator else "bar"
-    # An indicator has one value a unit, so only a bar can span several days.
-    evening = cls is AssetClass.STOCKS and (indicator or timespan is not Timespan.DAY)
+    evening = cls is AssetClass.STOCKS and (first is not None or not several_days)
     return StampRule(
         zone,
         known,
@@ -1398,6 +1477,7 @@ def stamp_rule(
         weekdays=_SUNDAY if timespan is Timespan.WEEK else frozenset(),
         months=_PERIOD_MONTHS.get(timespan, frozenset()),
         evening_since=STOCK_EVENING_SINCE if evening else None,
+        requested_from=first,
     )
 
 

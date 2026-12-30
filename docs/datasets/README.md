@@ -321,6 +321,29 @@ Massive refuses the files of an exchange your plan doesn't include. `history()` 
 - An exchange you name follows the `refused_venues` cause of [`on_error`](#on_error).
 - If Massive refuses every exchange, the read fails.
 
+<a id="feeds"></a>
+
+### feeds
+
+The index providers' feeds whose own flat files `history()` reads, as a set of `dm.IndexFeed` members, such as `{dm.IndexFeed.CBOE_MAIN}`. Massive publishes one file per feed per day, and one combined file per day that holds every feed. A plan for one feed includes that feed's files, and a feed's file is smaller.
+
+- Left out, a flat-file read takes the combined files.
+- If you name feeds, `history()` reads only their files, never REST, so it needs your S3 keys. An index in none of them gets no rows.
+- Of the index bars, only one-minute and one-day bars have flat files. If you name feeds, `history()` of any other bars raises `ValueError`.
+- A feed Massive refuses fails the read.
+- An index in two of the feeds you name has rows from each. Such indices are rare: `I:DWCCTR` is in `CME_DOW_JONES` and `NASDAQ_GIDS`.
+- Streams cover every feed your plan includes, whatever you name.
+
+A feed has a file for every weekday since 2023-02-14, market holidays included. A file has no rows when the feed sent nothing that day. Sundays have files since 2024-08-25, and Saturdays since 2025-01-04. When a feed you name has no file for a day:
+
+| The day | What `history()` does |
+| --- | --- |
+| A Sunday before 2024-08-25, or a Saturday before 2025-01-04 | Returns no rows for it, with no warning. |
+| Any other day, and the feed has a file later in the range or up to a week after it | Skips the day for that feed. A warning in the log names the file. |
+| Any other day, and the feed has no such file | Fails. The error names the day and the feed, and says whether to try again later. |
+
+[Reads](https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/troubleshooting.md#read-messages) on the troubleshooting page explains each message.
+
 <a id="on_error"></a>
 
 ### on_error

@@ -2042,6 +2042,58 @@ def test_bars_of_several_days_count_calendar_days_as_massive_does(
     ]
 
 
+def test_bars_of_several_days_stamped_the_evening_before_keep_their_days(
+    *,
+    rest_session: dm.MassiveSession,
+    fake_rest: FakeRestServer,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    # AAPL's 2-day bars as Massive sends them: from Friday the 11th they are of Friday and
+    # Saturday, Sunday and Monday, and so on. From the Christmas holiday no bar shows the count.
+    monkeypatch.setattr(history_source, "_now", lambda: datetime(2027, 3, 1, tzinfo=UTC))
+
+    def reply(first: date, last: date, *evenings: int) -> None:
+        start = new_york_midnight_ns(first) // 10**6
+        end = new_york_midnight_ns(last + timedelta(days=1)) // 10**6 - 1
+        sent = [datetime(2026, 12, day, 21, tzinfo=NEW_YORK).timestamp() for day in evenings]
+        fake_rest.reply(
+            f"/v2/aggs/ticker/AAPL/range/2/day/{start}/{end}",
+            Reply(
+                {
+                    "status": "OK",
+                    "adjusted": True,
+                    "results": [{"t": round(t * 1000), "c": 1.0} for t in sent],
+                }
+            ),
+        )
+
+    def windows(first: date, last: date) -> list[tuple[object, object, object]]:
+        rest = dm.HistorySource.REST
+        return [
+            (r["Date"], r["TimestampStart"], r["TimestampEnd"])
+            for r in table_rows(query.history(first, last, source=rest, wait=True))
+        ]
+
+    query = rest_session.stocks.bars("AAPL", dm.Timespan.DAY, multiplier=2)
+    friday, holiday, monday = date(2026, 12, 11), date(2026, 12, 25), date(2026, 12, 28)
+    reply(friday, date(2026, 12, 18), 10, 13, 14, 16)
+    assert windows(friday, date(2026, 12, 18)) == [
+        (None, new_york_midnight_ns(day), new_york_midnight_ns(day + timedelta(days=2)))
+        for day in (friday, date(2026, 12, 13), date(2026, 12, 15), date(2026, 12, 17))
+    ]
+    reply(holiday, date(2026, 12, 31), 27, 29)
+    with pytest.raises(dm.MassiveError, match="no bar shows the first trading day"):
+        windows(holiday, date(2026, 12, 31))
+    assert "Start the range on a day when every symbol read traded." in caplog.text
+    # The advice: from Monday the 28th, the same bars load.
+    reply(monday, date(2026, 12, 31), 27, 29)
+    assert windows(monday, date(2026, 12, 31)) == [
+        (None, new_york_midnight_ns(day), new_york_midnight_ns(day + timedelta(days=2)))
+        for day in (monday, date(2026, 12, 30))
+    ]
+
+
 def test_a_day_file_moves_an_early_close_and_warns_on_an_unexpected_stamp(
     *,
     flat_session: dm.MassiveSession,

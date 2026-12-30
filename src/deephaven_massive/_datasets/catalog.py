@@ -354,6 +354,9 @@ class DatasetSpec:
             for datasets that are not bars, such as `{NotBars.ANY: "us_stocks_sip/trades_v1"}`.
             A futures prefix contains the placeholder `{venue}`. `timespan_key` gives a
             request's key.
+        feed_file_prefixes: The S3 key prefix of the files that hold one index feed each, keyed as
+            `flat_file_prefixes`, for a dataset that has them beside its combined files. Each
+            contains the placeholder `{feed}`. A request that names feeds reads them.
         keys: The key columns of each source, keyed by `(transport, source key)` as
             `sources` gives them; a source without an entry declares no key.
         time_axis: The wire parameter pair that `start` and `end` map to, such as
@@ -492,6 +495,7 @@ class DatasetSpec:
     channels: Mapping[Timespan | NotBars, str] = field(default_factory=dict)
     channel_family: ChannelFamily = ChannelFamily.TICK
     flat_file_prefixes: Mapping[Timespan | NotBars, str] = field(default_factory=dict)
+    feed_file_prefixes: Mapping[Timespan | NotBars, str] = field(default_factory=dict)
     keys: Mapping[tuple[Transport, str], SourceKeys] = field(default_factory=dict)
     time_axis: tuple[str, str] | None = None
     symbol_param: str | None = None
@@ -735,13 +739,15 @@ class DatasetSpec:
         """Every source the dataset reads, as `(transport, source key)`, without repeats.
 
         In declared order: the REST paths (`rest_paths`), then the channels as
-        `"<asset class>/<channel>"`, then the flat-file prefixes.
+        `"<asset class>/<channel>"`, then the flat-file prefixes, those of one
+        index feed last.
         """
         cluster = self.group
         found = [
             *((Transport.REST, path) for path in self.rest_paths),
             *((Transport.WS, f"{cluster}/{channel}") for channel in self.channels.values()),
             *((Transport.FLAT_FILES, prefix) for prefix in self.flat_file_prefixes.values()),
+            *((Transport.FLAT_FILES, prefix) for prefix in self.feed_file_prefixes.values()),
         ]
         return tuple(dict.fromkeys(found))
 
@@ -969,11 +975,19 @@ class DatasetSpec:
 
         Raises:
             ValueError: If a prefix lacks its `symbol` or `time` key, or, for futures, its
-                `date` key (the session), or fills one from the request.
+                `date` key (the session), or fills one from the request; or if the feed
+                files cover other timespans than the combined ones.
         """
         futures = self.asset_class is AssetClass.FUTURES
         needed = ("symbol", "time", *(("date",) if futures else ()))
-        for prefix in self.flat_file_prefixes.values():
+        if self.feed_file_prefixes and self.feed_file_prefixes.keys() != (
+            self.flat_file_prefixes.keys()
+        ):
+            # A call that names feeds must find a file wherever the combined files have one.
+            raise ValueError(
+                f"{self.name}: feed_file_prefixes must have the keys of flat_file_prefixes"
+            )
+        for prefix in (*self.flat_file_prefixes.values(), *self.feed_file_prefixes.values()):
             declared = dict(self.keys_for(Transport.FLAT_FILES, prefix).declared())
             lacking = [r for r in needed if r not in declared or declared[r].from_request]
             if lacking:

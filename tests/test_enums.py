@@ -33,6 +33,17 @@ EXPECTED_VALUES: dict[type[StrEnum], list[str]] = {
     dm.HistorySource: ["auto", "rest", "flat_files"],
     dm.Reread: ["always", "never"],
     dm.FuturesVenue: ["cme", "cbot", "nymex", "comex"],
+    dm.IndexFeed: [
+        "cboe_cccy",
+        "cboe_cgi",
+        "cboe_ftse",
+        "cboe_inav",
+        "cboe_main",
+        "cboe_msci",
+        "cboe_mstar",
+        "cme_dow_jones",
+        "nasdaq_gids",
+    ],
     dm.Direction: ["gainers", "losers"],
     dm.ContractType: ["call", "put"],
     dm.SeriesType: ["open", "high", "low", "close"],
@@ -450,6 +461,8 @@ ENUM_PARAMETERS = {
     "IndicesNamespace.bars.timespan": (
         "namespaces/test_indices.py::test_bars_check_their_argument_types"
     ),
+    "IndicesNamespace.values.feeds": "namespaces/test_indices.py::test_feeds_are_a_set_of_the_enum",
+    "IndicesNamespace.bars.feeds": "namespaces/test_indices.py::test_feeds_are_a_set_of_the_enum",
     "IndicesNamespace.snapshots.order": (
         "namespaces/test_indices.py::test_snapshots_check_their_list_parameters"
     ),

@@ -7,7 +7,7 @@ Index levels, tick by tick, as computed by the index providers.
 Call it from a session `m`, made with `dm.MassiveSession()`:
 
 ```python
-m.indices.values(symbols, *, on_error=None)
+m.indices.values(symbols, *, feeds=None, on_error=None)
 ```
 
 - [Methods](README.md#query-methods): `blink()`, `append_only()`, `ring(capacity)`, `last_by(by='Symbol')`, `history(start, end=None)`
@@ -21,36 +21,37 @@ A linked argument follows its rule under [shared arguments](README.md#shared-arg
 
 | Argument | Description |
 | --- | --- |
-| [`symbols`](README.md#symbols) | Indices with the `I:` prefix, such as `"I:SPX"`, or `dm.ALL` for every index. `history()` downloads each day's whole flat file, with every index in it, however few indices you pass. The file for 2026-11-09 was 2.9 GB. |
+| [`symbols`](README.md#symbols) | Indices with the `I:` prefix, such as `"I:SPX"`, or `dm.ALL` for every index. `history()` downloads each day's whole flat file, however few indices you pass: with `feeds` left out, a file of every index. The file for 2026-11-09 was 2.9 GB. With `feeds`, it also downloads the file of the day before the first, which holds the first hour of the range. |
+| [`feeds`](README.md#feeds) | The providers' feeds whose own flat files `history()` reads. Left out, it reads Massive's combined files, which hold every feed. In the combined files checked, an index that updates around the clock has no value from about 21:00 to midnight New York time, nor on weekends. Its feed's files have them. |
 | [`on_error`](README.md#on_error) | What a bad symbol or row does in this call (`dm.ErrorPolicy`). None, the default, takes each cause from the session's `MassiveConfig.on_error`. |
 
 ## Plans
 
 How recent the data is on each of Massive's plans, and how far back its history goes, as Massive's pages state them.
 
-| Plan | Values - All Feeds (flat files) | Value (WebSocket) |
-| --- | --- | --- |
-| Indices Basic | Not included | Not included |
-| Indices Starter | End-of-day, All history | 15-minute delayed |
-| Indices Advanced | End-of-day, All history | Real-time |
-| Cboe Main Feed (Real-Time) |  | Real-time |
-| Cboe FTSE Feed (Real-Time) |  | Real-time |
-| Cboe MSCI Feed (Real-Time) |  | Real-time |
-| Cboe CCCY Feed (Real-Time) |  | Real-time |
-| Cboe iNAV Feed (Real-Time) |  | Real-time |
-| Cboe All Channels Feed (Real-Time) |  | Real-time |
-| Cboe Morningstar Feed (Real-Time) |  | Real-time |
-| Nasdaq GIDS Feed (Real-Time) |  | Real-time |
-| CME Dow Jones Feed (Real-Time) |  | Real-time |
-| Cboe Main Feed (Delayed) |  | 15-minute delayed |
-| Cboe FTSE Feed (Delayed) |  | 15-minute delayed |
-| Cboe MSCI Feed (Delayed) |  | 15-minute delayed |
-| Cboe CCCY Feed (Delayed) |  | 15-minute delayed |
-| Cboe iNAV Feed (Delayed) |  | 15-minute delayed |
-| Cboe All Channels Feed (Delayed) |  | 15-minute delayed |
-| Cboe Morningstar Feed (Delayed) |  | 15-minute delayed |
-| Nasdaq GIDS Feed (Delayed) |  | 15-minute delayed |
-| CME Dow Jones Feed (Delayed) |  | 15-minute delayed |
+| Plan | Values - All Feeds (flat files) | Value (WebSocket) | Values - By Feed (flat files) |
+| --- | --- | --- | --- |
+| Indices Basic | Not included | Not included | Not included |
+| Indices Starter | End-of-day, All history | 15-minute delayed | End-of-day, All history |
+| Indices Advanced | End-of-day, All history | Real-time | End-of-day, All history |
+| Cboe CCCY Feed (Real-Time) |  | Real-time | End-of-day, All history: Cboe CCCY |
+| Cboe All Channels Feed (Real-Time) |  | Real-time | End-of-day, All history: Cboe CCCY, Cboe Global Indices (CGI), Cboe FTSE, Cboe iNAV, Cboe Main, Cboe MSCI, Cboe Morningstar |
+| Cboe CCCY Feed (Delayed) |  | 15-minute delayed | End-of-day, All history: Cboe CCCY |
+| Cboe All Channels Feed (Delayed) |  | 15-minute delayed | End-of-day, All history: Cboe CCCY, Cboe Global Indices (CGI), Cboe FTSE, Cboe iNAV, Cboe Main, Cboe MSCI, Cboe Morningstar |
+| Cboe Main Feed (Real-Time) |  | Real-time | End-of-day, All history: Cboe Global Indices (CGI), Cboe Main |
+| Cboe Main Feed (Delayed) |  | 15-minute delayed | End-of-day, All history: Cboe Global Indices (CGI), Cboe Main |
+| Cboe FTSE Feed (Real-Time) |  | Real-time | End-of-day, All history: Cboe FTSE |
+| Cboe FTSE Feed (Delayed) |  | 15-minute delayed | End-of-day, All history: Cboe FTSE |
+| Cboe iNAV Feed (Real-Time) |  | Real-time | End-of-day, All history: Cboe iNAV |
+| Cboe iNAV Feed (Delayed) |  | 15-minute delayed | End-of-day, All history: Cboe iNAV |
+| Cboe MSCI Feed (Real-Time) |  | Real-time | End-of-day, All history: Cboe MSCI |
+| Cboe MSCI Feed (Delayed) |  | 15-minute delayed | End-of-day, All history: Cboe MSCI |
+| Cboe Morningstar Feed (Real-Time) |  | Real-time | End-of-day, All history: Cboe Morningstar |
+| Cboe Morningstar Feed (Delayed) |  | 15-minute delayed | End-of-day, All history: Cboe Morningstar |
+| CME Dow Jones Feed (Real-Time) |  | Real-time | End-of-day, All history: CME Dow Jones |
+| CME Dow Jones Feed (Delayed) |  | 15-minute delayed | End-of-day, All history: CME Dow Jones |
+| Nasdaq GIDS Feed (Real-Time) |  | Real-time | End-of-day, All history: Nasdaq GIDS |
+| Nasdaq GIDS Feed (Delayed) |  | 15-minute delayed | End-of-day, All history: Nasdaq GIDS |
 
 ## Columns
 
@@ -81,6 +82,15 @@ The Massive field behind each column, by source. An empty cell means the source 
 ## Massive's documentation
 
 - [Values - All Feeds (flat files)](https://massive.com/docs/flat-files/indices/values/all-feeds)
+- [Values - Cboe CCCY (flat files)](https://massive.com/docs/flat-files/indices/values/cboe-cccy)
+- [Values - Cboe Global Indices (CGI) (flat files)](https://massive.com/docs/flat-files/indices/values/cboe-cgi)
+- [Values - Cboe FTSE (flat files)](https://massive.com/docs/flat-files/indices/values/cboe-ftse)
+- [Values - Cboe iNAV (flat files)](https://massive.com/docs/flat-files/indices/values/cboe-inav)
+- [Values - Cboe Main (flat files)](https://massive.com/docs/flat-files/indices/values/cboe-main)
+- [Values - Cboe MSCI (flat files)](https://massive.com/docs/flat-files/indices/values/cboe-msci)
+- [Values - Cboe Morningstar (flat files)](https://massive.com/docs/flat-files/indices/values/cboe-mstar)
+- [Values - CME Dow Jones (flat files)](https://massive.com/docs/flat-files/indices/values/cme-dow-jones)
+- [Values - Nasdaq GIDS (flat files)](https://massive.com/docs/flat-files/indices/values/nasdaq-gids)
 - [Value (WebSocket)](https://massive.com/docs/websocket/indices/value)
 
 ---

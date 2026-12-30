@@ -43,7 +43,7 @@ from deephaven_massive._datasets.row_times import (
     StartRule,
 )
 from deephaven_massive._datasets.symbols import NormalizedSymbols, SymbolTable
-from deephaven_massive._enums import AssetClass, HistorySource, NotBars, Timespan
+from deephaven_massive._enums import AssetClass, HistorySource, IndexFeed, NotBars, Timespan
 from deephaven_massive._errors import BrokenGuaranteeError
 from deephaven_massive._log_limits import BoundedLog
 from deephaven_massive._massive import Transport
@@ -427,6 +427,15 @@ def test_index_minute_days_read_the_file_before_the_first_day() -> None:
     assert file_dates(INDEX_BARS, MINUTES, hour) == (date(2025, 3, 4),)
     empty = window(INDEX_BARS, late, late, timespan=Timespan.MINUTE)
     assert file_dates(INDEX_BARS, MINUTES, empty) == ()
+
+
+def test_only_the_feeds_values_files_hold_the_chicago_day() -> None:
+    # The combined values file of a date starts at midnight in New York.
+    values = CATALOG.by_name["indices.values"]
+    feeds = Request(feeds=(IndexFeed.CBOE_CCCY,))
+    days = window(values, "2025-03-04", "2025-03-04")
+    assert file_dates(values, Request(), days) == (date(2025, 3, 4),)
+    assert file_dates(values, feeds, days) == (date(2025, 3, 3), date(2025, 3, 4))
 
 
 def test_other_files_hold_their_class_s_days() -> None:

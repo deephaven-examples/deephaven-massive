@@ -19,8 +19,9 @@ one bar of the requested `Symbol`: the bar's window, `TimestampStart` to the exc
 `TimestampEnd`, and its trading day, `Date`, in the day zone of the symbol's class (UTC for
 crypto and forex, New York otherwise), as for that class's bars. A value of a day or longer
 carries the stamp of the aggregate it is computed over, which the aggregates range puts at
-00:00 of the period's first day (midnight in Chicago for indices, 01:00 New York time), so it
-is labelled as that class's bars are. A value stamped otherwise is withheld and logs one
+00:00 of the period's first day (midnight in Chicago for indices, 01:00 New York time), or from
+2026-12-07 for a stock at 21:00 New York time on the evening before its first trading day. Either
+way it is labelled as that class's bars are. A value stamped otherwise is withheld and logs one
 WARNING per form of stamp per session, since which day it covers is not known. `fetch()` and
 `poll()` return what Massive reports now, the current period's still-changing value included;
 a row whose `TimestampEnd` is after its `TimestampInsert` was read before its period ended.

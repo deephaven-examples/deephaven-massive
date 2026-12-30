@@ -143,7 +143,7 @@ ARGUMENT_RULES: Final = MappingProxyType(
             "\n"
             "| The day | What `history()` does |\n"
             "| --- | --- |\n"
-            "| A weekend day from before those dates | Returns no rows for it, with no "
+            "| A Sunday or Saturday from before those dates | Returns no rows for it, with no "
             "warning. |\n"
             "| Any other day, and the feed has a file later in the range or up to a week after it "
             "| Skips the day for that feed. A warning "

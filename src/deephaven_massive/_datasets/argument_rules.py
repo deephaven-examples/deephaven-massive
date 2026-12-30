@@ -152,7 +152,16 @@ ARGUMENT_RULES: Final = MappingProxyType(
             "the feed, and says whether to try again later. |\n"
             "\n"
             "[Reads](https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/"
-            "troubleshooting.md#read-messages) on the troubleshooting page explains each message."
+            "troubleshooting.md#read-messages) on the troubleshooting page explains each message.\n"
+            "\n"
+            "If you leave `feeds` out, a flat-file read works like this:\n"
+            "\n"
+            "- One-minute and one-day bars have combined files for the same days as the feeds. "
+            "A Sunday before 2024-08-25, or a Saturday before 2025-01-04, returns no rows. "
+            "`history()` reads any other missing day from REST. The table above applies instead "
+            "when you pass `dm.ALL` or `source=dm.HistorySource.FLAT_FILES`.\n"
+            "- Index values have no combined files for weekends. Those days return no rows, with "
+            "no warning. A missing weekday follows the table above."
         ),
         "on_error": (
             "A `dm.ErrorPolicy` that sets what each kind of problem does in this call, such as "

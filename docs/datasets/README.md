@@ -348,6 +348,11 @@ A feed has a file for every weekday since 2023-02-14, market holidays included. 
 
 [Reads](https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/troubleshooting.md#read-messages) on the troubleshooting page explains each message.
 
+If you leave `feeds` out, a flat-file read works like this:
+
+- One-minute and one-day bars have combined files for the same days as the feeds. A Sunday before 2024-08-25, or a Saturday before 2025-01-04, returns no rows. `history()` reads any other missing day from REST. The table above applies instead when you pass `dm.ALL` or `source=dm.HistorySource.FLAT_FILES`.
+- Index values have no combined files for weekends. Those days return no rows, with no warning. A missing weekday follows the table above.
+
 <a id="on_error"></a>
 
 ### on_error

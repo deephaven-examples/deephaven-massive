@@ -196,7 +196,7 @@ def test_every_documented_prefix_is_accounted_for_exactly_once(
     coverage = real.flat_file_coverage
     assert coverage.generated | coverage.excluded == coverage.specified
     assert coverage.generated.isdisjoint(coverage.excluded)
-    assert len(coverage.specified) == 48
+    assert len(coverage.specified) == 24
     # The four venues' prefixes of each futures dataset fold into one template.
     assert {key for key in coverage.specified if "{venue}" in key} == {
         "us_futures_{venue}/trades_v1",
@@ -208,13 +208,11 @@ def test_every_documented_prefix_is_accounted_for_exactly_once(
 
 def test_every_generated_channel_and_prefix_belongs_to_a_kind(real: generate.Generated) -> None:
     # Every streamed or filed dataset of the namespace tree has a kind, so a channel or prefix
-    # in no kind would be documented yet neither used nor excluded. The exceptions wait for the
-    # dataset that will read them (`DEFERRED` of the catalog's coverage test): the FLEX trades,
-    # and the index files of one feed each. The pull request that adds the dataset removes them.
+    # in no kind would be documented yet neither used nor excluded. The exception waits for the
+    # dataset that will read it (`DEFERRED` of the catalog's coverage test): the FLEX trades. The
+    # pull request that adds the dataset removes it.
     waiting = {s.key for s in (*real.ws, *real.flat_files) if not s.memberships}
-    feeds = {s.key for s in real.flat_files if s.key.startswith("us_indices_")}
-    assert len(feeds) == 27
-    assert waiting == {"options/FT"} | feeds
+    assert waiting == {"options/FT"}
 
 
 # --- The dataset kinds ---------------------------------------------------------------------
@@ -472,6 +470,7 @@ def test_gate_shape_two_transports_with_one_source_key() -> None:
         shared_descriptions={},
         transport_only={},
         venues={},
+        index_feeds={},
         undeclared_fields={},
         optional_fields={},
         ignored_keys=(),

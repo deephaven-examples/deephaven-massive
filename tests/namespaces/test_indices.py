@@ -16,18 +16,21 @@ import logging
 import re
 import threading
 from collections.abc import Callable, Iterable, Iterator, Mapping
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 from urllib.parse import quote
 
 import pyarrow as pa
 import pytest
 from deephaven import arrow as dh_arrow
+from deephaven import new_table
+from deephaven.column import string_col
 from deephaven.stream import blink_to_append_only
 
 import deephaven_massive as dm
 from deephaven_massive._datasets import history_source
 from deephaven_massive._datasets.catalog import Catalog, DatasetSpec
+from deephaven_massive._datasets.dates import NEW_YORK
 from deephaven_massive._enums import NotBars
 from deephaven_massive._ingest.rest_rows import is_error_row
 from deephaven_massive._massive import Transport, sources
@@ -97,6 +100,7 @@ def test_the_datasets_read_the_documented_sources() -> None:
     assert indices.VALUES.sources == (
         (ws, "indices/V"),
         (files, "us_indices/values_v1"),
+        (files, "us_indices_{feed}/values_v1"),
     )
     assert indices.BARS.sources == (
         (rest, RANGE),
@@ -104,6 +108,8 @@ def test_the_datasets_read_the_documented_sources() -> None:
         (ws, "indices/AM"),
         (files, "us_indices/minute_aggs_v1"),
         (files, "us_indices/day_aggs_v1"),
+        (files, "us_indices_{feed}/minute_aggs_v1"),
+        (files, "us_indices_{feed}/day_aggs_v1"),
     )
     assert indices.PREVIOUS_DAY_BAR.sources == ((rest, PREVIOUS),)
     assert indices.SNAPSHOTS.sources == ((rest, SNAPSHOT),)
@@ -1014,6 +1020,312 @@ def test_one_flat_file_round_trips(
     assert [
         (r["Symbol"], r["Date"], r[time], r.get("TimestampEnd"), r[value]) for r in out
     ] == expected
+
+
+def test_feeds_are_a_set_of_the_enum(m: dm.MassiveSession) -> None:
+    feeds = {dm.IndexFeed.NASDAQ_GIDS, dm.IndexFeed.CBOE_MAIN}
+    for q in (
+        m.indices.values("I:SPX", feeds=feeds),
+        m.indices.bars("I:SPX", dm.Timespan.DAY, feeds=feeds),
+    ):
+        # In the enum's order, so equal sets give equal queries.
+        assert q._request.feeds == (dm.IndexFeed.CBOE_MAIN, dm.IndexFeed.NASDAQ_GIDS)
+    assert m.indices.values("I:SPX")._request.feeds is None
+    one: Any = dm.IndexFeed.CBOE_MAIN
+    text: Any = {"cboe_main"}
+    shown = r"\{dm\.IndexFeed\.CBOE_MAIN\}"
+    with pytest.raises(TypeError, match=rf"^feeds must be a set of dm\.IndexFeed, such as {shown}"):
+        m.indices.values("I:SPX", feeds=one)
+    with pytest.raises(TypeError, match=r"^feeds must hold only dm\.IndexFeed members, not str$"):
+        m.indices.bars("I:SPX", dm.Timespan.DAY, feeds=text)
+    with pytest.raises(ValueError, match=r"is empty, .* to read the files of every feed\.$"):
+        m.indices.values("I:SPX", feeds=set())
+
+
+FEED_DAY = "us_indices_{}/day_aggs_v1/2025/06/2025-06-02.csv.gz"
+"""One feed's day-bar file of the fixtures' day."""
+
+DAY_HEADER = "ticker,open,close,high,low,window_start\n"
+"""The header of an index day-bar file."""
+
+
+def test_named_feeds_read_only_their_own_files(
+    *,
+    s3_session: dm.MassiveSession,
+    fake_s3: FakeS3,
+    make_csv_gz: Callable[[str], bytes],
+) -> None:
+    # The combined file and a third feed's hold other prices, so a row read from either shows. No
+    # fake REST server answers here, so a REST read would fail the call.
+    stamp = (MIDNIGHT_MS + HOUR_MS) * MS  # midnight in Chicago
+    for key, ticker, close in (
+        ("us_indices/day_aggs_v1/2025/06/2025-06-02.csv.gz", "I:SPX", 1.0),
+        (FEED_DAY.format("cboe_ftse"), "I:SPX", 2.0),
+        (FEED_DAY.format("cboe_main"), "I:SPX", 3.0),
+        (FEED_DAY.format("nasdaq_gids"), "I:NDX", 4.0),
+    ):
+        fake_s3.put(key, make_csv_gz(f"{DAY_HEADER}{ticker},1,{close},9,0.5,{stamp}\n"))
+    feeds = {dm.IndexFeed.NASDAQ_GIDS, dm.IndexFeed.CBOE_MAIN}
+    q = s3_session.indices.bars(["I:SPX", "I:NDX"], dm.Timespan.DAY, feeds=feeds)
+    # AUTO reads the files though two symbols are fewer than flat_file_symbol_threshold.
+    out = rows(q.history("2025-06-02", "2025-06-02", wait=True))
+    assert sorted((r["Symbol"], r["Date"], r["Close"]) for r in out) == [
+        ("I:NDX", "2025-06-02", 4.0),
+        ("I:SPX", "2025-06-02", 3.0),
+    ]
+
+
+def test_a_feed_s_minute_file_covers_a_chicago_day(
+    *,
+    s3_session: dm.MassiveSession,
+    fake_s3: FakeS3,
+    make_csv_gz: Callable[[str], bytes],
+) -> None:
+    # A New York day's first hour is in the previous date's file, as in the combined files.
+    for day, minute in (("2025-06-01", MIDNIGHT_MS), ("2025-06-02", MIDNIGHT_MS + HOUR_MS)):
+        key = f"us_indices_cboe_main/minute_aggs_v1/2025/06/{day}.csv.gz"
+        fake_s3.put(key, make_csv_gz(f"{DAY_HEADER}I:SPX,1,2,3,0.5,{minute * MS}\n"))
+    q = s3_session.indices.bars(dm.ALL, dm.Timespan.MINUTE, feeds={dm.IndexFeed.CBOE_MAIN})
+    out = rows(q.history("2025-06-02", "2025-06-02", wait=True))
+    assert [r["TimestampStart"] for r in out] == [
+        MIDNIGHT_MS * MS,
+        (MIDNIGHT_MS + HOUR_MS) * MS,
+    ]
+
+
+def test_a_feed_s_values_file_covers_a_chicago_day(
+    *,
+    s3_session: dm.MassiveSession,
+    fake_s3: FakeS3,
+    make_csv_gz: Callable[[str], bytes],
+) -> None:
+    # The combined file of the day has its first hour; a feed's has it in the previous file.
+    first, second = MIDNIGHT_MS * MS, (MIDNIGHT_MS + HOUR_MS) * MS
+    for prefix, day, stamps in (
+        ("us_indices", "2025-06-02", (first, second)),
+        ("us_indices_cboe_main", "2025-06-01", (first - 1, first)),
+        ("us_indices_cboe_main", "2025-06-02", (second, first + 24 * HOUR_MS * MS)),
+    ):
+        lines = "".join(f"I:SPX,5000.5,{stamp}\n" for stamp in stamps)
+        fake_s3.put(
+            f"{prefix}/values_v1/2025/06/{day}.csv.gz",
+            make_csv_gz(f"ticker,value,timestamp\n{lines}"),
+        )
+    for feeds in (None, {dm.IndexFeed.CBOE_MAIN}):
+        q = s3_session.indices.values(dm.ALL, feeds=feeds)
+        out = rows(q.history("2025-06-02", "2025-06-02", wait=True))
+        assert [r["Timestamp"] for r in out] == [first, second]
+
+
+def test_a_watchlist_reads_the_named_feeds(
+    *, s3_session: dm.MassiveSession, fake_s3: FakeS3, make_csv_gz: Callable[[str], bytes]
+) -> None:
+    stamp = (MIDNIGHT_MS + HOUR_MS) * MS
+    for key, close in (
+        ("us_indices/day_aggs_v1/2025/06/2025-06-02.csv.gz", 1.0),
+        (FEED_DAY.format("cboe_main"), 3.0),
+    ):
+        fake_s3.put(key, make_csv_gz(f"{DAY_HEADER}I:SPX,1,{close},9,0.5,{stamp}\n"))
+    watchlist = new_table([string_col("Symbol", ["I:SPX"])])
+    q = s3_session.indices.bars(watchlist, dm.Timespan.DAY, feeds={dm.IndexFeed.CBOE_MAIN})
+    out = rows(q.history("2025-06-02", "2025-06-02", wait=True))
+    assert [(r["Symbol"], r["Close"]) for r in out] == [("I:SPX", 3.0)]
+
+
+def test_a_day_one_named_feed_lacks_names_the_feed(
+    *,
+    s3_session: dm.MassiveSession,
+    fake_s3: FakeS3,
+    make_csv_gz: Callable[[str], bytes],
+) -> None:
+    # CBOE_MAIN has all three days; NASDAQ_GIDS lacks the middle one, and the last.
+    def put(feed: str, day: int) -> None:
+        stamp = (MIDNIGHT_MS + (day - 2) * DAY_MS + HOUR_MS) * MS
+        text = f"{DAY_HEADER}I:SPX,1,2,3,0.5,{stamp}\n"
+        key = f"us_indices_{feed}/day_aggs_v1/2025/06/2025-06-{day:02}.csv.gz"
+        fake_s3.put(key, make_csv_gz(text))
+
+    for day in (2, 3, 4):
+        put("cboe_main", day)
+    put("nasdaq_gids", 2)
+    both = {dm.IndexFeed.CBOE_MAIN, dm.IndexFeed.NASDAQ_GIDS}
+    q = s3_session.indices.bars("I:SPX", dm.Timespan.DAY, feeds=both)
+    with pytest.raises(dm.MassiveError) as info:
+        q.history("2025-06-02", "2025-06-04", wait=True)
+    assert str(info.value) == (
+        "indices.bars: Massive has no flat file for 2025-06-03 (NASDAQ_GIDS) and 2025-06-04 "
+        "(NASDAQ_GIDS), nor for any later day up to a week after the range. Massive publishes a "
+        "day's file the next day, so these files will not appear. REST cannot serve this read, "
+        "since feeds names flat files, and REST can't limit its rows to a feed. End the range "
+        "before them. To read the other feeds now, leave dm.IndexFeed.NASDAQ_GIDS out of feeds."
+    )
+    put("nasdaq_gids", 4)
+    out = q.history("2025-06-02", "2025-06-04", wait=True)
+    assert [r["Date"] for r in rows(out)] == [
+        "2025-06-02",
+        "2025-06-02",
+        "2025-06-03",
+        "2025-06-04",
+        "2025-06-04",
+    ]
+    assert (
+        "No flat file exists for 2025-06-03 (NASDAQ_GIDS), though a later day's does, so that day "
+        "was taken for a day without trading (a holiday?) and has no rows of the feeds named here."
+        in out.attributes()["TableDescription"]
+    )
+
+
+def test_a_feed_is_left_out_only_when_the_others_have_every_file(
+    *,
+    s3_session: dm.MassiveSession,
+    fake_s3: FakeS3,
+    make_csv_gz: Callable[[str], bytes],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # On June 5, NASDAQ_GIDS has no file since June 2, and CBOE_MAIN none since June 3.
+    monkeypatch.setattr(history_source, "_now", lambda: datetime(2025, 6, 5, 12, tzinfo=NEW_YORK))
+
+    def put(feed: str, day: int) -> None:
+        stamp = (MIDNIGHT_MS + (day - 2) * DAY_MS + HOUR_MS) * MS
+        text = f"{DAY_HEADER}I:SPX,1,2,3,0.5,{stamp}\n"
+        key = f"us_indices_{feed}/day_aggs_v1/2025/06/2025-06-{day:02}.csv.gz"
+        fake_s3.put(key, make_csv_gz(text))
+
+    put("cboe_main", 2)
+    put("cboe_main", 3)
+    put("nasdaq_gids", 2)
+    both = {dm.IndexFeed.CBOE_MAIN, dm.IndexFeed.NASDAQ_GIDS}
+    q = s3_session.indices.bars("I:SPX", dm.Timespan.DAY, feeds=both)
+    unpublished = r"not published the flat file for 2025-06-03 \(NASDAQ_GIDS\) yet\. .*"
+    with pytest.raises(dm.MassiveError, match=rf"{unpublished}Call history\(\) again later\.$"):
+        q.history("2025-06-02", "2025-06-04", wait=True)
+    put("cboe_main", 4)
+    left_out = r"leave dm\.IndexFeed\.NASDAQ_GIDS out of feeds\.$"
+    with pytest.raises(dm.MassiveError, match=unpublished + left_out):
+        q.history("2025-06-02", "2025-06-04", wait=True)
+
+
+def test_a_feed_s_missing_weekend_file_is_not_skipped_silently(
+    *,
+    s3_session: dm.MassiveSession,
+    fake_s3: FakeS3,
+    make_csv_gz: Callable[[str], bytes],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Friday, June 6, has a file, and the weekend after it none. A feed has one for each by 2025.
+    now = datetime(2025, 6, 9, 9, tzinfo=NEW_YORK)
+    monkeypatch.setattr(history_source, "_now", lambda: now)
+
+    def put(prefix: str, day: int) -> None:
+        stamp = (MIDNIGHT_MS + (day - 2) * DAY_MS + HOUR_MS) * MS
+        text = f"{DAY_HEADER}I:SPX,1,2,3,0.5,{stamp}\n"
+        fake_s3.put(f"{prefix}/day_aggs_v1/2025/06/2025-06-{day:02}.csv.gz", make_csv_gz(text))
+
+    put("us_indices_cboe_main", 6)
+    q = s3_session.indices.bars("I:SPX", dm.Timespan.DAY, feeds={dm.IndexFeed.CBOE_MAIN})
+    with pytest.raises(dm.MassiveError, match=r"file for 2025-06-07 \(CBOE_MAIN\) yet"):
+        q.history("2025-06-06", "2025-06-08", wait=True)
+    # Sunday's file shows that Saturday's will not come, so the table says what it lacks.
+    put("us_indices_cboe_main", 8)
+    out = q.history("2025-06-06", "2025-06-08", wait=True)
+    assert [r["Date"] for r in rows(out)] == ["2025-06-06", "2025-06-08"]
+    described = out.attributes()["TableDescription"]
+    assert "No flat file exists for 2025-06-07 (CBOE_MAIN)" in described
+
+
+@pytest.mark.parametrize(
+    ("friday", "noted"),
+    [
+        ("2024-08-16", None),  # neither weekend day has a file
+        ("2024-08-23", "2024-08-25 (CBOE_MAIN)"),  # the first Sunday that has one
+        ("2025-01-03", "2025-01-04 (CBOE_MAIN), 2025-01-05 (CBOE_MAIN)"),  # the first Saturday
+    ],
+)
+def test_a_weekend_from_before_massive_wrote_its_files_is_skipped_silently(
+    *,
+    s3_session: dm.MassiveSession,
+    fake_s3: FakeS3,
+    make_csv_gz: Callable[[str], bytes],
+    friday: str,
+    noted: str | None,
+) -> None:
+    first = date.fromisoformat(friday)
+    monday = first + timedelta(days=3)
+    for day in (first, monday):
+        # Midnight in Chicago.
+        stamp = int(datetime(day.year, day.month, day.day, 1, tzinfo=NEW_YORK).timestamp())
+        key = f"us_indices_cboe_main/day_aggs_v1/{day:%Y/%m}/{day}.csv.gz"
+        fake_s3.put(key, make_csv_gz(f"{DAY_HEADER}I:SPX,1,2,3,0.5,{stamp * 10**9}\n"))
+    q = s3_session.indices.bars("I:SPX", dm.Timespan.DAY, feeds={dm.IndexFeed.CBOE_MAIN})
+    out = q.history(first, monday, wait=True)
+    assert [r["Date"] for r in rows(out)] == [first.isoformat(), monday.isoformat()]
+    described = out.attributes()["TableDescription"]
+    if noted is None:
+        assert "No flat file exists" not in described
+    else:
+        assert f"No flat file exists for {noted}, though" in described
+
+
+def test_a_read_of_named_feeds_never_uses_rest(s3_session: dm.MassiveSession) -> None:
+    q = s3_session.indices.bars("I:SPX", dm.Timespan.DAY, feeds={dm.IndexFeed.CBOE_MAIN})
+    with pytest.raises(ValueError, match=r"feeds names flat files, and REST can't limit its rows"):
+        q.history("2025-06-02", "2025-06-02", source=dm.HistorySource.REST)
+    hourly = s3_session.indices.bars("I:SPX", dm.Timespan.HOUR, feeds={dm.IndexFeed.CBOE_MAIN})
+    with pytest.raises(ValueError, match=r"^indices\.bars history has no source") as info:
+        hourly.history("2025-06-02", "2025-06-02")
+    assert str(info.value) == (
+        "indices.bars history has no source. Flat files cannot serve it, since indices.bars flat "
+        "files hold only 1-minute and 1-day bars. REST cannot serve it, since feeds names flat "
+        "files, and REST can't limit its rows to a feed. Leave feeds out to read other bars from "
+        "REST."
+    )
+    with pytest.raises(ValueError, match=r"to a feed\. Leave feeds out to read other"):
+        hourly.history("2025-06-02", "2025-06-02", source=dm.HistorySource.REST)
+    every = s3_session.indices.bars(dm.ALL, dm.Timespan.HOUR, feeds={dm.IndexFeed.CBOE_MAIN})
+    with pytest.raises(ValueError, match=r"Leave feeds out and name the symbols to read other"):
+        every.history("2025-06-02", "2025-06-02")
+
+
+@pytest.mark.parametrize(
+    ("feeds", "refused", "expected"),
+    [
+        (
+            None,
+            "us_indices/",
+            (
+                r"^indices\.values: Massive refused its flat files\. Massive answered .*"
+                r'"AccessDenied: Access Denied"\. If your plan includes only some index feeds, '
+                r"name them to read their own files, such as feeds=\{dm\.IndexFeed\.CBOE_MAIN\}\.$"
+            ),
+        ),
+        (
+            {dm.IndexFeed.CBOE_MAIN, dm.IndexFeed.CBOE_FTSE},
+            "us_indices_cboe_ftse/",
+            (
+                r"^indices\.values: Massive refused the flat files of CBOE_FTSE\. Massive answered "
+                r'.*"AccessDenied: Access Denied"\. Name in feeds only the feeds your plan '
+                r"includes\.$"
+            ),
+        ),
+    ],
+    ids=["combined", "named-feed"],
+)
+def test_a_refused_index_file_says_what_to_do_about_feeds(
+    *,
+    s3_session: dm.MassiveSession,
+    fake_s3: FakeS3,
+    load_fixture: Callable[[str, str], bytes],
+    make_csv_gz: Callable[[str], bytes],
+    feeds: set[dm.IndexFeed] | None,
+    refused: str,
+    expected: str,
+) -> None:
+    text = load_fixture(OWNER, "us_indices_values_v1_2025-06-02.csv").decode()
+    fake_s3.put("us_indices_cboe_main/values_v1/2025/06/2025-06-02.csv.gz", make_csv_gz(text))
+    fake_s3.refuse(refused, status=403, code="AccessDenied", message="Access Denied")
+    q = s3_session.indices.values(dm.ALL, feeds=feeds)
+    with pytest.raises(dm.EntitlementError, match=expected):
+        q.history("2025-06-02", "2025-06-02", wait=True)
 
 
 def test_every_index_from_a_day_file_at_an_unexpected_stamp_is_withheld_with_a_warning(

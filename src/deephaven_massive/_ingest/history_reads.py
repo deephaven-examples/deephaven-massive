@@ -77,6 +77,7 @@ if TYPE_CHECKING:
     from deephaven_massive._datasets.catalog import DatasetSpec
     from deephaven_massive._datasets.history_source import HistoryWindow
     from deephaven_massive._datasets.request import Request
+    from deephaven_massive._enums import IndexFeed
     from deephaven_massive._tables.session_core import SessionCore
     from deephaven_massive._tables.transports import FlatFileRead, SymbolOutcome
 
@@ -193,7 +194,7 @@ def read_history(
         rows = rest.history(spec, request, window, call=call, tally=tally, stop=stop)
         tally.check(spec.name)
         return rows, "Read from REST: AUTO chose flat files, which S3 refused.", None
-    _check_published(spec, read, problem=problem, forced=forced)
+    _check_published(spec, request, read, problem=problem, forced=forced)
     lacks = _files_lack_note(spec, read)
     if not read.unread:
         tally.check(spec.name)
@@ -286,12 +287,13 @@ def _scan(
 
 
 def _check_published(
-    spec: DatasetSpec, read: FlatFileRead, *, problem: str | None, forced: bool
+    spec: DatasetSpec, request: Request, read: FlatFileRead, *, problem: str | None, forced: bool
 ) -> None:
     """Refuse a read whose files are missing where REST may not serve the days.
 
     Args:
         spec: The dataset.
+        request: The request, whose named index feeds the message tells apart.
         read: The files' read.
         problem: Why REST cannot serve the request, or None.
         forced: True for `source=FLAT_FILES`.
@@ -301,7 +303,7 @@ def _check_published(
     """
     infer = forced or problem is not None
     if read.absent:
-        days = prose_list((day.isoformat() for day in read.absent), "days")
+        days = prose_list((_named_day(read, day) for day in read.absent), "days")
         remedy = (
             "Pass source=dm.HistorySource.REST to read them from REST, or end the range "
             "before them."
@@ -311,10 +313,10 @@ def _check_published(
         raise MassiveError(
             f"{spec.name}: Massive has no flat file for {days}, nor for any later day up to "
             "a week after the range. Massive publishes a day's file the next day, so these "
-            f"files will not appear. {remedy}"
+            f"files will not appear. {remedy}{_without_feeds(request, read, read.absent)}"
         )
     if read.unread and infer:
-        first = read.unread[0].isoformat()
+        first = _named_day(read, read.unread[0])
         remedy = (
             "Call history() again later, or pass source=dm.HistorySource.REST to read the day "
             "from REST."
@@ -323,9 +325,57 @@ def _check_published(
         )
         raise MassiveError(
             f"{spec.name}: Massive has not published the flat file for {first} yet. "
-            f"{PUBLICATION_NOTE}. {remedy}",
+            f"{PUBLICATION_NOTE}. {remedy}{_without_feeds(request, read, read.unread[:1])}",
             is_retryable=True,
         )
+
+
+def _lacking(read: FlatFileRead, day: date) -> tuple[IndexFeed, ...]:
+    """Return the named index feeds that have no file for a day (`FlatFileRead.feed_gaps`).
+
+    Args:
+        read: The files' read.
+        day: The day.
+
+    Returns:
+        The feeds, in `IndexFeed` order; empty for a read that named none.
+    """
+    return tuple(feed for gap, feed in read.feed_gaps if gap == day)
+
+
+def _named_day(read: FlatFileRead, day: date) -> str:
+    """Name a day whose file is missing, with the index feeds that lack it.
+
+    Args:
+        read: The files' read.
+        day: The day.
+
+    Returns:
+        Such as `"2025-06-03"`, or `"2025-06-03 (NASDAQ_GIDS)"` for a read of named feeds.
+    """
+    feeds = ", ".join(feed.name for feed in _lacking(read, day))
+    return f"{day.isoformat()} ({feeds})" if feeds else day.isoformat()
+
+
+def _without_feeds(request: Request, read: FlatFileRead, days: Sequence[date]) -> str:
+    """Say that a read can go on without the index feeds whose files are missing.
+
+    Args:
+        request: The request, for the feeds it named.
+        read: The files' read.
+        days: The days the message names.
+
+    Returns:
+        A sentence with a leading space, or empty when the call named no feed, or when another
+        feed also lacks a file, since the read without these feeds could fail as well.
+    """
+    lacking = [feed for feed in request.feeds or () if any(feed in _lacking(read, d) for d in days)]
+    if not lacking or len(lacking) == len(request.feeds or ()):
+        return ""
+    if any(feed not in lacking and day not in read.skipped for day, feed in read.feed_gaps):
+        return ""
+    named = prose_list((f"dm.IndexFeed.{feed.name}" for feed in lacking), "feeds")
+    return f" To read the other feeds now, leave {named} out of feeds."
 
 
 def _files_lack_note(spec: DatasetSpec, read: FlatFileRead) -> str | None:
@@ -342,35 +392,38 @@ def _files_lack_note(spec: DatasetSpec, read: FlatFileRead) -> str | None:
         None when none applies.
     """
     notes = [
-        _skipped_days(read.skipped),
+        _skipped_days(read),
         _uncertain_sessions(spec, read.uncertain),
         refused_note(read.refused),
     ]
     return " ".join(note for note in notes if note is not None) or None
 
 
-def _skipped_days(days: Sequence[date]) -> str | None:
+def _skipped_days(read: FlatFileRead) -> str | None:
     """Name the days a flat-file read took for holidays, for the table's description.
 
     A trading day's missing file with a later day's file after it is taken for a day without
     trading and skipped (`FlatFileRead.skipped`); the read has logged one WARNING per file.
-    The inference may be wrong, so the table says which days hold no rows and why.
+    The inference may be wrong, so the table says which days hold no rows and why. A read of
+    named index feeds says which feed lacks the day, since another feed's rows may be there.
 
     Args:
-        days: The skipped days, oldest first; empty for none.
+        read: The files' read.
 
     Returns:
         The description's sentence, or None when no day was skipped.
     """
+    days = read.skipped
     if not days:
         return None
-    named = ", ".join(day.isoformat() for day in days)
+    named = ", ".join(_named_day(read, day) for day in days)
+    rows = "no rows of the feeds named here" if read.feed_gaps else "no rows here"
     one = len(days) == 1
     return (
         f"No flat file exists for {named}, though a later day's does, so "
         f"{'that day was' if one else 'those days were'} taken for "
         f"{'a day' if one else 'days'} without trading (a holiday?) and "
-        f"{'has' if one else 'have'} no rows here."
+        f"{'has' if one else 'have'} {rows}."
     )
 
 
@@ -592,7 +645,7 @@ def read_history_by_symbol(
         )
         tables: dict[str, Table] = {}
         if read is not None:
-            _check_published(spec, read, problem=problem, forced=forced)
+            _check_published(spec, request, read, problem=problem, forced=forced)
             lacks = _files_lack_note(spec, read)
             if lacks is not None:
                 logger.debug("call %d %s history by symbol: %s", call, spec.name, lacks)

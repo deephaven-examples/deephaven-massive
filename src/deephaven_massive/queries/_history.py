@@ -256,7 +256,8 @@ class HistoryQuery(Query):
             MassiveError: With `wait=True`, if:
                 - a request fails;
                 - adjusted bars come back unadjusted, or the reverse;
-                - a trading day's flat file is missing and REST can't serve that day;
+                - a day's flat file is missing, no later day's file exists, and REST can't serve
+                  that day;
                 - for a watchlist, every symbol's read failed.
 
         Without `wait=True`, an error from Massive fails the table instead of raising: it is

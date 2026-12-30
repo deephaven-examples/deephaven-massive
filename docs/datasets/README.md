@@ -328,10 +328,19 @@ Massive refuses the files of an exchange your plan doesn't include. `history()` 
 The index providers' feeds whose own flat files `history()` reads, as a set of `dm.IndexFeed` members, such as `{dm.IndexFeed.CBOE_MAIN}`. Massive publishes one file per feed per day, and one combined file per day that holds every feed. A plan for one feed includes that feed's files, and a feed's file is smaller.
 
 - Left out, a flat-file read takes the combined files.
-- If you name feeds, `history()` reads only their files, never REST. An index in none of them gets no rows.
+- If you name feeds, `history()` reads only their files, never REST, so it needs your S3 keys. An index in none of them gets no rows.
+- Only one-minute and one-day bars have flat files. If you name feeds, `history()` of any other bars raises `ValueError`.
 - A feed Massive refuses fails the read.
 - An index in two of the feeds you name has rows from each. Such indices are rare: `I:DWCCTR` is in `CME_DOW_JONES` and `NASDAQ_GIDS`.
 - Streams cover every feed your plan includes, whatever you name.
+
+A feed has a file for every weekday, market holidays included. A file has no rows when the feed sent nothing that day. Weekend data starts on Sunday 2024-08-25 and Saturday 2025-01-04. When a feed you name has no file for a day:
+
+| The day | What `history()` does |
+| --- | --- |
+| A weekend day from before that data starts | Returns no rows for it, with no warning. |
+| Any other day, and the feed has a later file | Skips the day for that feed. A warning in the log names the file. |
+| Any other day, and the feed has no later file | Fails. The error names the day and the feed, and says whether to try again later. |
 
 <a id="on_error"></a>
 

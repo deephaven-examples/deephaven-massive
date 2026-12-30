@@ -342,6 +342,8 @@ A feed has a file for every weekday since 2023-02-14, market holidays included. 
 | Any other day, and the feed has a file later in the range or up to a week after it | Skips the day for that feed. A warning in the log names the file. |
 | Any other day, and the feed has no such file | Fails. The error names the day and the feed, and says whether to try again later. |
 
+[Reads](https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/troubleshooting.md#read-messages) on the troubleshooting page explains each message.
+
 <a id="on_error"></a>
 
 ### on_error

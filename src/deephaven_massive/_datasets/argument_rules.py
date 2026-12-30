@@ -149,7 +149,10 @@ ARGUMENT_RULES: Final = MappingProxyType(
             "| Skips the day for that feed. A warning "
             "in the log names the file. |\n"
             "| Any other day, and the feed has no such file | Fails. The error names the day and "
-            "the feed, and says whether to try again later. |"
+            "the feed, and says whether to try again later. |\n"
+            "\n"
+            "[Reads](https://github.com/deephaven-examples/deephaven-massive/blob/main/docs/"
+            "troubleshooting.md#read-messages) on the troubleshooting page explains each message."
         ),
         "on_error": (
             "A `dm.ErrorPolicy` that sets what each kind of problem does in this call, such as "

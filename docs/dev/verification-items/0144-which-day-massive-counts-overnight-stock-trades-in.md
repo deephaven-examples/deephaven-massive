@@ -41,7 +41,10 @@ The library now dates stock ticks and intraday bars by that day, and its date ra
 reads follow it. A 1-day bar keeps 00:00 to 00:00. `test_a_date_of_stock_rows_is_massive_s_trading_day`
 and `test_overnight_stock_trades_stream` in `tests/namespaces/test_stocks_integration.py` check it. The
 first needs a plan with stock trades and flat files, Stocks Developer or higher. The second needs
-real-time trades, such as Stocks Advanced.
+real-time trades, such as Stocks Advanced. For the indicators,
+`test_hourly_stock_values_of_a_date_start_the_evening_before` in
+`tests/namespaces/test_indicators_integration.py` checks it, on any plan that has the stock
+indicators and bars of that date.
 
 One exception: a few quotes priced at zero, from 20:55 to 20:58, are filed under the evening's own
 date by REST and under the next date by the quote files. The library gives them the evening's date, so

@@ -2216,7 +2216,7 @@ def test_a_stopped_read_stops_its_roll_forward(
     start = datetime(2025, 1, 20, 8, tzinfo=CHICAGO)
     end = datetime(2025, 1, 20, 12, tzinfo=CHICAGO)
     window = history_window(FUTURES_TRADES, q._request, start=start, end=end)
-    dates = history_source.partition_dates(FUTURES_TRADES, window)
+    dates = history_source.partition_dates(FUTURES_TRADES, q._request, window)
     with pytest.raises(
         dm.MassiveError,
         match=r"futures\.trades history: The read stopped",
@@ -2297,7 +2297,7 @@ def test_a_read_stopped_while_a_roll_forward_rereads_reports_the_cancellation(
     start = datetime(2025, 1, 20, 8, tzinfo=CHICAGO)
     end = datetime(2025, 1, 20, 12, tzinfo=CHICAGO)
     window = history_window(FUTURES_TRADES, q._request, start=start, end=end)
-    dates = history_source.partition_dates(FUTURES_TRADES, window)
+    dates = history_source.partition_dates(FUTURES_TRADES, q._request, window)
     with pytest.raises(
         dm.MassiveError,
         match=r"futures\.trades history: The read stopped",

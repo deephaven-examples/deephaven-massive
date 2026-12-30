@@ -4337,7 +4337,7 @@ def _history_plan(
         wanted = None if days is None else set(days)
         planned = [
             day
-            for day in partition_dates(spec, window)
+            for day in partition_dates(spec, request, window)
             if is_trading_day(spec.asset_class, day) and (wanted is None or day in wanted)
         ]
         # A grouped day names no symbol: it reads every ticker of the day.

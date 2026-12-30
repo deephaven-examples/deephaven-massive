@@ -19,7 +19,13 @@ import deephaven_massive.namespaces._stocks as stocks
 from deephaven_massive import _log_limits
 from deephaven_massive._datasets import row_times
 from deephaven_massive._datasets.catalog import DatasetSpec
-from deephaven_massive._datasets.dates import BAR_ZONES, DAY_ZONES, NEW_YORK
+from deephaven_massive._datasets.dates import (
+    BAR_ZONES,
+    DAY_ZONES,
+    NEW_YORK,
+    day_start,
+    trading_day,
+)
 from deephaven_massive._datasets.futures_sessions import CHICAGO
 from deephaven_massive._datasets.request import Request
 from deephaven_massive._datasets.row_times import (
@@ -36,10 +42,10 @@ from deephaven_massive._datasets.row_times import (
     StartRule,
     TimeRule,
     day_starts,
-    local_dates,
     stamp_rule,
     time_column,
     time_rule,
+    trading_days,
     whole,
 )
 from deephaven_massive._enums import AssetClass, ClassFromPrefix, Timespan
@@ -219,13 +225,66 @@ def test_a_tick_s_date_is_its_zone_s_date() -> None:
     ]
 
 
-def test_local_dates_follow_the_clock_change_inside_a_day() -> None:
+def new_york(*moment: int) -> datetime:
+    return datetime(*moment, tzinfo=NEW_YORK)  # type: ignore[arg-type,misc]
+
+
+def test_trading_days_follow_the_clock_change_inside_a_day() -> None:
     # 2025-11-02 06:00 UTC is when New York goes back to EST: 05:59 is 01:59 EDT, 06:00 01:00 EST.
     values = pa.array([ns("2025-11-02T05:59:59"), ns("2025-11-02T06:00:00")], pa.int64())
-    assert local_dates(values, NEW_YORK).to_pylist() == ["2025-11-02", "2025-11-02"]
+    assert trading_days(values, A.OPTIONS).to_pylist() == ["2025-11-02", "2025-11-02"]
     late = pa.array([ns("2025-11-03T04:59:59"), ns("2025-11-03T05:00:00")], pa.int64())
-    assert local_dates(late, NEW_YORK).to_pylist() == ["2025-11-02", "2025-11-03"]
-    assert local_dates(late, UTC).to_pylist() == ["2025-11-03", "2025-11-03"]
+    assert trading_days(late, A.OPTIONS).to_pylist() == ["2025-11-02", "2025-11-03"]
+    assert trading_days(late, A.CRYPTO).to_pylist() == ["2025-11-03", "2025-11-03"]
+
+
+@pytest.mark.parametrize(
+    ("moment", "day"),
+    [
+        (new_york(2025, 3, 3, 21, 30), "2025-03-03"),
+        (new_york(2026, 12, 4, 21, 30), "2026-12-04"),  # no overnight session yet
+        (new_york(2026, 12, 5, 23, 59), "2026-12-05"),
+        (new_york(2026, 12, 6, 20, 59, 59, 999_999), "2026-12-06"),
+        (new_york(2026, 12, 6, 21), "2026-12-07"),  # the first overnight session
+        (new_york(2026, 12, 7, 0), "2026-12-07"),
+        (new_york(2026, 12, 7, 20, 0, 0, 73_287), "2026-12-07"),  # a late print
+        (new_york(2026, 12, 7, 21), "2026-12-08"),
+        (new_york(2026, 12, 31, 21, 30), "2027-01-01"),
+        # The clocks change at 02:00 on Sunday, before the evening of either night.
+        (new_york(2027, 3, 14, 20, 59), "2027-03-14"),
+        (new_york(2027, 3, 14, 21), "2027-03-15"),
+        (new_york(2027, 11, 7, 20, 59), "2027-11-07"),
+        (new_york(2027, 11, 7, 21), "2027-11-08"),
+    ],
+)
+def test_a_stock_evening_counts_in_the_next_trading_day(moment: datetime, day: str) -> None:
+    values = pa.array([instant_ns(moment), None], pa.int64())
+    assert trading_days(values, A.STOCKS).to_pylist() == [day, None]
+    # The rule for one instant and the start of a day agree with the column's.
+    assert trading_day(A.STOCKS, moment) == date.fromisoformat(day)
+    assert day_start(A.STOCKS, date.fromisoformat(day)) <= moment
+    assert moment < day_start(A.STOCKS, date.fromisoformat(day) + timedelta(days=1))
+    # An option trades no overnight session, so it keeps the calendar date.
+    assert trading_days(values, A.OPTIONS).to_pylist() == [moment.date().isoformat(), None]
+
+
+@pytest.mark.parametrize("dataset", ["trades", "quotes", "luld", "imbalances", "fmv"])
+def test_a_stock_tick_of_the_evening_has_the_next_day_s_date(dataset: str) -> None:
+    rule = TimeRule(f"stocks.{dataset}", RowTimes.TICK, A.STOCKS)
+    times = ["2026-12-28T01:59:59", "2026-12-28T02:00:00"]  # 21:00 on Sunday in New York
+    assert rule.fill(ticks(times), received=1).column(DATE).to_pylist() == [
+        "2026-12-27",
+        "2026-12-28",
+    ]
+
+
+def test_a_stock_bar_across_the_evening_open_has_no_date() -> None:
+    hours = TimeRule("stocks.bars", RowTimes.BAR, A.STOCKS, T.HOUR, 2)
+    # From 19:00, 20:00, 21:00, and 23:00 New York time on 2026-12-28.
+    starts = [f"2026-12-29T{hour:02}:00:00" for hour in (0, 1, 2, 4)]
+    assert fill(hours, bars(starts))[DATE] == ["2026-12-28", None, "2026-12-29", "2026-12-29"]
+    options = TimeRule("options.bars", RowTimes.BAR, A.OPTIONS, T.HOUR, 2)
+    assert fill(options, bars(starts))[DATE] == ["2026-12-28", "2026-12-28", "2026-12-28", None]
 
 
 def test_the_wall_clock_takes_the_new_offset_at_the_change_itself() -> None:
@@ -927,10 +986,6 @@ def test_an_evening_stamp_of_an_option_bar_is_unexpected() -> None:
     rule = stamp_rule(options.BARS, Request(timespan=Timespan.DAY), warnings=session_warnings())
     assert rule is not None
     assert odd_stamps(rule, [datetime(2026, 12, 21, 21, tzinfo=NEW_YORK)]) == [True]
-
-
-def new_york(*moment: int) -> datetime:
-    return datetime(*moment, tzinfo=NEW_YORK)  # type: ignore[arg-type,misc]
 
 
 @pytest.mark.parametrize(

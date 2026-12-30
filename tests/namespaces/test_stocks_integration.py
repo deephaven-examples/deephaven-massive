@@ -1610,92 +1610,72 @@ def test_the_daily_open_close_has_the_first_overnight_price(
         evidence(f"{symbol}: first trade from {evening}: {first}")
 
 
-def _ended_trading_day(wall: datetime) -> date:
-    """Return the latest trading day whose after-hours session has ended by a New York time.
+_THIN_SYMBOL: Final = "KO"
+"""A stock with overnight trades whose whole day of trades fits in a few REST pages."""
+
+
+def _published_trading_day() -> date:
+    """Return the latest trading day whose flat files are certainly published.
 
     Returns:
-        The day of `wall` from 20:00 on a trading day, else the trading day before it.
+        The trading day before the latest one that has ended, since Massive writes a day's files
+        on the next day.
     """
-    ended = wall >= datetime.combine(wall.date(), streams.EXTENDED_CLOSE, _NEW_YORK)
-    return wall.date() if ended and is_trading_day(wall.date()) else trading_day_before(wall.date())
+    return trading_day_before(trading_day_before(datetime.now(_NEW_YORK).date()))
 
 
-def _last_trade(live_rest: RestClient, day: date) -> list[datetime]:
-    """Return when the last SPY trade Massive files under a date happened, in New York time.
-
-    One request: `/v3/trades/SPY` with `timestamp` the date, newest first, one trade.
-
-    Returns:
-        The trade's SIP time, or nothing when Massive has no trade under the date.
-    """
-    trades = live_rest.get(
-        source(Transport.REST, "/v3/trades/{stockTicker}"),
-        {"stockTicker": "SPY"},
-        {"timestamp": day, "order": "desc", "sort": "timestamp", "limit": 1},
-        bucket="stocks",
-    ).rows
-    return [datetime.fromtimestamp(int(str(t["sip_timestamp"])) / 1e9, _NEW_YORK) for t in trades]
-
-
-@pytest.mark.settles("144")
-@pytest.mark.requests(3)
-@pytest.mark.timeout(100)
-def test_which_day_massive_counts_overnight_stock_trades_in(
-    rest_rows: RestRows, live_rest: RestClient, *, evidence: Evidence
+@pytest.mark.verifies("144")
+@pytest.mark.timeout(300)
+def test_a_date_of_stock_rows_is_massive_s_trading_day(
+    live_session: dm.MassiveSession,
+    *,
+    rest_rows: RestRows,
+    table_rows: TableRows,
+    evidence: Evidence,
 ) -> None:
-    """Which trading day Massive counts SPY's trades from 21:00 to midnight in.
+    """Whether a date of stock trades and minute bars holds the rows Massive files under it.
 
-    Takes the latest trading day D whose after-hours session has ended, and reads SPY's
-    unadjusted minute bars from 21:00 on the evening before D to 00:00 after D. Skips,
-    recording the count, when no minute starts before 04:00 on D: Massive had no overnight
-    session before D, as before 2026-12-07. Otherwise records three answers, each read by a
-    person:
+    From 2026-12-07 a stock trading day runs from 21:00 New York time on the evening before.
+    Takes the latest trading day D whose flat files are published, and reads KO:
 
-    - D's day bar's open beside the opens of the first minute from 21:00 the evening before,
-      from midnight, and from 04:00: the one it equals is where Massive's day of D begins;
-    - the time of the last trade Massive files under the date before D (`/v3/trades` with
-      `timestamp` that date, newest first), as supporting evidence only: near 20:00 would mean
-      the evening's overnight trades count in D, but Massive does not document which day or
-      zone a date `timestamp` selects;
-    - D's day-bar volume beside the minutes' volume over the trade-date span (21:00 before D
-      to 20:00 on D) and over D's calendar day, as supporting evidence, since late prints and
-      corrections can keep either sum from matching.
+    - its trades of D through `history()` from REST, beside Massive's own answer to
+      `/v3/trades` with `timestamp` the date D, which leaves the day's bounds to Massive;
+    - its as-traded minute bars of D through `history()` from REST and from the flat files.
 
-    Passes when the requests worked.
+    Passes when the trades are the same ones, the two sources return the same minutes at the
+    same prices, every row's `Date` is D, and trades and bars alike hold rows from the evening
+    before, without which the test would say nothing about it.
     """
-    day = _ended_trading_day(datetime.now(_NEW_YORK))
-    start = datetime.combine(day - timedelta(days=1), streams.OVERNIGHT_OPEN, _NEW_YORK)
-    midnight = datetime.combine(day, clock_time(0), _NEW_YORK)
-    opening = datetime.combine(day, streams.EXTENDED_OPEN, _NEW_YORK)
-    close = datetime.combine(day, streams.EXTENDED_CLOSE, _NEW_YORK)
-    end = midnight + timedelta(days=1)
-    params = {"stocksTicker": "SPY", "multiplier": 1, "timespan": "minute"}
-    params |= {"from": start, "to": end - timedelta(milliseconds=1)}
-    minutes = rest_rows(_RANGE, params, {"sort": "asc", "limit": 50_000, "adjusted": False})
-    bars = [(int(bar["t"]), float(bar["o"]), float(bar["v"])) for bar in minutes]
-    overnight = [t for t, _, _ in bars if t < opening.timestamp() * 1000]
-    evidence(f"SPY minutes from {start} to {end}: {len(bars)}; before {opening}: {len(overnight)}")
-    if not overnight:
-        pytest.skip(f"Massive has no SPY minute between {start} and {opening}")
-    day_params = {"stocksTicker": "SPY", "multiplier": 1, "timespan": "day"}
-    day_params |= {"from": day, "to": day}
-    days = rest_rows(_RANGE, day_params, {"adjusted": False})
-    evidence(f"SPY day bar of {day}: {[(b.get('t'), b.get('o'), b.get('v')) for b in days]}")
-    for since in (start, midnight, opening):
-        first = next((bar for bar in bars if bar[0] >= since.timestamp() * 1000), None)
-        evidence(f"open of the first minute from {since}: {first and first[1]}")
-    before = day - timedelta(days=1)
-    evidence(f"last SPY trade Massive files under {before}: {_last_trade(live_rest, before)}")
+    day = _published_trading_day()
+    midnight = _midnight_ns(day)
+    query = live_session.stocks.trades(_THIN_SYMBOL)
+    trades = table_rows(query.history(day, day, source=dm.HistorySource.REST, wait=True))
+    params = {"timestamp": day, "order": "asc", "sort": "timestamp", "limit": 50_000}
+    sent = rest_rows("/v3/trades/{stockTicker}", {"stockTicker": _THIN_SYMBOL}, params)
+    kept = sorted((r["Timestamp"], r["SequenceNumber"]) for r in trades)
+    filed = sorted((int(r["sip_timestamp"]), r["sequence_number"]) for r in sent)
+    evening = [stamp for stamp, _ in kept if stamp < midnight]
+    evidence(f"{_THIN_SYMBOL} {day}: {len(kept)} trades, {len(evening)} before midnight")
+    evidence(f"Massive files {len(filed)} trades under {day}: {filed[:1]} to {filed[-1:]}")
+    assert evening, "no trade from the evening before"
+    assert kept == filed, "not the trades Massive files under the date"
+    assert {r["Date"] for r in trades} == {day.isoformat()}
 
-    def volume(low: datetime, high: datetime) -> float:
-        lo, hi = low.timestamp() * 1000, high.timestamp() * 1000
-        return sum(v for t, _, v in bars if lo <= t < hi)
-
-    evidence(f"minute volume, trade-date span {start} to {close}: {volume(start, close)}")
-    evidence(f"minute volume, calendar day {midnight} to {end}: {volume(midnight, end)}")
+    bars = live_session.stocks.bars(_THIN_SYMBOL, dm.Timespan.MINUTE, adjusted=False)
+    minutes = {}
+    for chosen in (dm.HistorySource.REST, dm.HistorySource.FLAT_FILES):
+        rows = table_rows(bars.history(day, day, source=chosen, wait=True))
+        minutes[chosen] = {r["TimestampStart"]: float(r["Close"]) for r in rows}
+        before = [start for start in minutes[chosen] if start < midnight]
+        evidence(f"{chosen.name}: {len(rows)} minutes, {len(before)} before midnight")
+        assert before, f"no minute from the evening before from {chosen.name}"
+        assert {r["Date"] for r in rows} == {day.isoformat()}
+    rest, files = minutes.values()
+    assert rest.keys() == files.keys(), "REST and the flat files hold different minutes"
+    assert rest == pytest.approx(files, rel=_SAME_PRICE)
 
 
-@pytest.mark.settles("144")
+@pytest.mark.verifies("144")
 @pytest.mark.timeout(200)
 def test_overnight_stock_trades_stream(
     live_session: dm.MassiveSession,
@@ -1714,10 +1694,9 @@ def test_overnight_stock_trades_stream(
     topics, whatever the hour. Waits for trades only in the overnight window
     (`streams.stock_session`) while Massive's stock status says the market trades
     (`streams.market_state`); at any other time it skips after the acknowledgement. Records
-    how many trades came, their conditions and exchanges, and for the first five trades the
-    library's `Date`, the New York calendar date, beside the date the trade counts in under
-    the trade-date convention Massive's blog describes (the next trading day for one at 21:00
-    or later). No trade in the wait skips: one minute of the overnight session may have
+    how many trades came and their conditions and exchanges, and asserts that every trade's
+    `Date` is the trading day it counts in: the next one for a trade at 21:00 New York time or
+    later. No trade in the wait skips: one minute of the overnight session may have
     none. A refused stream skips, quoting Massive; a failed one fails the test.
     """
     table = live_session.stocks.trades(list(_OVERNIGHT_SYMBOLS)).append_only()
@@ -1744,11 +1723,11 @@ def test_overnight_stock_trades_stream(
         pytest.skip(f"not the overnight session: {session.value}, Massive says {status}")
     evidence(f"{len(rows)} trades; conditions {sorted({str(r['Conditions']) for r in rows})}")
     evidence(f"exchanges {sorted({r['Exchange'] for r in rows})}")
-    for row in rows[:5]:
+    for row in rows:
         stamp = datetime.fromtimestamp(int(row["Timestamp"]) / 1e9, _NEW_YORK)
         late = stamp.time() >= streams.OVERNIGHT_OPEN
         counted = trading_day_after(stamp.date()) if late else stamp.date()
-        evidence(f"{row['Symbol']} at {stamp}: Date {row['Date']}, trade date {counted}")
+        assert row["Date"] == counted.isoformat(), f"{row['Symbol']} at {stamp}"
     if not rows:
         pytest.skip(f"no trade in {_STREAM_WAIT:.0f} s of the overnight session")
 

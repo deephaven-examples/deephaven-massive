@@ -11,6 +11,7 @@ import deephaven_massive.namespaces._forex as forex
 import deephaven_massive.namespaces._futures as futures
 import deephaven_massive.namespaces._indicators as indicators
 import deephaven_massive.namespaces._indices as indices
+import deephaven_massive.namespaces._options as options
 import deephaven_massive.namespaces._stocks as stocks
 from deephaven_massive._datasets.catalog import Catalog, DatasetSpec, KeySpec, SourceKeys
 from deephaven_massive._datasets.column_descriptions import JSON_TEXT_NOTE, TRANSPORT_LABELS
@@ -418,6 +419,21 @@ def test_the_library_describes_its_time_columns() -> None:
         "The trading day of the bar, as ISO yyyy-MM-dd text: the New York date of `TimestampStart`"
     )
     assert "join longer bars on `TimestampEnd`" in description(stocks.BARS, "Date")
+    evening = (
+        "From 2026-12-07 a stock trading day runs from 21:00 New York time on the evening before "
+        "to 20:00, so "
+    )
+    assert (
+        f"crosses midnight). {evening}an intraday bar that starts from 21:00 on has the next "
+        "day's date, and one that crosses 21:00, not midnight, has a null. Joining"
+    ) in description(stocks.BARS, "Date")
+    assert description(stocks.TRADES, "Date") == (
+        "The trading day of the row, as ISO yyyy-MM-dd text: the New York date of `Timestamp`. "
+        f"{evening}a row from 21:00 on has the next day's date."
+    )
+    # A previous-day bar is never intraday, and no other class counts an evening ahead.
+    assert evening not in description(stocks.PREVIOUS_DAY_BAR, "Date")
+    assert evening not in description(options.TRADES, "Date")
     assert description(crypto.TRADES, "Date") == (
         "The trading day of the row, as ISO yyyy-MM-dd text: the UTC date of `Timestamp`."
     )

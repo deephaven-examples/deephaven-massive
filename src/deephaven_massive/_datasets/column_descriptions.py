@@ -162,6 +162,12 @@ _ANY_ZONE: Final = (
 )
 """The window of a crypto day summary not in UTC, said on its `TimestampStart` and end."""
 
+_STOCK_DATE: Final = (
+    "From 2026-12-07 a stock trading day runs from 21:00 New York time on the evening before to "
+    "20:00, so"
+)
+"""Why an evening row of a stock has the next day's date, said on its `Date`."""
+
 _NULL_DATE: Final = (
     "Joining an intraday row to the same day's daily bar on `Date` attaches values not known "
     "until that day ended, and a null `Date` matches another null, so join longer bars on "
@@ -234,8 +240,12 @@ def _date_sentence(spec: DatasetSpec) -> str:
             f"longer, or an intraday bar that crosses 17:00 Chicago time. {_NULL_DATE}"
         )
     if times is RowTimes.TICK:
+        evening = ""
+        if spec.asset_class is AssetClass.STOCKS:
+            evening = f" {_STOCK_DATE} a row from 21:00 on has the next day's date."
         return (
-            f"The trading day of the row, as ISO yyyy-MM-dd text: the {zone} date of `Timestamp`."
+            f"The trading day of the row, as ISO yyyy-MM-dd text: the {zone} date of "
+            f"`Timestamp`.{evening}"
         )
     where = (
         f"the {zone} date of `TimestampStart`"
@@ -243,10 +253,16 @@ def _date_sentence(spec: DatasetSpec) -> str:
         else "the date of `TimestampStart` in the day zone of the symbol's class (UTC for forex "
         "and crypto, New York otherwise)"
     )
+    evening = ""
+    if spec.asset_class is AssetClass.STOCKS and spec.is_bars:
+        evening = (
+            f" {_STOCK_DATE} an intraday bar that starts from 21:00 on has the next day's date, "
+            "and one that crosses 21:00, not midnight, has a null."
+        )
     return (
         f"The trading day of the bar, as ISO yyyy-MM-dd text: {where} for an intraday or 1-day "
         "bar, and null for a bar that spans more than one date (several days, a week or longer, "
-        f"or an intraday bar that crosses midnight). {_NULL_DATE}"
+        f"or an intraday bar that crosses midnight).{evening} {_NULL_DATE}"
     )
 
 

@@ -198,8 +198,10 @@ class HistoryQuery(Query):
         for the rows; without a watchlist, you then get a static table.
 
         Dates, such as `"2025-03-03"`, read whole days in the market's time zone, both ends
-        included. Times, such as a `datetime` with a time zone, read from `start` up to `end`, which
-        is excluded. A bar is included only when its whole window is in the range and has ended.
+        included. From 2026-12-07 a day of a stock's trades, quotes, or intraday bars starts at
+        21:00 New York time on the evening before, when its overnight session opens. Times, such as
+        a `datetime` with a time zone, read from `start` up to `end`, which is excluded. A bar is
+        included only when its whole window is in the range and has ended.
 
         Rows come from REST or from Massive's flat files. By default, the library picks the source
         and reads from REST any day the flat files can't serve. The table's description says which

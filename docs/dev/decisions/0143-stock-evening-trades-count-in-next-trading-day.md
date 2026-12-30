@@ -11,7 +11,8 @@ a Monday get, and which range of dates returns it?
 
 ## Options
 
-- The next trading day: `Date` is Tuesday, and Tuesday's range and flat file hold the trade.
+- The next trading day: `Date` is Tuesday, and Tuesday's range and flat file hold the trade. A user
+  who wants the calendar day must pass times instead of dates.
 - Wait for Massive to answer a report first: evening trades stay dated a day early until then.
 - The calendar date: `Date` stays Monday, and disagrees with the market and with Massive's daily bars.
 

@@ -255,8 +255,9 @@ def _date_sentence(spec: DatasetSpec) -> str:
         else "the date of `TimestampStart` in the day zone of the symbol's class (UTC for forex "
         "and crypto, New York otherwise)"
     )
-    evening = ""
+    evening, crossed = "", "midnight"
     if zone is None or (spec.asset_class is AssetClass.STOCKS and spec.is_bars):
+        crossed = "into the next trading day"
         evening = (
             f" {_STOCK_DATE} intraday bar that starts between 21:00 and midnight New York time has "
             "the next day's date, even if it crosses midnight. A stock's intraday bar that crosses "
@@ -265,7 +266,7 @@ def _date_sentence(spec: DatasetSpec) -> str:
     return (
         f"The trading day of the bar, as ISO yyyy-MM-dd text: {where} for an intraday or 1-day "
         "bar, and null for a bar that spans more than one date (several days, a week or longer, "
-        f"or an intraday bar that crosses midnight).{evening} {_NULL_DATE}"
+        f"or an intraday bar that crosses {crossed}).{evening} {_NULL_DATE}"
     )
 
 

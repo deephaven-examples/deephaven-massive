@@ -1666,6 +1666,7 @@ def test_a_date_of_stock_rows_is_massive_s_trading_day(
     for chosen in (dm.HistorySource.REST, dm.HistorySource.FLAT_FILES):
         rows = table_rows(bars.history(day, day, source=chosen, wait=True))
         minutes[chosen] = {r["TimestampStart"]: float(r["Close"]) for r in rows}
+        assert len(rows) == len(minutes[chosen]), f"a minute twice from {chosen.name}"
         before = [start for start in minutes[chosen] if start < midnight]
         evidence(f"{chosen.name}: {len(rows)} minutes, {len(before)} before midnight")
         assert before, f"no minute from the evening before from {chosen.name}"

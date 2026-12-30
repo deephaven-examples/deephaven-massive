@@ -424,9 +424,9 @@ def test_the_library_describes_its_time_columns() -> None:
         "stock's "
     )
     bar_evening = (
-        f"crosses midnight). {evening}intraday bar that starts between 21:00 and midnight New York "
-        "time has the next day's date, even if it crosses midnight. A stock's intraday bar that "
-        "crosses 21:00 has a null `Date`. Joining"
+        f"crosses into the next trading day). {evening}intraday bar that starts between 21:00 and "
+        "midnight New York time has the next day's date, even if it crosses midnight. A stock's "
+        "intraday bar that crosses 21:00 has a null `Date`. Joining"
     )
     assert bar_evening in description(stocks.BARS, "Date")
     assert bar_evening in description(indicators.SMA, "Date")

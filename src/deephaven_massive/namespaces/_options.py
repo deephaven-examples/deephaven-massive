@@ -1438,8 +1438,10 @@ class OptionsNamespace(Namespace):
     ) -> FetchQuery:
         """The open, high, low, close, and volume of each options contract on one day.
 
-        Each row holds one contract's day, with its pre-market and after-hours prices. Massive
-        doesn't say here whether the prices are adjusted, so the library can't check `adjusted`.
+        Each row holds one contract's day, with its pre-market and after-hours prices.
+        `OvernightTrading` is its first price in overnight trading, or null when Massive sends
+        none. Massive doesn't say here whether the prices are adjusted, so the library can't check
+        `adjusted`.
 
         Args:
             symbols: Option contracts. `dm.ALL` is refused; for every contract's bar of one day, use

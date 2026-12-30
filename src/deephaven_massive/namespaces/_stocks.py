@@ -889,8 +889,9 @@ class StocksNamespace(Namespace):  # noqa: PLR0904 - a facade: one delegating me
     ) -> FetchQuery:
         """The open, close, and pre- and after-market prices of US stocks on one day.
 
-        Each row holds one ticker's session on `date`. A symbol with no session that day, such as on
-        a holiday, is left out, and the library logs a WARNING.
+        Each row holds one ticker's session on `date`. `OvernightTrading` is its first price in
+        overnight trading, or null when Massive sends none. A symbol with no session that day, such
+        as on a holiday, is left out, and the library logs a WARNING.
 
         Args:
             symbols: Stock tickers. `dm.ALL` is refused; for every ticker's bar of one day, use

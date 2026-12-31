@@ -75,6 +75,7 @@ import numpy as np
 import deephaven_massive as dm
 from tests._live.calendar import NEW_YORK
 from tests._live.contracts import front_contract
+from tests._live.option_tickers import option_root
 from tests._live.summary import NOT_LISTED, REFUSED
 
 logger = logging.getLogger(__name__)
@@ -310,7 +311,9 @@ def _futures_bars(today: date) -> Callable[[MassiveSession], Any]:
 
 
 def option_contracts(rows: list[dict[str, Any]], today: date) -> list[str]:
-    """Choose the SPY contracts nearest the money at the nearest expiry.
+    """Choose the ordinary SPY contracts nearest the money at the nearest expiry.
+
+    Contracts of any other root, such as the binary options of root `B1SPY`, are passed over.
 
     Args:
         rows: The chain's rows: `Symbol`, `ExpirationDate`, `StrikePrice`, and
@@ -320,7 +323,11 @@ def option_contracts(rows: list[dict[str, Any]], today: date) -> list[str]:
     Returns:
         Up to `OPTION_CONTRACTS` symbols, nearest strike first; empty for an empty chain.
     """
-    live = [r for r in rows if (r["ExpirationDate"] or "") >= today.isoformat()]
+    live = [
+        r
+        for r in rows
+        if option_root(r["Symbol"]) == "SPY" and (r["ExpirationDate"] or "") >= today.isoformat()
+    ]
     if not live:
         return []
     expiry = min(r["ExpirationDate"] for r in live)

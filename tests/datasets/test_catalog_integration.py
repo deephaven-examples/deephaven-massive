@@ -56,6 +56,7 @@ from deephaven_massive._massive import RestClient, Transport, WireEntitlementErr
 from deephaven_massive._session import CATALOG
 from deephaven_massive.queries import FetchQuery, HistoryQuery, NoSymbolStreamQuery, StreamQuery
 from tests._live import problems, streams
+from tests._live.option_tickers import option_root
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
@@ -301,7 +302,8 @@ def _option(client: RestClient) -> str:
     contracts expiring after today with a strike within 5% of that close, and takes, at the
     nearest of those expirations, the contract with the most volume today: the one most
     likely to trade while a stream case listens. A key Massive refuses the chain snapshot
-    gets the listed call at that expiration with the strike nearest the close instead.
+    gets the listed call at that expiration with the strike nearest the close instead. Only
+    contracts of root `AAPL` count: a binary or adjusted one rarely trades.
 
     Returns:
         Its OCC symbol, such as `"O:AAPL261106C00270000"`.
@@ -337,6 +339,7 @@ def _option(client: RestClient) -> str:
                 {**window, "underlying_ticker": "AAPL", "contract_type": "call"},
                 bucket="options",
             ).rows
+            listed = [r for r in listed if option_root(str(r["ticker"])) == "AAPL"]
             assert listed, f"no listed AAPL call near {close}"
             expiry = min(str(r["expiration_date"]) for r in listed)
             nearest = min(
@@ -345,10 +348,11 @@ def _option(client: RestClient) -> str:
             )
             _FOUND["options"] = str(nearest["ticker"])
         else:
-            assert chain, f"no AAPL option near {close} in the chain snapshot"
             contracts = [
                 (_json_object(r["details"]), _json_object(r.get("day") or {})) for r in chain
             ]
+            contracts = [c for c in contracts if option_root(str(c[0]["ticker"])) == "AAPL"]
+            assert contracts, f"no AAPL option near {close} in the chain snapshot"
             expiry = min(str(details["expiration_date"]) for details, _ in contracts)
             busiest, _ = max(
                 (c for c in contracts if str(c[0]["expiration_date"]) == expiry),

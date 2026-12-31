@@ -379,23 +379,27 @@ def _chain_row(
 
 def test_the_option_contracts_are_the_nearest_expiry_nearest_the_money() -> None:
     today = date(2026, 11, 4)
+    nearest = [f"O:SPY261105C00{600 + n}000" for n in range(20)]
     rows = [
-        _chain_row(f"O:SPY{n:02}", "2026-11-05", strike=600.0 + n, price=610.0) for n in range(20)
+        _chain_row(symbol, "2026-11-05", strike=600.0 + n, price=610.0)
+        for n, symbol in enumerate(nearest)
     ]
     rows += [
-        _chain_row("O:OLD", "2026-11-03", strike=610.0, price=610.0),
-        _chain_row("O:LATER", "2026-11-06", strike=610.0, price=610.0),
-        _chain_row("O:NONE", None, strike=610.0, price=610.0),
+        _chain_row("O:B1SPY261105C00610000", "2026-11-05", strike=610.0, price=610.0),  # a binary
+        _chain_row("O:SPY261103C00610000", "2026-11-03", strike=610.0, price=610.0),
+        _chain_row("O:SPY261106C00610000", "2026-11-06", strike=610.0, price=610.0),
+        _chain_row("O:SPY261107C00610000", None, strike=610.0, price=610.0),
     ]
     chosen = stream_capture.option_contracts(rows, today)
-    assert chosen[0] == "O:SPY10"
-    assert sorted(chosen) == [f"O:SPY{n:02}" for n in range(5, 15)]
+    assert chosen[0] == nearest[10]
+    assert sorted(chosen) == nearest[5:15]
     unpriced = [
-        _chain_row("O:A", "2026-11-05", strike=1.0, price=None),
-        _chain_row("O:B", "2026-11-05", strike=5.0, price=None),
-        _chain_row("O:C", "2026-11-05", strike=9.0, price=None),
+        _chain_row("O:SPY261105C00001000", "2026-11-05", strike=1.0, price=None),
+        _chain_row("O:SPY261105C00005000", "2026-11-05", strike=5.0, price=None),
+        _chain_row("O:SPY261105C00009000", "2026-11-05", strike=9.0, price=None),
     ]
-    assert stream_capture.option_contracts(unpriced, today)[0] == "O:B"  # the middle strike
+    middle = "O:SPY261105C00005000"
+    assert stream_capture.option_contracts(unpriced, today)[0] == middle
     assert stream_capture.option_contracts([], today) == []
 
 

@@ -42,6 +42,7 @@ from deephaven_massive._massive import (
 from tests._live import bad_values, calendar, greeks, option_requests, refusals
 from tests._live.feeds import with_delayed
 from tests._live.massive_problems import expect_fixed
+from tests._live.option_tickers import option_root
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Mapping
@@ -112,19 +113,6 @@ older ones lie beyond a short history; a root whose day Massive refuses the key 
 Massive's refusal and passed over."""
 
 
-_OCC_TAIL = 15
-"""Characters of an OCC symbol after its root: the expiry (6), the type (1), the strike (8)."""
-
-
-def _root(ticker: str) -> str:
-    """Return an OCC option symbol's root, such as `"DELL1"` for `"O:DELL1211119C00050000"`.
-
-    Returns:
-        The root.
-    """
-    return ticker.removeprefix("O:")[:-_OCC_TAIL]
-
-
 def _raw(
     client: RestClient, path: str, *, params: Mapping[str, object], evidence: Evidence
 ) -> list[dict[str, Any]]:
@@ -192,7 +180,7 @@ def _root_contracts(
         for page in client.pages(source(Transport.REST, _CONTRACTS), {}, query, bucket="options"):
             pages += 1
             read += len(page.rows)
-            found.extend(r for r in page.rows if _root(str(r.get("ticker", ""))) == root)
+            found.extend(r for r in page.rows if option_root(str(r.get("ticker", ""))) == root)
             last = str(page.rows[-1].get("ticker", "")) if page.rows else last
             passed = last[: len(prefix)] > prefix
             if passed or len(found) >= _EXAMPLES or pages >= _MAX_PAGES:
@@ -240,7 +228,7 @@ def test_underlying_spelling_on_the_options_endpoints(
             params={"underlying_ticker": underlying, "limit": _CONTRACT_PAGE},
             evidence=evidence,
         )
-        roots = sorted({_root(str(r.get("ticker", ""))) for r in contracts})
+        roots = sorted({option_root(str(r.get("ticker", ""))) for r in contracts})
         spelled = sorted({str(r.get("underlying_ticker")) for r in contracts})
         evidence(
             f"{underlying}: contracts {len(contracts)} rows; roots {roots}; "
@@ -451,6 +439,7 @@ def _listed_calls(
     contracts listed now. Each root's candidates are its `_PREV_TRIES` lowest-strike calls at
     or above the money (SPY's `/prev` close, ten times it for SPXW) expiring on the third
     Friday of next month, the most traded expiry, from one page of the contracts reference.
+    Contracts of any other root, such as the binary options of root `B1SPY`, are passed over.
     SPXW is looked up under each spelling of its underlying in turn, and the spelling that
     answered is recorded.
 
@@ -470,10 +459,12 @@ def _listed_calls(
     spy = live_rest.get(
         contracts,
         {},
-        query | {"underlying_ticker": "SPY", "strike_price.gte": close, "limit": _PREV_TRIES},
+        query | {"underlying_ticker": "SPY", "strike_price.gte": close, "limit": _CONTRACT_PAGE},
         bucket="options",
     ).rows
-    found: dict[str, list[str]] = {"SPY": [str(r["ticker"]) for r in spy], "SPXW": []}
+    calls = [str(r["ticker"]) for r in spy]
+    ordinary = [ticker for ticker in calls if option_root(ticker) == "SPY"]
+    found: dict[str, list[str]] = {"SPY": ordinary[:_PREV_TRIES], "SPXW": []}
     for spelling in _SPX_SPELLINGS:
         rows = live_rest.get(
             contracts,
@@ -486,7 +477,7 @@ def _listed_calls(
             },
             bucket="options",
         ).rows
-        spxw = [str(r["ticker"]) for r in rows if str(r["ticker"]).startswith("O:SPXW")]
+        spxw = [str(r["ticker"]) for r in rows if option_root(str(r["ticker"])) == "SPXW"]
         evidence(
             f"contracts reference underlying_ticker={spelling}: {len(rows)} calls, "
             f"SPXW {spxw[:_PREV_TRIES]}"
@@ -640,7 +631,7 @@ def test_option_day_and_week_bar_stamps_from_rest(
             missed.append(ticker)
         else:
             evidence(f"{root} /prev: no listed call has a bar; tried {missed}")
-    answered = [_root(ticker) for ticker in prevs]
+    answered = [option_root(ticker) for ticker in prevs]
     odd += [
         ("/prev", ticker, _new_york_day(bar[0]), bar[0])
         for ticker, bars in prevs.items()
@@ -1012,6 +1003,7 @@ def _calls_near_the_money(
 ) -> tuple[float, list[str]]:
     """Return SPY's price and up to `_GAMMA_CONTRACTS` calls nearest it that carry greeks.
 
+    Only ordinary calls count: a binary option's gamma is not the Black-Scholes gamma of a call.
     The price is the chain's `UnderlyingPrice`, or SPY's previous close when the chain
     carries none, as on a plan without Stocks data.
     """
@@ -1029,7 +1021,11 @@ def _calls_near_the_money(
         assert spot is not None, "SPY's previous-day bar has no close"
     near = {"strike_price_gte": spot * 0.98, "strike_price_lte": spot * 1.02}
     chain = table_rows(calls(filters={**window, **near}).fetch(wait=True))
-    priced = [r for r in chain if r["Gamma"] and r["ImpliedVolatility"]]
+    priced = [
+        r
+        for r in chain
+        if option_root(r["Symbol"]) == "SPY" and r["Gamma"] and r["ImpliedVolatility"]
+    ]
     priced.sort(key=lambda r: abs(r["StrikePrice"] - spot))
     return float(spot), [r["Symbol"] for r in priced[:_GAMMA_CONTRACTS]]
 
@@ -1168,7 +1164,9 @@ def test_root_is_the_ticker_s_occ_root(
     samples = _root_samples(live_rest, evidence)
     trades = _page(live_rest, option_requests.unusual_trades(limit=300))
     rows = [row for found in samples.values() for row in found] + trades
-    differ = [(r.get("ticker"), r.get("root")) for r in rows if r.get("root") != _root(r["ticker"])]
+    differ = [
+        (r.get("ticker"), r.get("root")) for r in rows if r.get("root") != option_root(r["ticker"])
+    ]
     roots = sorted({str(r.get("root")) for r in trades})
     evidence(f"{len(trades)} unusual trades of roots {roots[:30]}")
     evidence(f"rows whose root is unlike the ticker's: {differ[:10]}")
@@ -1177,7 +1175,7 @@ def test_root_is_the_ticker_s_occ_root(
     assert all(samples[root] for root in _STANDING_ROOTS)
     assert library
     assert not differ
-    assert all(r["OptionRoot"] == _root(r["Symbol"]) for r in library)
+    assert all(r["OptionRoot"] == option_root(r["Symbol"]) for r in library)
 
 
 @pytest.mark.settles("146")
@@ -1631,7 +1629,7 @@ def test_unusual_trade_prices_are_per_share(live_rest: RestClient, *, evidence: 
         for r in rows
         if r.get("price") is not None
         and r.get("size") is not None
-        and not any(c.isdigit() for c in _root(str(r["ticker"])))
+        and not any(c.isdigit() for c in option_root(str(r["ticker"])))
     ]
     premium = {id(r): float(r["price"]) * float(r["size"]) * 100 for r in judged}
     flagged = [r for r in judged if "block_premium" in (r.get("flags") or [])]
@@ -1856,10 +1854,10 @@ def _market_collisions(
     )
     for source_name, request in reads:
         rows = _page(client, request)
-        roots = {_root(str(r["ticker"])) for r in rows}
+        roots = {option_root(str(r["ticker"])) for r in rows}
         for row in rows:
             if str(row.get("underlying_ticker")) in listed:
-                found.setdefault(_root(str(row["ticker"])), (source_name, row))
+                found.setdefault(option_root(str(row["ticker"])), (source_name, row))
         evidence(f"one whole-market page of {source_name}: {len(rows)} rows, {len(roots)} roots")
     named = {root: row.get("underlying_ticker") for root, (_, row) in sorted(found.items())}
     evidence(f"roots of those pages whose bare underlying is on the index list: {named}")
@@ -1905,7 +1903,7 @@ def _stock_side_roots(
             cfi = row.get("cfi")
             # A contract without a CFI code says nothing about its underlying's kind.
             kind = "no CFI" if not cfi else "index" if is_index_option(str(cfi)) else "other"
-            root = _root(str(row["ticker"]))
+            root = option_root(str(row["ticker"]))
             kinds.setdefault(root, set()).add(kind)
             if kind == "other":
                 other.setdefault(root, str(row["ticker"]))
@@ -2082,7 +2080,7 @@ def test_an_spx_option_s_underlying_is_spelled_alike_by_the_chain_and_the_refere
         source(Transport.REST, _CONTRACT), {"options_ticker": ticker}, {}, bucket="options"
     ).rows
     assert len(reference) == 1, f"GET {_CONTRACT} {ticker} sent {reference}"
-    root = _root(ticker)
+    root = option_root(ticker)
     interest = _page(live_rest, option_requests.open_interest(limit=1, root=root))
     assert len(interest) == 1, f"GET {option_requests.OPEN_INTEREST} root={root} sent {interest}"
     spelled = {

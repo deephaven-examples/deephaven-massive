@@ -42,7 +42,7 @@ How recent the data is on each of Massive's plans, and how far back its history 
 | Column | Type | Description | Read from |
 | --- | --- | --- | --- |
 | `Symbol` | String | The row's instrument, as Massive's ticker. From REST: the request's `stockTicker` parameter; flat files `ticker`: "The exchange symbol that this item is traded under."; WebSocket `sym`: "The ticker symbol for the given stock." | REST, flat files, WebSocket |
-| `Date` | String | The trading day of the row, as ISO yyyy-MM-dd text: the New York date of `Timestamp`. | REST, flat files, WebSocket |
+| `Date` | String | The trading day of the row, as ISO yyyy-MM-dd text: the New York date of `Timestamp`. The overnight session counts in the next trading day: from the evening of 2026-12-06, a stock's row from 21:00 to midnight New York time has the next day's date. | REST, flat files, WebSocket |
 | `Timestamp` | Instant | The row's event time. From REST and flat files `sip_timestamp`: "The nanosecond accuracy SIP Unix Timestamp. This is the timestamp of when the SIP received this trade from the exchange which produced it."; WebSocket `t`: "The SIP timestamp in Unix MS." | REST, flat files, WebSocket |
 | `Price` | double | The price of the trade. This is the actual dollar value per whole share of this trade. A trade of 100 shares with a price of $2.00 would be worth a total dollar value of $200.00. | REST, flat files, WebSocket |
 | `Size` | double | The size of a trade (also known as volume). | REST, flat files, WebSocket |

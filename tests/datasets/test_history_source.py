@@ -53,6 +53,8 @@ NEW_YORK = ZoneInfo("America/New_York")
 FF = Transport.FLAT_FILES
 NOW = datetime(2025, 3, 10, 16, tzinfo=UTC)
 """A Monday afternoon, when every file of the first week of March 2025 is published."""
+MINUTES = Request(timespan=Timespan.MINUTE, multiplier=1)
+DAYS = Request(timespan=Timespan.DAY, multiplier=1)
 
 
 def files(
@@ -82,6 +84,7 @@ def bars(
     )
 
 
+OPTION_TRADES = CATALOG.by_name["options.trades"]
 STOCK_TRADES = DatasetSpec(
     name="stocks.trades",
     summary="A dataset for the tests.",
@@ -225,7 +228,7 @@ def test_equal_datetimes_are_an_empty_window() -> None:
     moment = datetime(2025, 3, 3, 12, tzinfo=UTC)
     empty = window(STOCK_TRADES, moment, moment)
     assert empty.empty
-    assert partition_dates(STOCK_TRADES, empty) == ()
+    assert partition_dates(STOCK_TRADES, Request(), empty) == ()
 
 
 def test_bars_keep_whole_windows_and_request_from_the_first() -> None:
@@ -235,7 +238,7 @@ def test_bars_keep_whole_windows_and_request_from_the_first() -> None:
     tuesday = datetime(2025, 3, 4, tzinfo=NEW_YORK).astimezone(UTC)
     assert days.times == TimeRange(tuesday, datetime(2025, 3, 5, tzinfo=NEW_YORK).astimezone(UTC))
     assert days.requested == TimeRange(tuesday, end.astimezone(UTC))
-    assert partition_dates(STOCK_BARS, days) == (date(2025, 3, 4),)
+    assert partition_dates(STOCK_BARS, DAYS, days) == (date(2025, 3, 4),)
     # A range shorter than one bar keeps nothing.
     assert window(STOCK_BARS, "2025-03-04", "2025-03-06", timespan=Timespan.WEEK).empty
 
@@ -260,14 +263,13 @@ def test_stock_day_bars_are_requested_from_the_evening_before() -> None:
     assert first("2026-12-04", Timespan.DAY) == friday
     monday = datetime(2026, 12, 7, tzinfo=NEW_YORK)
     assert first("2026-12-07", Timespan.DAY, 2) == monday
-    assert first("2026-12-07", Timespan.MINUTE) == monday
 
 
 def test_unfinished_bars_are_left_out() -> None:
     # NOW is Monday 2025-03-10 at 12:00 in New York: that day has not ended.
     days = window(STOCK_BARS, "2025-03-06", None, timespan=Timespan.DAY)
     assert days.span == DaySpan(date(2025, 3, 6), date(2025, 3, 10))
-    assert partition_dates(STOCK_BARS, days) == tuple(date(2025, 3, d) for d in (6, 7, 8, 9))
+    assert partition_dates(STOCK_BARS, DAYS, days) == tuple(date(2025, 3, d) for d in (6, 7, 8, 9))
     future = window(STOCK_BARS, "2025-03-01", "2025-03-31", timespan=Timespan.MONTH)
     assert future.empty  # March has not ended
 
@@ -322,7 +324,7 @@ def test_futures_trades_by_date_are_whole_sessions_requested_one_at_a_time() -> 
     sessions = window(FUTURES_TRADES, "2025-03-03", "2025-03-05")
     span = DaySpan(date(2025, 3, 3), date(2025, 3, 5))
     assert sessions == HistoryWindow(span, None, span, None, now=NOW)
-    assert partition_dates(FUTURES_TRADES, sessions) == span.days()
+    assert partition_dates(FUTURES_TRADES, Request(), sessions) == span.days()
 
 
 def test_the_session_date_parameter_is_read_from_the_history_path() -> None:
@@ -342,7 +344,10 @@ def test_futures_bars_by_date() -> None:
     # No session ends on a Saturday or Sunday, so the files read are Thursday's and Friday's.
     assert sessions.sessions == DaySpan(date(2025, 3, 6), date(2025, 3, 7))
     assert sessions.times is None
-    assert partition_dates(FUTURES_BARS, sessions) == (date(2025, 3, 6), date(2025, 3, 7))
+    assert partition_dates(FUTURES_BARS, Request(timespan=Timespan.SESSION), sessions) == (
+        date(2025, 3, 6),
+        date(2025, 3, 7),
+    )
     # So is an intraday bar that has not ended.
     live = window(FUTURES_BARS, "2025-03-10", None, timespan=Timespan.MINUTE)
     assert live.times is not None
@@ -356,14 +361,14 @@ def test_futures_bars_by_instants_request_them_exactly() -> None:
     exact = TimeRange(start.astimezone(UTC), end.astimezone(UTC))
     assert bars_window.requested == exact
     assert bars_window.times == exact
-    assert partition_dates(FUTURES_BARS, bars_window) == (date(2025, 3, 4),)
+    assert partition_dates(FUTURES_BARS, Request(timespan=Timespan.SESSION), bars_window) == (
+        date(2025, 3, 4),
+    )
 
 
 # --- file_dates ------------------------------------------------------------------------------
 
 INDEX_BARS = CATALOG.by_name["indices.bars"]
-MINUTES = Request(timespan=Timespan.MINUTE, multiplier=1)
-DAYS = Request(timespan=Timespan.DAY, multiplier=1)
 
 
 def test_index_minute_files_hold_the_chicago_day() -> None:
@@ -435,7 +440,7 @@ def test_only_the_feeds_values_files_hold_the_chicago_day() -> None:
 
 def test_other_files_hold_their_class_s_days() -> None:
     days = window(STOCK_BARS, "2025-03-04", "2025-03-05", timespan=Timespan.MINUTE)
-    assert file_dates(STOCK_BARS, MINUTES, days) == partition_dates(STOCK_BARS, days)
+    assert file_dates(STOCK_BARS, MINUTES, days) == partition_dates(STOCK_BARS, MINUTES, days)
     assert file_days(STOCK_BARS, MINUTES).start(date(2025, 3, 4)) == datetime(
         2025, 3, 4, tzinfo=NEW_YORK
     )
@@ -446,7 +451,7 @@ def test_other_files_hold_their_class_s_days() -> None:
 
 def test_partition_dates_cover_the_range_in_the_class_day_zone() -> None:
     days = window(STOCK_TRADES, "2025-03-03", "2025-03-05")
-    assert partition_dates(STOCK_TRADES, days) == (
+    assert partition_dates(STOCK_TRADES, Request(), days) == (
         date(2025, 3, 3),
         date(2025, 3, 4),
         date(2025, 3, 5),
@@ -457,7 +462,7 @@ def test_partition_dates_cover_the_range_in_the_class_day_zone() -> None:
         datetime(2025, 3, 3, 10, tzinfo=NEW_YORK),
         datetime(2025, 3, 4, tzinfo=NEW_YORK),
     )
-    assert partition_dates(STOCK_TRADES, exact) == (date(2025, 3, 3),)
+    assert partition_dates(STOCK_TRADES, Request(), exact) == (date(2025, 3, 3),)
 
 
 def instants(start: datetime, end: datetime) -> HistoryWindow:
@@ -468,15 +473,15 @@ def instants(start: datetime, end: datetime) -> HistoryWindow:
 def test_partition_dates_of_forex_are_utc_dates() -> None:
     evening = datetime(2025, 3, 3, 22, tzinfo=NEW_YORK)  # 03:00 UTC on March 4
     exact = instants(evening, datetime(2025, 3, 4, 4, tzinfo=UTC))
-    assert partition_dates(FOREX_BARS, exact) == (date(2025, 3, 4),)
-    assert partition_dates(STOCK_BARS, exact) == (date(2025, 3, 3),)
+    assert partition_dates(FOREX_BARS, Request(), exact) == (date(2025, 3, 4),)
+    assert partition_dates(STOCK_BARS, MINUTES, exact) == (date(2025, 3, 3),)
 
 
 def test_partition_dates_without_a_class_are_new_york_dates() -> None:
     evening = instants(
         datetime(2025, 3, 3, 22, tzinfo=NEW_YORK), datetime(2025, 3, 3, 23, tzinfo=NEW_YORK)
     )
-    assert partition_dates(YIELDS, evening) == (date(2025, 3, 3),)  # March 4 in UTC
+    assert partition_dates(YIELDS, Request(), evening) == (date(2025, 3, 3),)  # March 4 in UTC
 
 
 @pytest.mark.parametrize(
@@ -498,7 +503,7 @@ def test_partition_dates_of_futures_instants_are_their_sessions(
         datetime(2025, 3, 3, *start, tzinfo=CHICAGO),
         datetime(2025, 3, 3, *end, tzinfo=CHICAGO),
     )
-    assert partition_dates(FUTURES_TRADES, exact) == sessions
+    assert partition_dates(FUTURES_TRADES, Request(), exact) == sessions
 
 
 # --- Prefixes and REST capability ------------------------------------------------------------
@@ -840,6 +845,68 @@ def test_a_session_end_date_filter_needs_datetimes(key: str) -> None:
     )
     start = datetime(2025, 3, 4, 8, tzinfo=CHICAGO)
     assert window(FUTURES_TRADES, start, start + timedelta(hours=1), filters=filters).times
+
+
+# --- The overnight stock session -------------------------------------------------------------
+
+LATER = datetime(2026, 12, 29, 12, tzinfo=NEW_YORK)
+"""A Tuesday noon after stocks began to trade overnight."""
+
+
+def evening(day: int) -> datetime:
+    """Return 21:00 New York time of a day of December 2026, when the overnight session opens."""
+    return datetime(2026, 12, day, 21, tzinfo=NEW_YORK)
+
+
+@pytest.mark.parametrize(
+    ("spec", "timespan"), [(STOCK_TRADES, None), (STOCK_BARS, Timespan.MINUTE)]
+)
+def test_a_stock_date_runs_from_the_evening_before(
+    spec: DatasetSpec, timespan: Timespan | None
+) -> None:
+    request = Request(timespan=timespan, multiplier=1)
+    monday = window(spec, "2026-12-28", "2026-12-28", now=LATER, timespan=timespan)
+    assert monday.times == TimeRange(evening(27).astimezone(UTC), evening(28).astimezone(UTC))
+    assert monday.requested == monday.times
+    assert file_dates(spec, request, monday) == (date(2026, 12, 28),)
+    # A range across the change starts at midnight and has no gap where the days meet.
+    across = window(spec, "2026-12-04", "2026-12-07", now=LATER, timespan=timespan)
+    friday = datetime(2026, 12, 4, tzinfo=NEW_YORK).astimezone(UTC)
+    assert across.times == TimeRange(friday, evening(7).astimezone(UTC))
+    assert file_dates(spec, request, across) == tuple(date(2026, 12, d) for d in (4, 5, 6, 7))
+    files = file_days(spec, request)
+    assert files.start(date(2026, 12, 7)) == evening(6)
+    assert files.start(date(2026, 12, 6)) == datetime(2026, 12, 6, tzinfo=NEW_YORK)
+
+
+def test_instants_read_the_file_of_their_trading_day() -> None:
+    def read(start: datetime, end: datetime, spec: DatasetSpec = STOCK_TRADES) -> list[int]:
+        exact = window(spec, start, end, now=LATER)
+        return [day.day for day in file_dates(spec, Request(), exact)]
+
+    hour = timedelta(hours=1)
+    assert read(evening(27), evening(27) + 2 * hour) == [28]
+    assert read(evening(27) - hour, evening(27)) == [27]
+    assert read(evening(27) - hour, evening(27) + hour) == [27, 28]
+    assert read(evening(27), evening(27) + 2 * hour, OPTION_TRADES) == [27]
+
+
+def test_stock_day_bars_keep_calendar_days() -> None:
+    days = window(STOCK_BARS, "2026-12-22", "2026-12-23", now=LATER, timespan=Timespan.DAY)
+    first, after = (datetime(2026, 12, day, tzinfo=NEW_YORK) for day in (22, 24))
+    assert days.times == TimeRange(first.astimezone(UTC), after.astimezone(UTC))
+    assert days.bars is not None
+    assert days.bars.latest == after
+    assert partition_dates(STOCK_BARS, DAYS, days) == (date(2026, 12, 22), date(2026, 12, 23))
+
+
+def test_the_evening_belongs_to_the_partition_traded_now() -> None:
+    late = evening(28)
+    assert current_partition(STOCK_TRADES, now=late - timedelta(minutes=1)) == date(2026, 12, 28)
+    assert current_partition(STOCK_TRADES, now=late) == date(2026, 12, 29)
+    assert current_partition(OPTION_TRADES, now=late) == date(2026, 12, 28)
+    live = window(STOCK_TRADES, "2026-12-28", None, now=late + timedelta(hours=1))
+    assert live.span == DaySpan(date(2026, 12, 28), date(2026, 12, 29))
 
 
 # --- The current partition --------------------------------------------------------------

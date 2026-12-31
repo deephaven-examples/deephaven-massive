@@ -11,9 +11,11 @@ Every market-data row answers three questions, whichever transport served it:
   Massive published the bar, and Massive may correct a bar afterwards.
 - **Its trading day.** `Date`, ISO `yyyy-MM-dd` text, is on every tick and bar table: the New
   York date for stocks, options, and indices, the UTC date for forex and crypto, and for
-  futures the session (`session_end_date`, the trading date) the row belongs to. A bar that
-  spans more than one date (several days, a week or longer, several futures sessions, or an
-  intraday bar across midnight) has a null `Date`.
+  futures the session (`session_end_date`, the trading date) the row belongs to. From
+  2026-12-06 a stock row at or after 21:00 New York time, when the overnight session opens, has
+  the next day's date (`trading_days`), as the exchanges and Massive count it. A bar that spans
+  more than one date (several days, a week or longer, several futures sessions, or an intraday
+  bar across the end of its date) has a null `Date`.
 - **When the library received it.** `TimestampInsert`, the last column of every dataset, is the
   local clock (`time.time_ns()`) when the REST page, the flat-file block, or the WebSocket
   frame that carried the row arrived (a frame's rows of one channel are stamped together, as
@@ -32,14 +34,14 @@ as sent, and the futures
 
 **The windows.**
 
-- **Tick.** `Date` is the day zone's date of `Timestamp`, or Massive's own date where the source
-  sends one (the FLEX trades' archive); for futures it is Massive's
+- **Tick.** `Date` is the trading day of `Timestamp` (`trading_days`), or Massive's own date where
+  the source sends one (the FLEX trades' archive); for futures it is Massive's
   `session_end_date`, or on the WebSocket, which sends none, the 17:00 Chicago rule corrected
   by the schedules (`SessionDates`), null for a row they cannot place.
 - **Intraday bar of n units.** `TimestampStart` is Massive's start and `TimestampEnd` Massive's
   `e` as sent where the WebSocket sends one, else the start plus n units, Massive's documented
   length (REST and flat-file bars carry no end).
-  `Date` is the start's date, null when the bar ends on a later date; for futures it is the
+  `Date` is the start's trading day, null when the bar ends on a later one; for futures it is the
   session as for ticks, null when the bar crosses 17:00 Chicago time.
 - **1-day bar.** 00:00 of the day to 00:00 of the next day, in the class's bar zone: the day
   zone, but Chicago for indices, whose days Massive cuts there (`BAR_ZONES`); `Date` is the
@@ -142,7 +144,7 @@ from deephaven_massive._datasets.dates import (
     midnight,
     stock_day_bar_open,
 )
-from deephaven_massive._datasets.epoch import DAY_NS, epoch_instant, epoch_ns
+from deephaven_massive._datasets.epoch import DAY_NS, EPOCH, epoch_instant, epoch_ns
 from deephaven_massive._datasets.futures_sessions import (
     CHICAGO,
     futures_session_end,
@@ -178,10 +180,10 @@ __all__ = [
     "TimeRule",
     "day_starts",
     "futures_rule_dates",
-    "local_dates",
     "stamp_rule",
     "time_column",
     "time_rule",
+    "trading_days",
     "whole",
 ]
 
@@ -208,6 +210,10 @@ coin one."""
 _SECOND_NS: Final = 10**9
 _NEVER: Final = 2**62
 """An instant later than any bounded timestamp: a day whose clock never changes."""
+_EVENING_NS: Final = DAY_NS - STOCK_EVENING_OPEN.hour * 3600 * _SECOND_NS
+"""How long before midnight the overnight stock session opens, in nanoseconds."""
+_STOCK_EVENING_SINCE_DAY: Final = (STOCK_EVENING_SINCE - EPOCH.date()).days
+"""`STOCK_EVENING_SINCE` in days since the epoch."""
 _INSTANT: Final = pa.timestamp("ns", tz="UTC")
 _UTC_FLAG: Final = "IsUtc"
 """The column in which a daily summary (the crypto open-close) says its times are UTC."""
@@ -399,19 +405,6 @@ def _local_ns(ns: pa.Array, zone: tzinfo) -> pa.Array:
     return pc.add(ns, offset)
 
 
-def _days(ns: pa.Array, zone: tzinfo) -> pa.Array:
-    """Return the zone's calendar date of each instant, as days since the epoch.
-
-    Args:
-        ns: Epoch nanoseconds, `int64`.
-        zone: The zone.
-
-    Returns:
-        The days, `int64`; nulls stay null.
-    """
-    return pc.divide(_local_ns(ns, zone), DAY_NS)
-
-
 def _iso(days: pa.Array) -> pa.Array:
     """Return days since the epoch as ISO `yyyy-MM-dd` text.
 
@@ -424,17 +417,40 @@ def _iso(days: pa.Array) -> pa.Array:
     return pc.cast(pc.cast(pc.cast(days, pa.int32()), pa.date32()), pa.string())
 
 
-def local_dates(ns: pa.Array, zone: tzinfo) -> pa.Array:
-    """Return the zone's calendar date of each instant, as ISO `yyyy-MM-dd` text.
+def _trading_days(ns: pa.Array, asset_class: AssetClass | ClassFromPrefix) -> pa.Array:
+    """Return the trading day of each instant, as days since the epoch.
+
+    `dates.trading_day` for a column: the class's calendar date, except that a stock's evening
+    from 21:00 New York time counts in the next day from 2026-12-07 on.
 
     Args:
         ns: Epoch nanoseconds, `int64`.
-        zone: The zone, such as New York or UTC.
+        asset_class: The class whose day rules apply; not futures, whose days are sessions.
+
+    Returns:
+        The days, `int64`; nulls stay null.
+    """
+    local = _local_ns(ns, day_zone(asset_class))
+    if asset_class is not AssetClass.STOCKS:
+        return pc.divide(local, DAY_NS)
+    # On the wall clock, so 21:00 is the same time on a day the clocks change.
+    counted = pc.divide(pc.add(local, _EVENING_NS), DAY_NS)
+    overnight = pc.greater_equal(counted, _STOCK_EVENING_SINCE_DAY)
+    return pc.if_else(overnight, counted, pc.divide(local, DAY_NS))
+
+
+def trading_days(ns: pa.Array, asset_class: AssetClass | ClassFromPrefix) -> pa.Array:
+    """Return the trading day of each instant, as ISO `yyyy-MM-dd` text.
+
+    Args:
+        ns: Epoch nanoseconds, `int64`.
+        asset_class: The class whose day rules apply (`dates.trading_day`); not futures, whose
+            days are sessions.
 
     Returns:
         The dates, `string`; nulls stay null.
     """
-    return _iso(_days(ns, zone))
+    return _iso(_trading_days(ns, asset_class))
 
 
 class StartRule(StrEnum):
@@ -727,14 +743,10 @@ class TimeRule:
             return self._bar(rows, session_dates)
         return rows
 
-    def _zone(self) -> tzinfo:
-        """Return the zone whose calendar days the rows' dates are."""
-        return day_zone(self.asset_class)
-
     def _tick(self, rows: _Rows, session_dates: SessionDates | None) -> _Rows:
         """Fill a tick's `Date`: Massive's where the source sends one, else the library's.
 
-        The library's is the zone's date of `Timestamp`, or the futures session.
+        The library's is the trading day of `Timestamp`, or the futures session.
 
         Args:
             rows: The batch.
@@ -749,7 +761,7 @@ class TimeRule:
         sent = _column(rows, DATE)
         if rows.num_rows and sent.null_count == 0:
             return rows
-        return _set(rows, DATE, pc.coalesce(sent, local_dates(ns, self._zone())))
+        return _set(rows, DATE, pc.coalesce(sent, trading_days(ns, self.asset_class)))
 
     def _sessions(self, rows: _Rows, ns: pa.Array, session_dates: SessionDates | None) -> pa.Array:
         """Return the futures session of each row: Massive's, else the rule's, corrected.
@@ -895,10 +907,9 @@ class TimeRule:
                 session_days(_local_ns(start, CHICAGO)), session_days(_local_ns(last, CHICAGO))
             )
         else:
-            zone = self._zone()
-            first_day = _days(start, zone)
+            first_day = _trading_days(start, self.asset_class)
             dates = _iso(first_day)
-            same = pc.equal(first_day, _days(last, zone))
+            same = pc.equal(first_day, _trading_days(last, self.asset_class))
         rows = _set(rows, DATE, pc.if_else(same, dates, pa.scalar(None, pa.string())))
         return _set(rows, END, pc.cast(end, _INSTANT))
 

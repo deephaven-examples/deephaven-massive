@@ -1885,6 +1885,39 @@ def test_a_daily_bar_of_a_day_that_opens_the_evening_before_is_its_trading_days(
     assert not stamp_warnings(caplog)
 
 
+def test_a_date_of_minute_bars_starts_the_evening_before_on_every_source(
+    *, fake_rest: FakeRestServer, fake_s3: FakeS3, make_csv_gz: Callable[[str], bytes]
+) -> None:
+    # Since 2026-12-07 a stock day opens at 21:00 New York time on the evening before. REST is
+    # asked for exactly that day, and the day's flat file holds its evening.
+    day = date(2026, 12, 22)
+    midnight = new_york_midnight_ns(day)
+    opens, closes = midnight - 3 * HOUR_NS, midnight + 21 * HOUR_NS
+    starts = [opens, midnight, closes - 60 * 10**9]
+    config = dm.MassiveConfig(
+        api_key="test-key",
+        rest_base_url=fake_rest.url,
+        s3_access_key_id="AKIDFLATFILES",
+        s3_secret_access_key="fake-secret",  # noqa: S106  # fake credential
+    )
+    fake_rest.reply(
+        f"/v2/aggs/ticker/BCC/range/1/minute/{opens // 10**6}/{closes // 10**6 - 1}",
+        Reply({"status": "OK", "results": [{"t": t // 10**6, "c": 61.5} for t in starts]}),
+    )
+    lines = "".join(f"BCC,1,61.5,61.5,61.5,61.5,{start},1\n" for start in starts)
+    fake_s3.put(
+        f"us_stocks_sip/minute_aggs_v1/2026/12/{day}.csv.gz",
+        make_csv_gz(f"ticker,volume,open,close,high,low,window_start,transactions\n{lines}"),
+    )
+    with dm.MassiveSession(config) as m:
+        bars = m.stocks.bars("BCC", dm.Timespan.MINUTE, adjusted=False)
+        for source in (dm.HistorySource.REST, dm.HistorySource.FLAT_FILES):
+            rows = table_rows(bars.history(day, day, source=source, wait=True))
+            assert [(r["Date"], r["TimestampStart"]) for r in rows] == [
+                ("2026-12-22", start) for start in starts
+            ]
+
+
 def test_longer_bars_cover_their_whole_window_and_have_no_date(
     *, rest_session: dm.MassiveSession, fake_rest: FakeRestServer
 ) -> None:

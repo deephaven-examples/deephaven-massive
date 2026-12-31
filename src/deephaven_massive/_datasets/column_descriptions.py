@@ -175,6 +175,12 @@ _ANY_ZONE: Final = (
 )
 """The window of a crypto day summary not in UTC, said on its `TimestampStart` and end."""
 
+_STOCK_DATE: Final = (
+    "The overnight session counts in the next trading day: from the evening of 2026-12-06, a "
+    "stock's"
+)
+"""Why an evening row of a stock has the next day's date, the start of a sentence on its `Date`."""
+
 _NULL_DATE: Final = (
     "Joining an intraday row to the same day's daily bar on `Date` attaches values not known "
     "until that day ended, and a null `Date` matches another null, so join longer bars on "
@@ -253,8 +259,14 @@ def _date_sentence(spec: DatasetSpec) -> str:
             f"source sends one, else the {zone} date of `Timestamp`."
         )
     if times is RowTimes.TICK:
+        evening = ""
+        if spec.asset_class is AssetClass.STOCKS:
+            evening = (
+                f" {_STOCK_DATE} row from 21:00 to midnight New York time has the next day's date."
+            )
         return (
-            f"The trading day of the row, as ISO yyyy-MM-dd text: the {zone} date of `Timestamp`."
+            f"The trading day of the row, as ISO yyyy-MM-dd text: the {zone} date of "
+            f"`Timestamp`.{evening}"
         )
     where = (
         f"the {zone} date of `TimestampStart`"
@@ -262,10 +274,18 @@ def _date_sentence(spec: DatasetSpec) -> str:
         else "the date of `TimestampStart` in the day zone of the symbol's class (UTC for forex "
         "and crypto, New York otherwise)"
     )
+    evening, crossed = "", "midnight"
+    if zone is None or (spec.asset_class is AssetClass.STOCKS and spec.is_bars):
+        crossed = "into the next trading day"
+        evening = (
+            f" {_STOCK_DATE} intraday bar that starts between 21:00 and midnight New York time has "
+            "the next day's date, even if it crosses midnight, and one that crosses 21:00 has a "
+            "null `Date`."
+        )
     return (
         f"The trading day of the bar, as ISO yyyy-MM-dd text: {where} for an intraday or 1-day "
         "bar, and null for a bar that spans more than one date (several days, a week or longer, "
-        f"or an intraday bar that crosses midnight). {_NULL_DATE}"
+        f"or an intraday bar that crosses {crossed}).{evening} {_NULL_DATE}"
     )
 
 

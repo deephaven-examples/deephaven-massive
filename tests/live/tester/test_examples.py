@@ -345,7 +345,7 @@ def test_history_plus_live_keeps_one_row_per_minute(
     # where both hold it.
     day = datetime.now(NEW_YORK).date()
     midnight = datetime.combine(day, day_time(), NEW_YORK)
-    monkeypatch.setattr(history_source, "_now", lambda: midnight + timedelta(hours=23))
+    monkeypatch.setattr(history_source, "_now", lambda: midnight + timedelta(hours=20))
 
     def minute(index: int) -> int:
         return int((midnight + timedelta(hours=4, minutes=index)).timestamp() * 1000)
@@ -353,7 +353,8 @@ def test_history_plus_live_keeps_one_row_per_minute(
     rest = FakeRestServer()
     rest.start()
     try:
-        first, last = minute(-240), minute(24 * 60 - 240) - 1
+        # A stock day runs from 21:00 on the evening before to 21:00.
+        first, last = minute(-7 * 60), minute(17 * 60) - 1
         rows = [
             {"o": c, "h": c, "l": c, "c": c, "v": 1.0, "t": minute(i)}
             for i, c in [(0, 1.0), (1, 2.0)]

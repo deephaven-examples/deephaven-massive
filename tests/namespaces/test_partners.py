@@ -582,6 +582,52 @@ def test_filters_reach_the_endpoint_parameters(
 
 
 @pytest.mark.parametrize(
+    "name", ["analyst_insights", "ratings", "bulls_bears_say", "guidance", "earnings"]
+)
+def test_a_date_filter_on_stock_research_is_a_new_york_calendar_day(
+    name: str, fake_rest: FakeRestServer
+) -> None:
+    # Only a stock's trading counts from 21:00 on the evening before since 2026-12-07: a rating
+    # updated that evening belongs to the evening's own date.
+    path = DATASETS[f"partners.benzinga.{name}"][0]
+    fake_rest.reply(path, Reply(envelope([])))
+    config = dm.MassiveConfig(api_key="test-key", rest_base_url=fake_rest.url)
+    filters: dict[str, FilterValue] = {
+        "last_updated_gte": "2026-12-22",
+        "last_updated_lt": "2026-12-23",
+    }
+    with dm.MassiveSession(config) as m:
+        factory(m, f"partners.benzinga.{name}")("TSLA", filters=filters).fetch(wait=True)
+    [(_, query)] = fake_rest.get_queries()
+    sent = [datetime.fromisoformat(query[f"last_updated.{bound}"][0]) for bound in ("gte", "lt")]
+    assert sent == [datetime(2026, 12, 22, 5, tzinfo=UTC), datetime(2026, 12, 23, 5, tzinfo=UTC)]
+
+
+@pytest.mark.parametrize(
+    ("name", "axis"),
+    [
+        ("news", "published"),
+        ("calls", "start_time"),
+        ("transcripts", "start_time"),
+        ("live_transcripts", "last_updated"),
+    ],
+)
+def test_a_date_range_of_news_and_calls_is_new_york_calendar_days(
+    name: str, axis: str, fake_rest: FakeRestServer
+) -> None:
+    # A call held at 22:00 belongs to its own date, unlike a stock trade at that time.
+    path = DATASETS[f"partners.benzinga.{name}"][0]
+    fake_rest.reply(path, Reply(envelope([])))
+    config = dm.MassiveConfig(api_key="test-key", rest_base_url=fake_rest.url)
+    with dm.MassiveSession(config) as m:
+        read = factory(m, f"partners.benzinga.{name}")
+        read("TSLA", start="2026-12-22", end="2026-12-22").fetch(wait=True)
+    [(_, query)] = fake_rest.get_queries()
+    sent = [datetime.fromisoformat(query[f"{axis}.{bound}"][0]) for bound in ("gte", "lt")]
+    assert sent == [datetime(2026, 12, 22, 5, tzinfo=UTC), datetime(2026, 12, 23, 5, tzinfo=UTC)]
+
+
+@pytest.mark.parametrize(
     "case",
     [
         (

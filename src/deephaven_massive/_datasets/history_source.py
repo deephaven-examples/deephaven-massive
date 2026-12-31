@@ -15,7 +15,7 @@ only `warn_unfilled` logs.
   end or after now, whose `TimestampStart` lies before the range's start, or (for futures bars
   of several sessions or longer) that has not certainly ended, is dropped once its time
   columns are filled (`HistoryWindow.bars`).
-- `partition_dates` turns a window into the dates it covers, in the asset class's day zone;
+- `partition_dates` turns a window into the dates it covers, by the asset class's day rules;
   a futures date names a trading session. `file_dates` turns it into the dates of the flat
   files it needs, and `file_days` says which instants each of those files holds: the class's
   day, except where Massive cuts a prefix's files at midnight in another zone (an index
@@ -74,6 +74,7 @@ from deephaven_massive._datasets.dates import (
     day_zone,
     midnight,
     stock_day_bar_open,
+    trading_day,
 )
 from deephaven_massive._datasets.filters import filter_key, param_family
 from deephaven_massive._datasets.futures_sessions import (
@@ -87,7 +88,7 @@ from deephaven_massive._datasets.futures_sessions import (
 )
 from deephaven_massive._datasets.row_times import BarBounds, FuturesBarCompletion, StartRule
 from deephaven_massive._datasets.symbols import AllSymbols, SymbolTable
-from deephaven_massive._enums import AssetClass, HistorySource, Timespan
+from deephaven_massive._enums import AssetClass, ClassFromPrefix, HistorySource, Timespan
 from deephaven_massive._errors import (
     BrokenGuaranteeError,
     library_bug,
@@ -236,15 +237,16 @@ def history_window(
 
     The bounds follow `dates.bounds`: two dates are whole days (for futures, sessions; for bars of a
     day or longer, days of the class's bar zone, `dates.bar_zone`, so an index date is the Chicago
-    day its bar covers), two datetimes a half-open range of instants, and an `end` of None reads
-    through now. Ticks are kept inside the range. A bar is kept only when its whole window lies
-    inside the range and has ended by now: its `TimestampStart` must be no earlier than the range's
-    start (`bar_periods.bar_starts` selects the starts that fit), and its `TimestampEnd` no later
-    than `HistoryWindow.bars.latest`, so a bar whose window reaches past the range is left out: an
-    index day bar ends at 01:00 New York time, midnight in Chicago. A futures bar of a session or
-    longer named by datetimes is kept by its own window, `TimestampStart` and `TimestampEnd` as
-    filled, and only once it has certainly ended (`bar_periods.futures_bar_ended`); named by dates,
-    by the rules of `_futures_sessions`.
+    day its bar covers; for a stock's ticks and intraday bars, trading days, `dates.day_start`,
+    which from 2026-12-07 start at 21:00 New York time on the evening before), two datetimes a
+    half-open range of instants, and an `end` of None reads through now. Ticks are kept inside the
+    range. A bar is kept only when its whole window lies inside the range and has ended by now: its
+    `TimestampStart` must be no earlier than the range's start (`bar_periods.bar_starts` selects the
+    starts that fit), and its `TimestampEnd` no later than `HistoryWindow.bars.latest`, so a bar
+    whose window reaches past the range is left out: an index day bar ends at 01:00 New York time,
+    midnight in Chicago. A futures bar of a session or longer named by datetimes is kept by its own
+    window, `TimestampStart` and `TimestampEnd` as filled, and only once it has certainly ended
+    (`bar_periods.futures_bar_ended`); named by dates, by the rules of `_futures_sessions`.
 
     Args:
         spec: The dataset.
@@ -270,15 +272,11 @@ def history_window(
     if isinstance(span, DaySpan) and futures:
         return _futures_sessions(spec, request, span, now=moment)
     timespan = request.timespan
-    long_bars = spec.is_bars and timespan is not None and not intraday(timespan)
-    if isinstance(span, TimeRange):
-        instants = span
-    else:
-        instants = span.instants(bar_zone(asset_class) if long_bars else day_zone(asset_class))
+    long_bars = _long_bars(spec, request)
+    instants, last = _span_instants(asset_class, span, long_bars=long_bars)
     if not spec.is_bars or timespan is None:
         return HistoryWindow(span, instants, None, instants, now=moment)
     ended = TimeRange(instants.start, min(instants.end, moment))
-    last = instants.end if isinstance(span, TimeRange) else day_end(asset_class, span.last)
     if futures and not intraday(timespan):
         # A futures bucket starts at 00:00 UTC, before its first session's 17:00 Chicago open,
         # so the bars are kept by their own window, as filled, not by the sessions' opens.
@@ -314,6 +312,31 @@ def history_window(
     requested = instants if futures else TimeRange(first, instants.end)
     whole = BarBounds(instants.start, min(last, moment), StartRule.RANGE)
     return HistoryWindow(span, keep, None, requested, whole, evening, now=moment)
+
+
+def _span_instants(
+    asset_class: AssetClass | ClassFromPrefix, span: TimeRange | DaySpan, *, long_bars: bool
+) -> tuple[TimeRange, datetime]:
+    """Return the instants a call's bounds cover, and the instant its last bar must end by.
+
+    Args:
+        asset_class: The class whose day rules apply (`dates.day_class`); futures only for a
+            range of instants, since their dates are sessions (`_futures_sessions`).
+        span: The bounds, by kind.
+        long_bars: Whether the rows are bars of a day or longer (`_long_bars`).
+
+    Returns:
+        A range of instants as given, or a range of dates from the start of the first day to the
+        end of the last: midnights in the class's bar zone for bars of a day or longer, else
+        `dates.day_start`. The second value is the range's end, except that for dates of long
+        bars it is `dates.day_end`, where the last day's bar ends.
+    """
+    if isinstance(span, TimeRange):
+        return span, span.end
+    if long_bars:
+        return span.instants(bar_zone(asset_class)), day_end(asset_class, span.last)
+    after = day_start(asset_class, span.last + _ONE_DAY)
+    return TimeRange(day_start(asset_class, span.first), after), after
 
 
 def _futures_sessions(
@@ -399,7 +422,20 @@ def _futures_sessions(
     return HistoryWindow(span, None, span, requested, whole, now=now)
 
 
-def partition_dates(spec: DatasetSpec, window: HistoryWindow) -> tuple[date, ...]:
+def _long_bars(spec: DatasetSpec, request: Request) -> bool:
+    """Tell whether a request reads bars of a day or longer, whose days run midnight to midnight.
+
+    Args:
+        spec: The dataset.
+        request: The normalized arguments; for bars, the timespan.
+
+    Returns:
+        True for bars of a day or longer; False for intraday bars and every other dataset.
+    """
+    return spec.is_bars and request.timespan is not None and not intraday(request.timespan)
+
+
+def partition_dates(spec: DatasetSpec, request: Request, window: HistoryWindow) -> tuple[date, ...]:
     """Return the dates a `history()` window covers, oldest first.
 
     For futures named by date they are the sessions kept (`HistoryWindow.sessions`). For
@@ -408,11 +444,14 @@ def partition_dates(spec: DatasetSpec, window: HistoryWindow) -> tuple[date, ...
     `session_end_date` (`futures_sessions.futures_session`). A holiday's trading lies in the next
     session's file, which the flat-file transport reads when the last sessions' files are
     missing. For every other class they are the dates of the kept range's first and last
-    instant in the class's day zone (New York for stocks, options, and indices, UTC for forex
-    and crypto) and every date between.
+    instant and every date between: calendar dates in the class's day zone (New York for stocks,
+    options, and indices, UTC for forex and crypto), except that for a stock's ticks and intraday
+    bars they are trading days (`dates.trading_day`), so from 2026-12-06 an instant at or after
+    21:00 New York time lies in the next date's file.
 
     Args:
-        spec: The dataset; its asset class picks the day zone.
+        spec: The dataset; its asset class picks the day rules.
+        request: The normalized arguments; for bars, the timespan.
         window: The call's window (`history_window`).
 
     Returns:
@@ -426,7 +465,9 @@ def partition_dates(spec: DatasetSpec, window: HistoryWindow) -> tuple[date, ...
     if spec.asset_class is AssetClass.FUTURES:
         first, last = futures_session(times.start), futures_session_before(times.end)
         return DaySpan(first, last).days()
-    return times.partition_dates(day_zone(spec.asset_class))
+    if _long_bars(spec, request):
+        return times.partition_dates(day_zone(spec.asset_class))
+    return times.trading_days(spec.asset_class)
 
 
 _FILE_DAY_ZONES: Final[Mapping[str, tzinfo]] = MappingProxyType(
@@ -458,8 +499,8 @@ class FileDays:
     Attributes:
         asset_class: The dataset's class, whose day rules (`dates.day_start`; for futures,
             the session's hours) cut the files when `zone` is None.
-        zone: The zone at whose midnight Massive cuts the files when it is not the class's
-            day zone (`_FILE_DAY_ZONES`); None when the files hold the class's days.
+        zone: The zone at whose midnight Massive cuts the files when they don't hold the class's
+            days (`_FILE_DAY_ZONES`); None when the files hold the class's days.
     """
 
     asset_class: AssetClass
@@ -472,7 +513,8 @@ class FileDays:
             day: The file's date.
 
         Returns:
-            Midnight of the date in `zone`, or the date's start under the class's day rules.
+            Midnight of the date in `zone`, or the date's start under the class's day rules: for
+            a stock from 2026-12-07, 21:00 New York time on the evening before.
         """
         if self.zone is None:
             return day_start(self.asset_class, day)
@@ -516,7 +558,7 @@ def file_dates(spec: DatasetSpec, request: Request, window: HistoryWindow) -> tu
     """
     zone = file_days(spec, request).zone
     if zone is None:
-        return partition_dates(spec, window)
+        return partition_dates(spec, request, window)
     times = window.times
     if times is None or times.empty:
         return ()
@@ -531,16 +573,17 @@ def current_partition(spec: DatasetSpec, *, now: datetime | None = None) -> date
     before this date.
 
     Args:
-        spec: The dataset; its asset class picks the day zone (for futures, the session).
+        spec: The dataset; its asset class picks the day rules (for futures, the session).
         now: The current instant; None reads the clock.
 
     Returns:
-        The current date in the class's day zone, or for futures the current session.
+        The class's current trading day (`dates.trading_day`), or for futures the current
+        session.
     """
     moment = _now() if now is None else now
     if spec.asset_class is AssetClass.FUTURES:
         return futures_session(moment)
-    return moment.astimezone(day_zone(spec.asset_class)).date()
+    return trading_day(spec.asset_class, moment)
 
 
 def flat_file_prefix(spec: DatasetSpec, request: Request) -> str | None:

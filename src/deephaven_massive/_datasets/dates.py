@@ -20,9 +20,12 @@ A range has two kinds of bounds, and one range never mixes them (`check_order`):
 
 - **Dates** are whole days, inclusive at both ends, so `history("2025-03-03", "2025-03-03")`
   is the whole of March 3 (`DaySpan`). A day is a calendar day in the asset class's *day
-  zone*: America/New_York for stocks, options, and indices, UTC for forex and crypto. For
-  bars of a day or longer it is a day of the class's *bar zone* (`bar_zone`), Chicago for
-  indices, whose bars Massive starts at midnight there. A futures date names the trading
+  zone*: America/New_York for stocks, options, and indices, UTC for forex and crypto. From
+  2026-12-07 a stock's ticks and intraday bars have a longer reach back: the overnight session
+  that opens at 21:00 New York time counts in the next day, so a stock date runs from 21:00 on
+  the evening before to 21:00 (`trading_day`). For bars of a day or longer a date is a day of
+  the class's *bar zone* (`bar_zone`), midnight to midnight: New York for stocks, and Chicago
+  for indices, whose bars Massive starts at midnight there. A futures date names the trading
   session whose `session_end_date` equals it, since a session is the futures trading day.
 - **Aware datetimes** are exact instants, a half-open range `[start, end)` (`TimeRange`).
   Equal instants are an empty range, not an error.
@@ -30,13 +33,14 @@ A range has two kinds of bounds, and one range never mixes them (`check_order`):
 A date and a datetime cannot be mixed: a date means a whole day or session, a datetime one
 instant, and a futures session's first instant moves with the holiday calendar, which the
 library does not have. An `end` before `start` raises. An `end` of None means "through now":
-the current instant for a datetime `start`, and for a date `start` the current day in the
-day zone (for futures, the session the current instant belongs to). `bounds` applies these
+the current instant for a datetime `start`, and for a date `start` the day being traded (for
+futures, the session the current instant belongs to). `bounds` applies these
 rules to a dataset's `history()` arguments, and `reaches_now` tells whether a window reaches
 the present.
 
 `day_start` and `instant_bound` turn a date sent to a REST parameter that compares instants
-into its instant, and `day_end` gives the instant a day is over by. Like `midnight`, they
+into its instant, `trading_day` turns an instant into its date, and `day_end` gives the instant
+a day bar ends at. Like `midnight`, they
 return their instants in UTC, whatever the zone whose day they start or end.
 
 A futures date names a trading session, whose 17:00 Chicago rule is `futures_sessions`; the
@@ -103,6 +107,7 @@ __all__ = [
     "require_aware",
     "stock_day_bar_open",
     "trades_at_weekends",
+    "trading_day",
 ]
 
 DateLike: TypeAlias = str | date | datetime | np.datetime64
@@ -218,7 +223,8 @@ STOCK_EVENING_OPEN: Final = time(21)
 trading day it counts in."""
 STOCK_EVENING_SINCE: Final = date(2026, 12, 7)
 """The first stock trading day that Massive starts at `STOCK_EVENING_OPEN` on the evening
-before. Massive documents that every earlier date covers the New York calendar day."""
+before, and so the first whose trades from that evening the library counts in it. Massive
+documents that every earlier date covers the New York calendar day."""
 _INDEX_DAY_END: Final = timedelta(hours=1)
 """How much later an index day ends than the New York day: 01:00 New York time, midnight in
 Chicago, where Massive ends an index day bar (the two zones change clocks together)."""
@@ -564,13 +570,14 @@ def check_order(start: date | datetime, end: date | datetime) -> None:
 
 
 def stock_day_bar_open(day: date) -> datetime:
-    """Return the earliest instant at which Massive stamps a stock's 1-day bar of a day.
+    """Return the instant a stock trading day opens, where Massive stamps its 1-day bar.
 
-    A `history()` read of stock 1-day bars requests from this instant, so the first day's bar is
-    returned whether Massive selects bars by their stamp or by the trading day of `{from}`.
+    It is the start of the day for a stock's ticks and intraday bars (`day_start`). A `history()`
+    read of stock 1-day bars requests from it, so the first day's bar is returned whether
+    Massive selects bars by their stamp or by the trading day of `{from}`.
 
     Args:
-        day: The bar's trading day.
+        day: The trading day.
 
     Returns:
         The instant, in UTC: 21:00 New York time on the evening before for days from 2026-12-07,
@@ -641,6 +648,22 @@ class TimeRange:
         last = (self.end - _ONE_MICROSECOND).astimezone(zone).date()
         return DaySpan(first, last).days()
 
+    def trading_days(self, asset_class: AssetClass | ClassFromPrefix) -> tuple[date, ...]:
+        """Return the trading days the range touches for an asset class, oldest first.
+
+        Args:
+            asset_class: The class whose day rules apply (`trading_day`); not futures, whose
+                days are sessions.
+
+        Returns:
+            Every date from that of `start` to that of `end` less one microsecond, inclusive;
+            none for an empty range.
+        """
+        if self.empty:
+            return ()
+        first = trading_day(asset_class, self.start)
+        return DaySpan(first, trading_day(asset_class, self.end - _ONE_MICROSECOND)).days()
+
 
 @dataclass(frozen=True, slots=True)
 class DaySpan:
@@ -696,8 +719,8 @@ def bounds(
     Two dates give the `DaySpan` of the whole days (for futures, sessions) from `start` to
     `end`; two datetimes give the half-open `TimeRange` between the instants. An `end` of None
     reads through now: the current instant after a datetime `start`; after a date `start` the
-    current day in the day zone of the class `day_class` picks (New York without one), or for
-    futures the session the current instant belongs to.
+    day being traded (`trading_day`) in the class `day_class` picks (New York's without one), or
+    for futures the session the current instant belongs to.
 
     Args:
         spec: The dataset.
@@ -725,7 +748,7 @@ def bounds(
     elif asset_class is AssetClass.FUTURES:
         last = futures_session(now)
     else:
-        last = now.astimezone(day_zone(asset_class)).date()
+        last = trading_day(asset_class, now)
     try:
         check_order(first, last)
     except ValueError:
@@ -750,19 +773,42 @@ def reaches_now(
     Args:
         end: The request's upper bound: an aware instant (excluded), a last day (included),
             or None for an open window, which reads through now.
-        asset_class: The class whose day zone dates `now` for a day bound (`day_zone`: New
-            York without one, which is never later than a UTC day).
+        asset_class: The class whose day rules date `now` for a day bound (`trading_day`: New
+            York days without one, which are never later than a UTC day).
         now: The current instant, aware.
 
     Returns:
-        True for an open window, an instant after `now`, or a day on or after the current
-        day in the class's day zone; False for a window that ends in the past.
+        True for an open window, an instant after `now`, or a day on or after the class's
+        current day; False for a window that ends in the past.
     """
     if end is None:
         return True
     if isinstance(end, datetime):
         return end > now
-    return end >= now.astimezone(day_zone(asset_class)).date()
+    return end >= trading_day(asset_class, now)
+
+
+def trading_day(asset_class: AssetClass | ClassFromPrefix, moment: datetime) -> date:
+    """Return the date an instant of trading counts in: the inverse of `day_start`.
+
+    It is the calendar date in the class's day zone (`day_zone`), except that from 2026-12-06 a
+    stock's overnight session, which opens at 21:00 New York time, counts in the next day, as the
+    exchanges and Massive count it.
+
+    Args:
+        asset_class: The class (`day_class`), or `ClassFromPrefix.ANY` for New York days. For
+            futures the date is Chicago's calendar date; `futures_session` gives the session.
+        moment: An aware instant.
+
+    Returns:
+        The date.
+    """
+    local = moment.astimezone(day_zone(asset_class))
+    if asset_class is AssetClass.STOCKS and local.time() >= STOCK_EVENING_OPEN:
+        after = local.date() + _ONE_DAY
+        if after >= STOCK_EVENING_SINCE:
+            return after
+    return local.date()
 
 
 def is_trading_day(asset_class: AssetClass | ClassFromPrefix, day: date) -> bool:
@@ -803,10 +849,12 @@ def trades_at_weekends(asset_class: AssetClass | ClassFromPrefix) -> bool:
 
 
 def day_end(asset_class: AssetClass | ClassFromPrefix, day: date) -> datetime:
-    """Return the instant by which a class's trading day is over: a day bar's `TimestampEnd`.
+    """Return the instant by which a class's day is over: a day bar's `TimestampEnd`.
 
-    Every row that covers whole days ends here, and a `history()` range of dates ends at its
-    last day's end, so a bar is kept by the same instant a join on its end would use. The
+    Every row that covers whole days ends here, and a `history()` range of dates of such rows
+    ends at its last day's end, so a bar is kept by the same instant a join on its end would
+    use. A stock's day bar ends at midnight, though from 2026-12-07 its evening trades count in
+    the next day (`trading_day`): the end is when the day's trading is certainly over. The
     next midnight is the calendar's next midnight in the class's day zone, never 24 hours
     later, so a day across a daylight-saving change keeps its length.
 
@@ -821,7 +869,7 @@ def day_end(asset_class: AssetClass | ClassFromPrefix, day: date) -> datetime:
     """
     if asset_class is AssetClass.FUTURES:
         return futures_session_end(day).astimezone(UTC)
-    after = day_start(asset_class, day + _ONE_DAY)
+    after = midnight(day + _ONE_DAY, day_zone(asset_class))
     return after + _INDEX_DAY_END if asset_class is AssetClass.INDICES else after
 
 
@@ -931,9 +979,11 @@ _UNIT_STEPS: Final[Mapping[WireUnit, timedelta]] = {
 def day_start(asset_class: AssetClass | ClassFromPrefix, day: date) -> datetime:
     """Return the instant a date starts under an asset class's day rules.
 
-    A calendar day starts at midnight in the class's day zone (`day_zone`; New York without
-    a class). A futures date names a trading session, which opens at 17:00 Chicago time on the
-    day before its `session_end_date` (`futures_session_open`).
+    A calendar day starts at midnight in the class's day zone (`day_zone`; New York without a
+    class). A stock day from 2026-12-07 starts at 21:00 New York time on the evening before
+    (`stock_day_bar_open`), when its overnight session opens. A futures date names a trading
+    session, which opens at 17:00 Chicago time on the day before its `session_end_date`
+    (`futures_session_open`).
 
     Args:
         asset_class: The class whose rules apply (`day_class`), or `ClassFromPrefix.ANY`.
@@ -945,6 +995,8 @@ def day_start(asset_class: AssetClass | ClassFromPrefix, day: date) -> datetime:
     """
     if asset_class is AssetClass.FUTURES:
         return futures_session_open(day).astimezone(UTC)
+    if asset_class is AssetClass.STOCKS:
+        return stock_day_bar_open(day)
     return midnight(day, day_zone(asset_class))
 
 

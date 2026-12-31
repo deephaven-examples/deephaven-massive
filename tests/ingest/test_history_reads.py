@@ -851,6 +851,32 @@ def test_a_missing_first_index_minute_file_is_read_from_rest_for_the_first_hour_
     assert rest.calls == [(tuesday_new_york, tuesday_chicago, None)]
 
 
+def test_a_missing_stock_file_is_read_from_rest_from_the_evening_before(
+    massive_session: dm.MassiveSession, rest: _Rest
+) -> None:
+    # The file of 2026-12-22 holds its trading day, from 21:00 New York time on the 21st, so REST
+    # reads from there, and the 21st's file, which was read, keeps what came before.
+    monday, tuesday = date(2026, 12, 21), date(2026, 12, 22)
+    start = datetime(2026, 12, 22, 1, tzinfo=UTC)  # 20:00 New York on the 21st
+    end = datetime(2026, 12, 22, 20, tzinfo=UTC)
+    request = Request(start=start, end=end)
+    window = history_window(TRADES, request, start=start, end=end)
+    empty = _rows(massive_session, [])
+    files = _Files(FlatFileRead(((monday, empty),), empty, (tuesday,)))
+    read_history(
+        TRADES,
+        request,
+        window,
+        core=massive_session._core,
+        files=files,
+        dates=(monday, tuesday),
+        call=1,
+        stop=None,
+        forced=False,
+    )
+    assert rest.calls == [(datetime(2026, 12, 22, 2, tzinfo=UTC), end, None)]
+
+
 # --- REST days read through the real REST reader -------------------------------------------------
 
 FRIDAY = date(2025, 3, 7)

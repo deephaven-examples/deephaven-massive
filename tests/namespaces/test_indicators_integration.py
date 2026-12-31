@@ -107,6 +107,49 @@ def test_stock_values_keep_their_days_across_the_evening_open(
         assert value == pytest.approx(means[day], rel=1e-9), f"the value of {day}"
 
 
+@pytest.mark.verifies("144")
+@pytest.mark.requests(2)
+def test_hourly_stock_values_of_a_date_start_the_evening_before(
+    live_session: dm.MassiveSession,
+    *,
+    rest_rows: RestRows,
+    table_rows: TableRows,
+    evidence: Evidence,
+) -> None:
+    """Whether a date of hourly stock values runs from 21:00 New York time on the evening before.
+
+    Reads AAPL's as-traded hourly 2-bar moving average of Wednesday 2026-12-09, and Massive's raw
+    hour bars around it. Passes when the library returns one value for every hour bar from 21:00
+    on Tuesday to 21:00 on Wednesday, at least one of them before midnight, and each value's
+    `Date` is Wednesday. 2 requests.
+    """
+    day = date(2026, 12, 9)
+    query = live_session.indicators.sma(
+        "AAPL",
+        2,
+        timespan=dm.Timespan.HOUR,
+        adjusted=False,
+        start=day,
+        end=day,
+        order=dm.Order.ASC,
+    )
+    rows = table_rows(query.fetch(wait=True))
+    params = {"stocksTicker": "AAPL", "multiplier": 1, "timespan": "hour"}
+    params |= {"from": day - timedelta(days=1), "to": day + timedelta(days=1)}
+    raw = rest_rows(_RANGE, params, {"adjusted": False, "sort": "asc", "limit": 50_000})
+    midnight = round(datetime.combine(day, time(), NEW_YORK).timestamp()) * 1000
+    hour = 3_600_000
+    opens, closes = midnight - 3 * hour, midnight + 21 * hour
+    bars = [bar["t"] * 1_000_000 for bar in raw if opens <= bar["t"] < closes]
+    starts = [r["TimestampStart"] for r in rows]
+    evidence(f"hourly values of {day}: {starts}")
+    evidence(f"Massive's hour bars from 21:00 the evening before: {bars}")
+    assert bars, "Massive returned no hour bar of the day"
+    assert bars[0] < midnight * 1_000_000, "no hour bar from the evening before"
+    assert starts == bars
+    assert {r["Date"] for r in rows} == {day.isoformat()}
+
+
 @pytest.mark.settles("90")
 @pytest.mark.requests(1)
 def test_massive_answers_an_indicator_timespan_of_second(

@@ -54,7 +54,10 @@ ARGUMENT_RULES: Final = MappingProxyType(
             "\n"
             '- A date is text such as `"2025-06-02"`, a Python `date`, or a Deephaven '
             "`LocalDate`. It's the day in the market's time zone: New York for stocks, options, "
-            "and indices, and UTC for forex and crypto. For index bars of a day or longer, it's "
+            "and indices, and UTC for forex and crypto. From 2026-12-07, a day of a "
+            "stock's trades, quotes, intraday bars, or intraday indicators starts at 21:00 New "
+            'York time on the evening before. For example, Tuesday `"2026-12-08"` starts at 21:00 '
+            "on Monday. For index bars of a day or longer, it's "
             "the Chicago day, since Massive starts those bars at midnight Chicago time. For "
             "futures, it's the trading session that ends that day.\n"
             "- An instant is a Python `datetime` with a time zone, a Deephaven `Instant`, or "

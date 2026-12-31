@@ -168,6 +168,7 @@ def test_partition_dates() -> None:
     moment = datetime(2025, 3, 3, 12, tzinfo=UTC)
     assert TimeRange(moment, moment).empty
     assert TimeRange(moment, moment).partition_dates(NEW_YORK) == ()
+    assert TimeRange(moment, moment).trading_days(AssetClass.STOCKS) == ()
     assert not exact.empty
     assert DaySpan(date(2025, 3, 4), date(2025, 3, 3)).empty
     assert DaySpan(date(2025, 3, 4), date(2025, 3, 3)).days() == ()
@@ -448,6 +449,11 @@ def test_each_class_has_its_day_zone_and_day_start() -> None:
     assert day_start(AssetClass.FOREX, date(2025, 3, 3)) == datetime(2025, 3, 3, tzinfo=UTC)
     assert day_start(ClassFromPrefix.ANY, date(2025, 3, 3)) == datetime(2025, 3, 3, 5, tzinfo=UTC)
     assert day_start(AssetClass.FUTURES, date(2025, 3, 4)) == futures_session_open(date(2025, 3, 4))
+    # A stock day opens at 21:00 New York time on the evening before, from 2026-12-07.
+    monday = date(2026, 12, 7)
+    assert day_start(AssetClass.STOCKS, monday) == datetime(2026, 12, 7, 2, tzinfo=UTC)
+    assert day_start(AssetClass.STOCKS, date(2026, 12, 6)) == datetime(2026, 12, 6, 5, tzinfo=UTC)
+    assert day_start(AssetClass.OPTIONS, monday) == datetime(2026, 12, 7, 5, tzinfo=UTC)
 
 
 def test_day_starts_and_ends_come_in_utc_whatever_the_day_zone() -> None:
@@ -505,6 +511,8 @@ def test_a_trading_day_is_a_weekday_a_forex_sunday_or_any_crypto_day() -> None:
 def test_a_day_ends_by_its_class() -> None:
     sunday = date(2025, 3, 9)  # New York clocks move forward overnight into Monday
     saturday = date(2025, 3, 8)
+    # A stock's day bar still ends at midnight, whichever day its evening trades count in.
+    assert day_end(AssetClass.STOCKS, date(2026, 12, 7)) == datetime(2026, 12, 8, 5, tzinfo=UTC)
     assert day_end(AssetClass.STOCKS, saturday) == datetime(2025, 3, 9, 5, tzinfo=UTC)
     assert day_end(AssetClass.STOCKS, sunday) == datetime(2025, 3, 10, 4, tzinfo=UTC)
     assert day_end(ClassFromPrefix.ANY, sunday) == datetime(2025, 3, 10, 4, tzinfo=UTC)
@@ -759,6 +767,9 @@ def test_a_day_reaches_now_in_its_class_zone() -> None:
     late = datetime(2025, 6, 19, 1, tzinfo=UTC)
     assert reaches_now(date(2025, 6, 18), AssetClass.STOCKS, now=late)
     assert not reaches_now(date(2025, 6, 18), AssetClass.CRYPTO, now=late)
+    overnight = datetime(2026, 12, 29, 2, tzinfo=UTC)  # 21:00 on December 28 in New York
+    assert not reaches_now(date(2026, 12, 28), AssetClass.STOCKS, now=overnight)
+    assert reaches_now(date(2026, 12, 28), AssetClass.OPTIONS, now=overnight)
 
 
 def test_date_like_alias() -> None:
